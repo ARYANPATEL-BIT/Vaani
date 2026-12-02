@@ -6,8 +6,9 @@ isolated (each test can build its own app) and keeps construction explicit.
 
 Routes: GET /health here, a liveness check that reports status and version
 and DELIBERATELY exposes no configuration or secrets; the /ws/session
-WebSocket, defined in gateway.py; and Google sign-in (/auth/google, /auth/me,
-/auth/logout), defined in auth.py. Both are added with include_router.
+WebSocket, defined in gateway.py; Google sign-in (/auth/google, /auth/me,
+/auth/logout), defined in auth.py; and lecture mode (/api/lectures/...),
+defined in lectures/api.py. All are added with include_router.
 When frontend/dist exists (the Docker image), every other GET path serves
 the built browser app (_serve_frontend, feat/render-deploy).
 
@@ -30,9 +31,14 @@ from vaani.auth import check_settings
 from vaani.auth import router as auth_router
 from vaani.auth import verify_google as google_verifier
 from vaani.config import AuthSettings, Settings, get_settings
-from vaani.db import DbWriter, open_db
+from vaani.db import DbWriter, open_db, resolve
 from vaani.gateway import router as gateway_router
 from vaani.language import LANGUAGES
+from vaani.lectures.analyze import Analyzer, build_analysis_llm
+from vaani.lectures.api import LectureError, error_response
+from vaani.lectures.api import router as lecture_router
+from vaani.lectures.store import LectureStore
+from vaani.lectures.transcribe import LectureWorker
 from vaani.providers.base import LLMProvider
 from vaani.providers.chain import build_chain
 from vaani.spend import RequestCap
@@ -42,7 +48,7 @@ from vaani.vad import load_model
 log = logging.getLogger("vaani.app")
 # First path segments the frontend fallback never answers: an unknown
 # /auth/... or /ws/... is a real 404, not the app's HTML page.
-API_PREFIXES = {"auth", "ws", "health"}
+API_PREFIXES = {"auth", "ws", "health", "api"}
 # Config paths are relative to backend/, whatever the working directory.
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
@@ -72,6 +78,7 @@ def create_app(
     llm: LLMProvider | None = None,
     synthesizer: Synthesizer | None = None,
     verify_google: Callable[[str, AuthSettings], dict] | None = None,
+    analysis_llm: LLMProvider | None = None,
 ) -> FastAPI:
     """Build and return a configured FastAPI application.
 
@@ -82,8 +89,9 @@ def create_app(
     pass an explicit Settings object to, for example, shrink the gateway's
     frame-log interval without touching the environment.
 
-    `recognizer`, `llm`, `synthesizer` and `verify_google` are for tests
-    only: stand-ins used instead of the real ones (no test calls Google).
+    `recognizer`, `llm`, `synthesizer`, `verify_google` and `analysis_llm`
+    (lecture analysis) are for tests only: stand-ins used instead of the
+    real ones (no test calls Google).
     """
     settings = settings or get_settings()
     _configure_logging()
@@ -99,9 +107,15 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        """Runs around the server's life: nothing at start, at shutdown the
+        """Runs around the server's life. At start: the lecture worker (its
+        queued chunks re-queued). At shutdown: the worker stops, then the
         database writer finishes its queue (for at most close_timeout_s)."""
+        worker = getattr(app.state, "lecture_worker", None)
+        if worker is not None:
+            await worker.start()
         yield
+        if worker is not None:
+            await worker.stop()
         if db is not None:
             db.close()
 
@@ -121,7 +135,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=settings.auth.allowed_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type"],
     )
     # Load the VAD model now, at startup, never per session or per frame.
@@ -147,10 +161,11 @@ def create_app(
     # HTTP clients keep connections (and their TLS handshakes) open between
     # turns. One RequestCap for the process, so the spend limit is global.
     # A provider without its API key raises here: the server refuses to start.
+    # Lecture analysis shares the cap: one spend limit for every model call.
+    cap = RequestCap(settings.llm.max_requests_per_process)
     if llm is not None:
         app.state.llm = llm
     elif settings.llm.enabled:
-        cap = RequestCap(settings.llm.max_requests_per_process)
         app.state.llm = build_chain(settings, cap)
 
     # The voices, loaded (and warmed up) once at startup and shared, like
@@ -196,6 +211,21 @@ def create_app(
     app.include_router(gateway_router)
     # POST /auth/google, GET /auth/me, POST /auth/logout.
     app.include_router(auth_router)
+    # Lecture mode: a lecture lives in the database, so it needs [db] too.
+    if settings.lecture.enabled and db is not None:
+        if analysis_llm is None and settings.llm.enabled:
+            analysis_llm = build_analysis_llm(settings, cap)
+        store = LectureStore(db, resolve(settings.db.path))
+        app.state.lecture_store = store
+        app.state.lecture_worker = LectureWorker(
+            store,
+            settings.lecture,
+            _BACKEND_ROOT / settings.lecture.audio_dir,
+            getattr(app.state, "recognizer", None),
+            Analyzer(store, settings.lecture, analysis_llm),
+        )
+        app.include_router(lecture_router)
+        app.add_exception_handler(LectureError, error_response)
     # Last: its catch-all route must come after every API route, because
     # routes are matched in the order they were added.
     dist = _BACKEND_ROOT / settings.frontend.dist_dir

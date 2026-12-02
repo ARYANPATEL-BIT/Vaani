@@ -2,10 +2,11 @@
 -- Text and numbers only, never audio. Nothing reads it back into a
 -- conversation; scripts/turn_stats.py reads it for latency statistics.
 --
--- Applied by vaani/db.py on every open. CREATE ... IF NOT EXISTS makes a
--- second run a no-op. The schema's version is PRAGMA user_version, a number
--- SQLite keeps in the file's header: 0 on a new file, 1 after this script.
--- A change to a table bumps it, here and in db.py's SCHEMA_VERSION together.
+-- Applied by vaani/db.py to a new file (user_version 0) only. The schema's
+-- version is PRAGMA user_version, a number SQLite keeps in the file's
+-- header: 0 on a new file, 1 after this script. Later changes are NOT made
+-- here: each is a new script (schema_v2.sql, lecture mode) listed in db.py's
+-- MIGRATIONS, so files already at v1 are brought forward too.
 --
 -- STRICT: SQLite then refuses a value of the wrong type (text in a REAL
 -- column), instead of storing it anyway as a plain table would.

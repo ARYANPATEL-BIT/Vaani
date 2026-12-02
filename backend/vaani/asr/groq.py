@@ -36,7 +36,7 @@ import wave
 import httpx
 from pydantic import SecretStr
 
-from vaani.asr.base import AsrError, Recognizer, Transcript
+from vaani.asr.base import AsrError, Recognizer, Segment, Transcript
 from vaani.config import AsrSettings
 from vaani.providers.streaming import Cancelled, until_cancelled
 from vaani.spend import RequestCap, SpendCapExceededError
@@ -182,6 +182,71 @@ class GroqRecognizer(Recognizer):
             body = response.json()
             return str(body["text"]).strip(), str(body.get("language") or "")
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise AsrError("groq stt: malformed response") from exc
+
+    # --- lecture mode (vaani/lectures/transcribe.py) -------------------------
+
+    async def transcribe_segments(
+        self, pcm: bytes, cancel: asyncio.Event
+    ) -> list[Segment] | None:
+        """One request per lecture chunk, forced to [asr].language.
+
+        No language pick here: the pick sends every chunk twice, and Groq's
+        free tier counts audio seconds per hour (lecture-mode LLD, section 4).
+        verbose_json is the format whose answer carries timed segments.
+        """
+        if cancel.is_set():
+            return None
+        try:
+            self._cap.check_and_count()  # before anything is sent
+        except SpendCapExceededError as exc:
+            raise AsrError(f"groq stt: {exc}") from exc
+        try:
+            body = await until_cancelled(
+                self._post_verbose(pcm_to_wav(pcm, self._sample_rate)), cancel
+            )
+        except Cancelled:
+            return None
+        try:
+            return [
+                Segment(
+                    round(float(seg["start"]) * 1000),
+                    round(float(seg["end"]) * 1000),
+                    str(seg["text"]).strip(),
+                    self._language,
+                )
+                for seg in body.get("segments") or []
+                if str(seg["text"]).strip()
+            ]
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise AsrError("groq stt: malformed segments") from exc
+
+    async def _post_verbose(self, wav: bytes) -> dict:
+        """One verbose_json request; the parsed body. Errors as in _post."""
+        data = {
+            "model": self._cfg.model,
+            "prompt": self._prompt,
+            "temperature": str(self._cfg.temperature),
+            "response_format": "verbose_json",
+            "language": self._language,
+        }
+        try:
+            response = await self._client.post(
+                self._url,
+                headers={"Authorization": f"Bearer {self._api_key.get_secret_value()}"},
+                files={"file": ("chunk.wav", wav, "audio/wav")},
+                data=data,
+                timeout=self._timeout,
+            )
+        except httpx.TimeoutException as exc:
+            raise AsrError(f"groq stt: no response within {self._timeout_s} s") from exc
+        except httpx.HTTPError as exc:
+            raise AsrError(f"groq stt: unreachable ({type(exc).__name__})") from exc
+        if response.status_code != 200:
+            raise self._error_for(response)
+        try:
+            return response.json()
+        except ValueError as exc:
             raise AsrError("groq stt: malformed response") from exc
 
     def _error_for(self, response: httpx.Response) -> AsrError:

@@ -453,6 +453,47 @@ path = "data/vaani.db"
 # a stuck disk must never hang the server's exit.
 close_timeout_s = 2.0
 
+[lecture]
+# Lecture mode (listen only): record or upload a lecture, transcribe it,
+# compare it with the plan (vaani/lectures/, docs/design/lecture-mode-lld.md).
+# The routes are mounted only when this AND [db].enabled are true.
+enabled = true
+# An upload is split into chunks this long; each is transcribed on its own.
+chunk_seconds = 30
+# Longer recordings are refused (LECTURE_TOO_LONG) before any processing.
+max_lecture_minutes = 150
+# Largest upload or chunk body, in MB.
+max_upload_mb = 200
+# false: each chunk's audio is deleted once it is transcribed. Only the
+# transcript and the report are kept.
+keep_audio = false
+# Chunks transcribed at once. 1: the GPU (or CPU) is shared with live calls.
+max_concurrent_chunks = 1
+# A failed chunk is retried once, after this pause (Groq answers 429 when
+# its 20 requests a minute are used up; a pause gives the minute time to pass).
+retry_delay_s = 10.0
+# Gaps between transcript segments longer than this are reported as dead time.
+dead_time_s = 60
+# A segment this many dB above the lecture's median loudness is flagged as
+# "raised voice": a loudness signal, never a guess at emotion.
+loud_db_over_median = 12
+# Covered: actual minutes >= coverage_ratio x planned. Missed: actual below
+# missed_ratio x planned. Anything between is partial.
+coverage_ratio = 0.6
+missed_ratio = 0.25
+# The transcript is sent to the language model in windows this long, to stay
+# under free-tier tokens-per-minute limits (see the learning doc, 27).
+window_minutes = 10
+# Which [llm] provider analyses lectures. Gemini: its free tier allows far
+# more tokens per minute than Groq's 8K for gpt-oss-20b (learning doc 27).
+analysis_provider = "gemini"
+# Per-step HTTP timeout for analysis calls; replaces that provider's own
+# timeout_s, which is sized for short conversation turns.
+analysis_timeout_s = 60.0
+# Chunk audio waiting to be transcribed, relative to backend/ (gitignored
+# under data/). Emptied as chunks finish when keep_audio is false.
+audio_dir = "data/lectures"
+
 [frontend]
 # Vite's production build of the browser app (npm run build), relative to
 # backend/. When this folder exists the backend serves it at /, with every

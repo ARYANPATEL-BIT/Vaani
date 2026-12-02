@@ -380,6 +380,48 @@ class DbSettings(BaseModel):
     close_timeout_s: float = 2.0
 
 
+class LectureSettings(BaseModel):
+    """Lecture mode (listen only), under [lecture] in config.toml.
+
+    vaani/lectures/ reads these. No defaults except `enabled`: config.toml is
+    the one place a threshold or limit is written.
+    """
+
+    # When false the /api/lectures routes are not mounted. They also need
+    # [db].enabled: a lecture lives in the database.
+    enabled: bool = True
+    # Length of one transcription chunk; an upload is split into these.
+    chunk_seconds: int
+    # Longest lecture accepted (an upload, or a chunk's offset), in minutes.
+    max_lecture_minutes: int
+    # Largest upload or chunk body accepted, in megabytes.
+    max_upload_mb: int
+    # False: a chunk's audio file is deleted once it is transcribed.
+    keep_audio: bool
+    # Chunks transcribed at the same moment, process-wide.
+    max_concurrent_chunks: int
+    # Seconds to wait before the one retry of a failed chunk.
+    retry_delay_s: float
+    # A gap between two transcript segments longer than this is dead time.
+    dead_time_s: float
+    # A segment this many dB louder than the lecture's median is flagged.
+    loud_db_over_median: float
+    # A topic is covered at actual >= coverage_ratio * planned minutes...
+    coverage_ratio: float
+    # ...and missed below missed_ratio * planned. In between: partial.
+    missed_ratio: float
+    # The transcript goes to the language model in windows this long, so
+    # each request stays under the free tier's tokens-per-minute limit.
+    window_minutes: int
+    # Which [llm] provider analyses lectures: "gemini" or "groq".
+    analysis_provider: Literal["gemini", "groq"]
+    # Per-step HTTP timeout for analysis requests (they are larger than a
+    # conversation turn's), in place of that provider's own timeout_s.
+    analysis_timeout_s: float
+    # Where chunk audio waits to be transcribed; relative to backend/.
+    audio_dir: str
+
+
 class FrontendSettings(BaseModel):
     """The built browser app, under [frontend] in config.toml."""
 
@@ -470,6 +512,7 @@ class Settings(BaseSettings):
     guardrail: GuardrailSettings
     reply_language: ReplyLanguageSettings
     db: DbSettings = DbSettings()
+    lecture: LectureSettings
     auth: AuthSettings = AuthSettings()
     # Persona key -> system prompt. session.start's "persona" must be a key.
     personas: dict[str, str]

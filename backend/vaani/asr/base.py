@@ -34,6 +34,20 @@ class Transcript:
     picked: str | None = None
 
 
+@dataclass(frozen=True)
+class Segment:
+    """One timed piece of a lecture transcript (transcribe_segments).
+
+    Times are milliseconds from the start of the audio that was passed in;
+    lecture mode adds the chunk's offset to make them absolute.
+    """
+
+    start_ms: int
+    end_ms: int
+    text: str
+    language: str  # "hi" | "en": what the decode was forced or picked to
+
+
 class AsrError(Exception):
     """A transcription failed. The message never contains a secret."""
 
@@ -58,3 +72,15 @@ class Recognizer(ABC):
 
         Raises AsrError on failure.
         """
+
+    async def transcribe_segments(
+        self, pcm: bytes, cancel: asyncio.Event
+    ) -> list[Segment] | None:
+        """Lecture mode: transcribe `pcm` into timed segments.
+
+        Same audio format and same cancel contract as transcribe(): None when
+        cancelled, AsrError on failure. Times are relative to the start of
+        `pcm`. Not abstract, so the test stand-ins written before lecture
+        mode still build; an engine without it refuses with AsrError.
+        """
+        raise AsrError(f"{type(self).__name__} cannot transcribe lectures")
