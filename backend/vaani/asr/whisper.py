@@ -38,7 +38,7 @@ from time import perf_counter
 
 import numpy as np
 
-from vaani.asr.base import AsrError, Recognizer, Transcript
+from vaani.asr.base import AsrError, Recognizer, Segment, Transcript
 from vaani.config import AsrSettings
 
 log = logging.getLogger("vaani.asr")
@@ -224,6 +224,70 @@ class WhisperRecognizer(Recognizer):
             if not work.done():
                 # Our task was cancelled mid-decode. The thread runs on until
                 # the next segment boundary; nobody will read its result.
+                stop.set()
+                work.add_done_callback(_ignore_result)
+
+    # --- lecture mode (vaani/lectures/transcribe.py) -------------------------
+
+    def _decode_segments(
+        self, audio: np.ndarray, stop: threading.Event
+    ) -> list[Segment] | None:
+        """Runs on a worker thread: one lecture chunk into timed segments.
+
+        The same decode as _decode (same language pick, prompt, beam and VAD
+        filter), but every segment is kept with its times instead of joined.
+        faster-whisper's segment times are seconds from the start of `audio`,
+        already mapped back past the silence its VAD filter removed.
+        """
+        w = self._cfg
+        language = self._pick_language(audio) if self._pick else self._language
+        if stop.is_set():
+            return None
+        segments, _ = self._model.transcribe(
+            audio,
+            language=language,
+            task=TASK,
+            initial_prompt=self._prompt,
+            beam_size=w.beam_size,
+            temperature=w.temperature,
+            vad_filter=VAD_FILTER,
+        )
+        out: list[Segment] = []
+        for segment in segments:  # lazy: each step decodes more audio
+            if stop.is_set():
+                return None
+            text = segment.text.strip()
+            if text:
+                start_ms = round(segment.start * 1000)
+                out.append(Segment(start_ms, round(segment.end * 1000), text, language))
+        return out
+
+    async def transcribe_segments(
+        self, pcm: bytes, cancel: asyncio.Event
+    ) -> list[Segment] | None:
+        """Lecture chunks run on asyncio's default thread pool (to_thread),
+        NOT on self._pool: the live conversation keeps every one of its
+        threads. The model itself is shared, so a lecture decode and a live
+        decode can still wait on each other inside CTranslate2."""
+        stop = threading.Event()  # read by the worker thread, as in transcribe
+        work = asyncio.ensure_future(
+            asyncio.to_thread(self._decode_segments, pcm_to_float(pcm), stop)
+        )
+        cancelled = asyncio.ensure_future(cancel.wait())
+        try:
+            await asyncio.wait({work, cancelled}, return_when=asyncio.FIRST_COMPLETED)
+            if cancel.is_set():
+                stop.set()  # stop at the next segment boundary...
+                await asyncio.wait({work})  # ...and wait until the thread is free
+                return None
+            return work.result()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            raise AsrError(f"whisper decode failed: {exc}") from exc
+        finally:
+            cancelled.cancel()
+            if not work.done():  # our task was cancelled mid-decode
                 stop.set()
                 work.add_done_callback(_ignore_result)
 

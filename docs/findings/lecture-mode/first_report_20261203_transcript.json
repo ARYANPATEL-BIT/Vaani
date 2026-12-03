@@ -1,0 +1,258 @@
+[
+  {
+    "id": 0,
+    "start_ms": 1740,
+    "end_ms": 9500,
+    "text": "good morning everyone please settle down let me take attendance quickly okay",
+    "language": "en",
+    "loudness_db": -22.09728423592344
+  },
+  {
+    "id": 1,
+    "start_ms": 9500,
+    "end_ms": 15380,
+    "text": "everyone is here except two students today we will talk about Newton's laws",
+    "language": "en",
+    "loudness_db": -21.190772008355395
+  },
+  {
+    "id": 2,
+    "start_ms": 15380,
+    "end_ms": 22360,
+    "text": "of motion let us start with Newton's first law of motion also called the law",
+    "language": "en",
+    "loudness_db": -20.171806813511644
+  },
+  {
+    "id": 3,
+    "start_ms": 22360,
+    "end_ms": 26700,
+    "text": "of inertia it says that an object at rest stays at",
+    "language": "en",
+    "loudness_db": -21.28087405936565
+  },
+  {
+    "id": 4,
+    "start_ms": 26700,
+    "end_ms": 30000,
+    "text": "rest and an object in motion keeps moving in a straight",
+    "language": "en",
+    "loudness_db": -19.89069488172554
+  },
+  {
+    "id": 1000,
+    "start_ms": 30000,
+    "end_ms": 35460,
+    "text": "line at the same speed, unless an external force acts on it.",
+    "language": "en",
+    "loudness_db": -20.943468595872442
+  },
+  {
+    "id": 1001,
+    "start_ms": 35460,
+    "end_ms": 38080,
+    "text": "Think about a book lying on a table.",
+    "language": "en",
+    "loudness_db": -20.637237007305792
+  },
+  {
+    "id": 1002,
+    "start_ms": 38080,
+    "end_ms": 40580,
+    "text": "It does not move by itself.",
+    "language": "en",
+    "loudness_db": -20.71203103256171
+  },
+  {
+    "id": 1003,
+    "start_ms": 40580,
+    "end_ms": 43760,
+    "text": "It stays there until you push it.",
+    "language": "en",
+    "loudness_db": -22.073454547939523
+  },
+  {
+    "id": 1004,
+    "start_ms": 43760,
+    "end_ms": 47400,
+    "text": "Now think about a ball rolling on a very smooth floor.",
+    "language": "en",
+    "loudness_db": -19.188813958068476
+  },
+  {
+    "id": 1005,
+    "start_ms": 47400,
+    "end_ms": 52340,
+    "text": "It keeps rolling for a long time, and it only slows down because of friction with the floor",
+    "language": "en",
+    "loudness_db": -19.19871650025946
+  },
+  {
+    "id": 1006,
+    "start_ms": 52340,
+    "end_ms": 54640,
+    "text": "and the air.",
+    "language": "en",
+    "loudness_db": -23.495662117892017
+  },
+  {
+    "id": 1007,
+    "start_ms": 54640,
+    "end_ms": 59240,
+    "text": "This tendency of an object to resist any change in its state of motion is called inertia.",
+    "language": "en",
+    "loudness_db": -19.30496043311466
+  },
+  {
+    "id": 2000,
+    "start_ms": 60000,
+    "end_ms": 64240,
+    "text": "a heavier object has more inertia than a lighter one",
+    "language": "en",
+    "loudness_db": -20.668932403861334
+  },
+  {
+    "id": 2001,
+    "start_ms": 64240,
+    "end_ms": 68560,
+    "text": "when a bus stops suddenly your body keeps moving forward",
+    "language": "en",
+    "loudness_db": -20.454540781360233
+  },
+  {
+    "id": 2002,
+    "start_ms": 68560,
+    "end_ms": 74940,
+    "text": "that is the first law in action and that is why we wear seat belts",
+    "language": "en",
+    "loudness_db": -21.935311350991054
+  },
+  {
+    "id": 2003,
+    "start_ms": 74940,
+    "end_ms": 83790,
+    "text": "sir is friction also an external force yes very good question friction is an",
+    "language": "en",
+    "loudness_db": -22.61612094015153
+  },
+  {
+    "id": 2004,
+    "start_ms": 83790,
+    "end_ms": 87870,
+    "text": "external force it acts on the ball from the floor and",
+    "language": "en",
+    "loudness_db": -20.43253785494366
+  },
+  {
+    "id": 2005,
+    "start_ms": 87870,
+    "end_ms": 90000,
+    "text": "that is exactly why the ball slows",
+    "language": "en",
+    "loudness_db": -18.531139643230784
+  },
+  {
+    "id": 3000,
+    "start_ms": 90000,
+    "end_ms": 97870,
+    "text": "down and stops. Now let us move to Newton's second law. It tells us how much an object",
+    "language": "en",
+    "loudness_db": -20.914869357524285
+  },
+  {
+    "id": 3001,
+    "start_ms": 97870,
+    "end_ms": 105690,
+    "text": "accelerates when a force acts on it. Force equals mass times acceleration. F equals ma.",
+    "language": "en",
+    "loudness_db": -20.870554087389085
+  },
+  {
+    "id": 3002,
+    "start_ms": 106830,
+    "end_ms": 111230,
+    "text": "If you push an empty shopping cart and a full shopping cart with the same force,",
+    "language": "en",
+    "loudness_db": -19.60295422170931
+  },
+  {
+    "id": 3003,
+    "start_ms": 111650,
+    "end_ms": 115490,
+    "text": "the empty one speeds up much faster, because it has less mass.",
+    "language": "en",
+    "loudness_db": -20.27608653860983
+  },
+  {
+    "id": 3004,
+    "start_ms": 116650,
+    "end_ms": 119970,
+    "text": "If you double the force on the same object, the x",
+    "language": "en",
+    "loudness_db": -20.30974813650499
+  },
+  {
+    "id": 4000,
+    "start_ms": 120000,
+    "end_ms": 126800,
+    "text": "acceleration also doubles if you double the mass and keep the force the same the acceleration becomes half",
+    "language": "en",
+    "loudness_db": -19.936793225258754
+  },
+  {
+    "id": 4001,
+    "start_ms": 128280,
+    "end_ms": 130280,
+    "text": "Force is measured in Newtons",
+    "language": "en",
+    "loudness_db": -20.681327130602792
+  },
+  {
+    "id": 4002,
+    "start_ms": 130640,
+    "end_ms": 135700,
+    "text": "One Newton gives a mass of one kilogram an acceleration of one meter per second squared",
+    "language": "en",
+    "loudness_db": -18.905304198734093
+  },
+  {
+    "id": 4003,
+    "start_ms": 137000,
+    "end_ms": 144460,
+    "text": "For example to accelerate a two kilogram ball at three meters per second squared you need a force of six Newtons",
+    "language": "en",
+    "loudness_db": -20.000180322355025
+  },
+  {
+    "id": 4004,
+    "start_ms": 145100,
+    "end_ms": 149900,
+    "text": "Sir, how do rockets move in space if there is?",
+    "language": "en",
+    "loudness_db": -22.549298428427093
+  },
+  {
+    "id": 5000,
+    "start_ms": 150000,
+    "end_ms": 158110,
+    "text": "no air to push against. That is an interesting question, but it needs the third law. I'll tell",
+    "language": "en",
+    "loudness_db": -22.165595305267246
+  },
+  {
+    "id": 5001,
+    "start_ms": 158110,
+    "end_ms": 166710,
+    "text": "you tomorrow. That is all for today. Please finish the exercise at the end of chapter 9 for homework.",
+    "language": "en",
+    "loudness_db": -21.17443308788365
+  },
+  {
+    "id": 5002,
+    "start_ms": 166710,
+    "end_ms": 168430,
+    "text": "See you tomorrow.",
+    "language": "en",
+    "loudness_db": -21.742366939184308
+  }
+]

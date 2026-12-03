@@ -1,0 +1,121 @@
+{
+  "timing": {
+    "scheduled_start": "2026-12-03T10:00:00+05:30",
+    "scheduled_end": "2026-12-03T10:03:00+05:30",
+    "scheduled_minutes": 3.0,
+    "first_speech_ms": 1740,
+    "actual_start": "2026-12-03T10:01:01.740000+05:30",
+    "late_minutes": 1.0,
+    "actual_minutes": 2.8,
+    "dead_time": []
+  },
+  "topics": [
+    {
+      "idx": 0,
+      "name": "Newton's first law",
+      "planned_minutes": 1,
+      "actual_minutes": 1.2,
+      "status": "covered",
+      "segment_ids": [
+        2,
+        3,
+        4,
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        2000,
+        2001,
+        2002,
+        2003,
+        2004,
+        2005
+      ]
+    },
+    {
+      "idx": 1,
+      "name": "Newton's second law",
+      "planned_minutes": 1,
+      "actual_minutes": 0.8,
+      "status": "covered",
+      "segment_ids": [
+        3000,
+        3001,
+        3002,
+        3003,
+        3004,
+        4000,
+        4001,
+        4002,
+        4003
+      ]
+    },
+    {
+      "idx": 2,
+      "name": "Newton's third law",
+      "planned_minutes": 1,
+      "actual_minutes": 0.2,
+      "status": "missed",
+      "segment_ids": [
+        4004,
+        5000
+      ]
+    }
+  ],
+  "coverage": {
+    "covered": 2,
+    "total": 3,
+    "missed": [
+      "Newton's third law"
+    ]
+  },
+  "off_topic_minutes": 0.4,
+  "questions": [
+    {
+      "outcome": "answered",
+      "asked_by": "student",
+      "asked_by_is_guess": true,
+      "question_segment_ids": [
+        2003
+      ],
+      "answer_segment_ids": [
+        2003,
+        2004,
+        2005
+      ],
+      "at_ms": 74940
+    },
+    {
+      "outcome": "deferred",
+      "asked_by": "student",
+      "asked_by_is_guess": true,
+      "question_segment_ids": [
+        4004,
+        5000
+      ],
+      "answer_segment_ids": [
+        5000
+      ],
+      "at_ms": 145100
+    }
+  ],
+  "open_items": [
+    {
+      "from_lecture_id": "dd89319a2235449fae1c7c1c568a591d",
+      "question_segment_ids": [
+        4004,
+        5000
+      ],
+      "text": "Sir, how do rockets move in space if there is? no air to push against. That is an interesting question, but it needs the third law. I'll tell",
+      "status": "open"
+    }
+  ],
+  "raised_voice": [],
+  "gaps_not_transcribed": [],
+  "dropped_findings": 0,
+  "errors": {}
+}

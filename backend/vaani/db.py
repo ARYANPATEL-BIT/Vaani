@@ -7,8 +7,10 @@ standard library's sqlite3 module talks to it with plain SQL.
 Two jobs here:
 
 1. `open_db`, once at startup (app.py): creates the file if needed, switches
-   it to WAL mode, applies schema.sql and checks the schema version. Any
-   problem raises DbOpenError and the server refuses to start.
+   it to WAL mode, and brings the schema up to SCHEMA_VERSION: schema.sql
+   makes a new file v1, schema_v2.sql (lecture mode) takes v1 to v2. Each
+   runs only when the file is below its version. Any problem raises
+   DbOpenError and the server refuses to start.
 
    WAL ("write-ahead log"): a write is appended to a side file (vaani.db-wal)
    instead of rewriting the main file in place, so a reader such as
@@ -24,19 +26,30 @@ Two jobs here:
 
 A failed write logs a warning naming the statement and the error, never the
 row's values (they hold what the user said), and the writer moves on.
+
+`submit` (lecture mode) queues a GROUP of statements that run as one
+transaction, and returns a Future: the caller can wait for the group to be
+committed, so a lecture route never answers before its row is really there.
 """
 
 import logging
 import queue
 import sqlite3
 import threading
+from concurrent.futures import Future
 from pathlib import Path
 
 log = logging.getLogger("vaani.db")
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
-# The PRAGMA user_version schema.sql sets. Bump both together.
-SCHEMA_VERSION = 1
+# Version -> the script that brings a file at the version below up to it.
+# Each script ends by setting PRAGMA user_version to its own number.
+MIGRATIONS = {
+    1: SCHEMA_PATH,
+    2: Path(__file__).resolve().parent / "schema_v2.sql",
+}
+# The newest version: what every opened file is brought up to.
+SCHEMA_VERSION = max(MIGRATIONS)
 # Relative [db].path values are resolved against backend/, like model paths.
 _BACKEND = Path(__file__).resolve().parent.parent
 
@@ -59,8 +72,12 @@ INSERT_TURN = (
     f"({', '.join(':' + c.strip() for c in TURN_COLUMNS.split(','))})"
 )
 
-# One queued statement: (name for the log, SQL, its named parameters).
-Item = tuple[str, str, dict]
+# One SQL statement and its named parameters.
+Statement = tuple[str, dict]
+# One queued write: (name for the log, its statements, a Future to complete
+# when it is committed, or None when nobody waits). Several statements run
+# as one transaction: all of them land, or none.
+Item = tuple[str, list[Statement], Future | None]
 
 
 class DbOpenError(Exception):
@@ -90,17 +107,20 @@ def open_db(path: str) -> sqlite3.Connection:
         # turns.session_id REFERENCES clause actually checked.
         conn.execute("PRAGMA foreign_keys = ON")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, SCHEMA_VERSION):
+        if not 0 <= version <= SCHEMA_VERSION:
             raise DbOpenError(
-                f"schema version {version}, this code knows {SCHEMA_VERSION} "
-                "and has no migrations"
+                f"schema version {version}, this code knows 0 to {SCHEMA_VERSION}"
             )
-        conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
-        version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version != SCHEMA_VERSION:
-            raise DbOpenError(
-                f"schema.sql set version {version}, db.py expects {SCHEMA_VERSION}"
-            )
+        # A migration: run, in order, every script above the file's version.
+        # A file already at SCHEMA_VERSION runs none.
+        for target in range(version + 1, SCHEMA_VERSION + 1):
+            script = MIGRATIONS[target]
+            conn.executescript(script.read_text(encoding="utf-8"))
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if version != target:
+                raise DbOpenError(
+                    f"{script.name} set version {version}, db.py expects {target}"
+                )
     except (sqlite3.Error, OSError, DbOpenError) as exc:
         if conn is not None:
             conn.close()
@@ -128,13 +148,24 @@ class DbWriter:
         self._thread.start()
 
     def insert_session(self, row: dict) -> None:
-        self._queue.put_nowait(("insert_session", INSERT_SESSION, row))
+        self._queue.put_nowait(("insert_session", [(INSERT_SESSION, row)], None))
 
     def end_session(self, row: dict) -> None:
-        self._queue.put_nowait(("end_session", END_SESSION, row))
+        self._queue.put_nowait(("end_session", [(END_SESSION, row)], None))
 
     def insert_turn(self, row: dict) -> None:
-        self._queue.put_nowait(("insert_turn", INSERT_TURN, row))
+        self._queue.put_nowait(("insert_turn", [(INSERT_TURN, row)], None))
+
+    def submit(self, name: str, statements: list[Statement]) -> Future:
+        """Queue `statements` as one transaction; return a Future that holds
+        the number of rows they changed, or the error, once they have run.
+
+        A concurrent.futures.Future, because the writer THREAD completes it:
+        an asyncio caller waits on it with asyncio.wrap_future.
+        """
+        done: Future = Future()
+        self._queue.put_nowait((name, statements, done))
+        return done
 
     def close(self) -> None:
         """Finish the queue, waiting at most close_timeout_s; never hang."""
@@ -157,12 +188,39 @@ class DbWriter:
     def _run(self) -> None:
         """The writer thread: one statement at a time until the stop marker."""
         while (item := self._queue.get()) is not None:
-            name, sql, params = item
+            name, statements, done = item
             try:
-                # sqlite3 releases the GIL while SQLite works, so this does
-                # not hold up the event loop's thread.
-                self._conn.execute(sql, params)
+                changed = self._execute(statements)
             except Exception as exc:
-                # The error only, never `params`: they hold what users said.
-                # SQLite's messages name columns, not values.
+                # The error only, never the parameters: they hold what users
+                # said. SQLite's messages name columns, not values.
                 log.warning("database %s failed: %s: %s", name, type(exc).__name__, exc)
+                if done is not None:
+                    done.set_exception(exc)
+                continue
+            if done is not None:
+                done.set_result(changed)
+
+    def _execute(self, statements: list[Statement]) -> int:
+        """Run one queued write; return how many rows it changed.
+
+        sqlite3 releases the GIL while SQLite works, so this does not hold up
+        the event loop's thread. One statement runs on its own, as it always
+        has (autocommit); several are wrapped in BEGIN ... COMMIT, and any
+        failure rolls them all back.
+        """
+        if len(statements) == 1:
+            sql, params = statements[0]
+            cursor = self._conn.execute(sql, params)
+            # None only from a test's stand-in connection (tests/test_db.py).
+            return cursor.rowcount if cursor is not None else 0
+        changed = 0
+        self._conn.execute("BEGIN")
+        try:
+            for sql, params in statements:
+                changed += self._conn.execute(sql, params).rowcount
+            self._conn.execute("COMMIT")
+        except Exception:
+            self._conn.execute("ROLLBACK")
+            raise
+        return changed

@@ -484,6 +484,79 @@ Notes:
 
 ---
 
+## 5. Lecture mode API — LECTURE API v0.1 (Implemented: feat/lecture-mode-core, backend only)
+
+Lecture mode listens to a lecture and reports on it against the lecture's plan; the
+agent never speaks. Design: `docs/design/lecture-mode-lld.md`. Served by the backend
+itself (`backend/vaani/lectures/api.py`), under `/api/lectures`, only when
+`[lecture] enabled` and `[db] enabled` are both true.
+
+**Why its own version.** These are HTTP routes; the socket gains no message or field,
+so the SHARED PROTOCOL version (section 2) is unchanged, as for the studio (section 4).
+
+**Sign-in.** Every route needs the `vaani_session` cookie (section 2.9), else
+`401 AUTH_REQUIRED`; every non-GET route also needs an `Origin` in `[auth]
+allowed_origins`, else `403 AUTH_BAD_ORIGIN`. Both are checked before the body. With
+`[auth] enabled = false` every lecture belongs to one owner. Errors use the shared
+shape `{ "type": "error", "code": "...", "message": "..." }`; a body that fails field
+validation gets FastAPI's own `422 { "detail": [...] }`.
+
+**Owner-only.** A lecture is visible only to the account that created it. Any other
+account gets `404 LECTURE_NOT_FOUND`, exactly as for an id that does not exist.
+
+Times are ISO 8601. A time sent without an offset is read in the server's `[llm]
+timezone` (`Asia/Kolkata`); times are returned with their offset.
+
+| Route | Request | Success | Errors |
+|---|---|---|---|
+| `POST /api/lectures` | JSON `{ "title", "subject", "audience", "scheduled_start", "scheduled_end", "topics": [{ "name", "planned_minutes" (> 0) }] }`, at least one topic | `201 { "id" }`, status `recording` | `422 LECTURE_BAD_PLAN` (end not after start) |
+| `POST /api/lectures/{id}/upload?recording_started_at=` | the whole recording as the raw request body (not multipart; any `Content-Type`): webm/opus, wav, mp3 or m4a. `recording_started_at` (optional): wall clock at the recording's first sample | `202 { "chunks", "duration_ms" }`; split into `[lecture] chunk_seconds` chunks and queued | `409 LECTURE_CONFLICT` (not `recording`, or audio already sent); `413 LECTURE_TOO_LONG` (over `max_upload_mb` or `max_lecture_minutes`); `422 LECTURE_BAD_AUDIO` (empty, or not decodable) |
+| `POST /api/lectures/{id}/chunks?seq=&offset_ms=&recording_started_at=` | one chunk as the raw body. **Each chunk must be a complete, decodable file** (a WAV, or a whole webm with its header): MediaRecorder's timeslice blobs after the first are not. `seq` from 0, `offset_ms` where it starts in the lecture | `202 { "seq", "duplicate" }`; a `seq` already received is ignored and answers `duplicate: true` | `409 LECTURE_CONFLICT` (not `recording`); `413 LECTURE_TOO_LONG` (`offset_ms` past `max_lecture_minutes`, or body over `max_upload_mb`); `422 LECTURE_BAD_AUDIO` (empty body). A chunk that does not decode is not refused here: it fails in the background and is reported as a gap |
+| `POST /api/lectures/{id}/finish` | no body | `202 { "status": "processing" }`; analysis starts once every chunk is done or failed | `409 LECTURE_NOT_READY` (no audio yet); `409 LECTURE_CONFLICT` (already finished) |
+| `GET /api/lectures` | the cookie | `200 [{ "id", "title", "subject", "audience", "status", "scheduled_start", "created_at" }]`, newest first | none |
+| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "audience", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "planned_minutes" }], "chunks": { "queued", "done", "failed" }, "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready` | `404 LECTURE_NOT_FOUND` |
+| `GET /api/lectures/{id}/transcript` | the cookie | `200 [{ "id", "start_ms", "end_ms", "text", "language", "loudness_db" }]` in time order; grows while chunks are transcribed | `404 LECTURE_NOT_FOUND` |
+| `DELETE /api/lectures/{id}` | no body | `200 { "deleted": true }`: plan, chunks, transcript, report and any audio left | `404 LECTURE_NOT_FOUND` |
+
+**The report** (`report` above). Every number is computed by the server's code; the
+language model only says which topic each segment belongs to and which segments are
+questions. Times are ms from the recording's first sample. A segment `id` is the
+evidence reference: the UI shows quotes from the transcript by id.
+
+```json
+{
+  "timing": { "scheduled_start", "scheduled_end", "scheduled_minutes", "first_speech_ms",
+              "actual_start" (null if recording_started_at is unknown),
+              "late_minutes" (null likewise), "actual_minutes",
+              "dead_time": [{ "start_ms", "end_ms" }] },
+  "topics": [{ "idx", "name", "planned_minutes", "actual_minutes",
+               "status": "covered" | "partial" | "missed", "segment_ids": [] }],
+  "coverage": { "covered", "total", "missed": ["<topic name>"] },
+  "off_topic_minutes": 0.4,
+  "questions": [{ "outcome": "answered" | "deferred" | "not_answered",
+                  "asked_by": "student" | "teacher" | "unknown", "asked_by_is_guess": true,
+                  "question_segment_ids": [], "answer_segment_ids": [], "at_ms" }],
+  "open_items": [{ "from_lecture_id", "question_segment_ids": [], "text",
+                   "status": "open" | "closed", "closed_in" (closed only) }],
+  "raised_voice": [{ "segment_id", "at_ms", "db_over_median" }],
+  "gaps_not_transcribed": [{ "start_ms", "end_ms" }],
+  "dropped_findings": 0,
+  "errors": { "topics" | "questions": "<why that section is missing>" }
+}
+```
+
+- `topics`, `coverage` and `off_topic_minutes` are null when the topic step failed;
+  `questions` and `open_items` are null when the question step failed. `errors` names
+  each failed section; it is `{}` when nothing failed.
+- `asked_by` is always a guess (no speaker separation in v1): show it as one.
+- `raised_voice` is loudness only (`[lecture] loud_db_over_median` dB over the
+  lecture's median). Never label it as an emotion.
+- `open_items`: this lecture's deferred questions (`open`), plus open ones carried from
+  earlier `ready` lectures of the same owner, subject and audience, `closed` when this
+  lecture answered them. `text` is copied from the transcript, never from the model.
+
+---
+
 ## Changelog
 
 | Date       | Author  | Change                                                                                  |
@@ -507,3 +580,4 @@ Notes:
 | 2026-11-16 | Aryan   | Shared protocol v0.11 (feat/google-auth): §2.9 sign-in. `/ws/session` handshake refused (HTTP 403, no socket) without an allowed `Origin` and a valid `vaani_session` cookie; `POST /auth/google`, `GET /auth/me`, `POST /auth/logout`; `AUTH_REQUIRED`, `AUTH_INVALID_TOKEN`, `AUTH_EMAIL_UNVERIFIED`, `AUTH_NOT_ALLOWED`, `AUTH_BAD_ORIGIN`, `AUTH_UNAVAILABLE` (HTTP only). No new socket message or field |
 | 2026-11-24 | Aryan   | Editorial, no version change (fix/ui-polish-2): §2.9 notes `[auth] allow_all_emails`; when true any verified Google account passes and the handshake skips the allowlist. No message, field or status change |
 | 2026-11-26 | Aryan   | STUDIO API v0.1 (feat/voice-studio): section 4, the voice studio's HTTP routes on its own server (`/studio/health`, `/studio/voice` GET and DELETE, `/studio/challenge`, `/studio/enrol`, `/studio/generate`) and their `STUDIO_*` error codes. Section 3's planned enrolment API is replaced by it. SHARED PROTOCOL version unchanged |
+| 2026-12-03 | Aryan   | LECTURE API v0.1 (feat/lecture-mode-core): section 5, lecture mode's HTTP routes (`/api/lectures`: create, upload, chunks, finish, list, get, transcript, delete), the report's shape, and the `LECTURE_NOT_FOUND`, `LECTURE_BAD_PLAN`, `LECTURE_BAD_AUDIO`, `LECTURE_TOO_LONG`, `LECTURE_NOT_READY` and `LECTURE_CONFLICT` codes. SHARED PROTOCOL version unchanged |
