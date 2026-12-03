@@ -27,6 +27,9 @@ dev.flush message, its stand-in since day 4, is gone (protocol v0.7).
 Push-to-talk (v0.9): session.start's mode is kept on the Session, and
 ptt.start / ptt.end go to the pipeline, in a ptt session only.
 
+Text input (v0.13): user.text goes to the pipeline (on_user_text) in either
+mode, after its shape is checked here. Audio frames never pass through it.
+
 Reply language (v0.10): session.start's reply_language is kept on the
 Session beside the mode, and echoed in session.started the same way.
 
@@ -54,6 +57,7 @@ from vaani.protocol import (
     ErrorCode,
     FlushAck,
     SessionStart,
+    UserText,
     error,
     session_started,
 )
@@ -316,6 +320,19 @@ async def session_endpoint(websocket: WebSocket) -> None:
                     await pipeline.on_ptt_start()
                 else:
                     await pipeline.on_ptt_end()
+                continue
+
+            if mtype == "user.text":
+                # v0.13: only the shape here; turns.py checks length, pace
+                # and state, and answers it like a finished spoken turn.
+                try:
+                    message = UserText.model_validate(payload)
+                except ValidationError:
+                    await websocket.send_json(
+                        error(ErrorCode.BAD_MESSAGE, "user.text needs a string 'text'")
+                    )
+                    continue
+                await pipeline.on_user_text(message.text)
                 continue
 
             if mtype == "session.end":

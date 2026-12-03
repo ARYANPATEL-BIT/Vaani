@@ -1,0 +1,36 @@
+# Truth file for scripts/lecture_eval.py: what a recording really holds,
+# written by someone who listened to it. Copy this file next to your
+# recording as truth_<name>.txt, then run from backend/:
+#   uv run python scripts/lecture_eval.py ../docs/findings/lecture-mode/truth_<name>.txt
+# The scorecard is written to docs/findings/lecture-mode/eval_<name>_<date>.txt.
+#
+# Lines starting with # and blank lines are ignored. Indenting is optional.
+#
+# lecture: the audio file (webm, wav, mp3 or m4a), relative to THIS file.
+lecture: recordings/class9a_physics_2026-12-01.m4a
+
+# plan: the topics as planned for this class, "<topic> | <planned minutes>",
+# exactly as you would type them into the lecture form.
+plan:
+  Integration by parts | 20
+  Substitution | 15
+  Partial fractions | 10
+
+# truth: one line per plan topic, same names. "about <n> min" is how long the
+# teacher actually spent on it (a decimal is fine: about 7.5 min), counting
+# questions and answers about it; "not taught" if it never came up.
+truth:
+  Integration by parts: about 24 min
+  Substitution: about 9 min
+  Partial fractions: not taught
+
+# questions: every real question asked (by a student, or by the teacher when
+# an answer from the class was expected; not rhetorical ones).
+# "<mm:ss> <a few words> -> answered | deferred | not answered", where mm:ss
+# is when the question starts, counted from the start of the recording
+# (minutes may pass 59: 75:10). deferred = the answer was postponed
+# ("I'll tell you tomorrow", "kal batayenge").
+questions:
+  12:40 why do we pick u as the log -> answered
+  31:05 does this work for definite integrals -> deferred
+  44:30 can we use substitution here instead -> not answered

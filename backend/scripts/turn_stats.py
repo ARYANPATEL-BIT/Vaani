@@ -15,6 +15,11 @@ Filters (all optional, combined with AND):
                       local time (the file stores UTC)
   --session ID        one session_id
   --mode vad|ptt      hands-free or push-to-talk sessions
+  --input voice|text|all
+                      how the turn came in (schema v3); default voice: a
+                      text turn's timings start when the text arrived, not
+                      at the end of speech, so mixing them skews the
+                      speech latency
 
 Run from backend/:
     uv run python scripts/turn_stats.py --date 2026-10-13 --mode ptt
@@ -41,6 +46,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--date", help="YYYY-MM-DD, local date the session started")
     parser.add_argument("--session", help="one session_id")
     parser.add_argument("--mode", choices=("vad", "ptt"))
+    parser.add_argument("--input", choices=("voice", "text", "all"), default="voice")
     return parser.parse_args(argv)
 
 
@@ -55,13 +61,20 @@ def query(args: argparse.Namespace) -> tuple[str, dict]:
         where.append("t.session_id = :session")
     if args.mode:
         where.append("s.mode = :mode")
+    if args.input != "all":
+        where.append("t.input = :input")
     sql = (
         f"SELECT t.outcome, {stages} FROM turns t "
         "JOIN sessions s ON s.id = t.session_id"
     )
     if where:
         sql += " WHERE " + " AND ".join(where)
-    params = {"date": args.date, "session": args.session, "mode": args.mode}
+    params = {
+        "date": args.date,
+        "session": args.session,
+        "mode": args.mode,
+        "input": args.input,
+    }
     return sql, params
 
 
@@ -78,7 +91,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     filters = ", ".join(
-        f"{name} {getattr(args, name) or 'any'}" for name in ("date", "session", "mode")
+        f"{name} {getattr(args, name) or 'any'}"
+        for name in ("date", "session", "mode", "input")
     )
     print(f"{file}")
     print(f"{len(rows)} turns ({filters})")

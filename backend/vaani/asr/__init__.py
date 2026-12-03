@@ -12,10 +12,16 @@ from functools import lru_cache
 from pydantic import SecretStr
 
 from vaani.asr.base import AsrError, Recognizer, Transcript
-from vaani.config import AsrSettings
+from vaani.config import AsrSettings, LectureSettings
 from vaani.spend import RequestCap
 
-__all__ = ["AsrError", "Recognizer", "Transcript", "build_recognizer"]
+__all__ = [
+    "AsrError",
+    "Recognizer",
+    "Transcript",
+    "build_lecture_recognizer",
+    "build_recognizer",
+]
 
 log = logging.getLogger("vaani.asr")
 
@@ -58,6 +64,36 @@ def _build_groq(
         "asr engine groq: %s, audio is sent to %s", cfg.groq.model, cfg.groq.base_url
     )
     return GroqRecognizer(cfg, sample_rate, api_key, cap)
+
+
+def build_lecture_recognizer(
+    cfg: AsrSettings,
+    lecture: LectureSettings,
+    sample_rate: int,
+    groq_api_key: SecretStr | None,
+    live: Recognizer,
+) -> Recognizer:
+    """The recogniser lecture chunks go to.
+
+    faster-whisper: `live` itself, the one model already in memory (a second
+    copy would double the RAM); the lecture language pick is a per-call
+    argument. Groq: a second, cheap instance (only an HTTP client) with
+    lecture mode's own request cap and pacing, so a long upload can never
+    use up the live calls' cap. Called after build_recognizer, which has
+    already checked the key.
+    """
+    if cfg.engine != "groq":
+        return live
+    from vaani.asr.groq import GroqRecognizer
+
+    cap = RequestCap(lecture.groq_max_requests_per_process)
+    return GroqRecognizer(
+        cfg,
+        sample_rate,
+        groq_api_key,
+        cap,
+        min_interval_s=lecture.groq_min_interval_s,
+    )
 
 
 @lru_cache

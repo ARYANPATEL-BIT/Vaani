@@ -1,0 +1,17 @@
+# The synthetic lecture (backend/scripts/make_lecture_audio.py), labelled from
+# its own ground truth, backend/tests/fixtures/synthetic_lecture.json.
+# first law: teaching lines 18.4-73.4 s plus the friction question and its
+# answer (74.9-91.7 s), about 1.1 min of audio; second law 93.2-145.5 s, about
+# 0.8 min. The third law is only named in the deferral, never taught.
+lecture: ../../../backend/tests/fixtures/synthetic_lecture.webm
+plan:
+  Newton's first law | 1
+  Newton's second law | 1
+  Newton's third law | 1
+truth:
+  Newton's first law: about 1.1 min
+  Newton's second law: about 0.8 min
+  Newton's third law: not taught
+questions:
+  01:15 is friction also an external force -> answered
+  02:27 how do rockets move in space -> deferred

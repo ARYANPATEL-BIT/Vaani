@@ -52,6 +52,12 @@ class GatewaySettings(BaseModel):
     # When true, every valid frame the server receives is sent straight back to
     # the client (the day-3 "echo" loopback). Turned off once real audio flows.
     echo_enabled: bool = False
+    # user.text (protocol v0.13): longest message accepted, in characters
+    # after trimming spaces. Longer is refused, never cut.
+    max_user_text_chars: int = 500
+    # user.text: shortest gap between two accepted messages of one session.
+    # Each is a paid model request, and typing has no natural pace limit.
+    min_text_interval_ms: int = 1000
 
 
 class VadSettings(BaseModel):
@@ -390,8 +396,24 @@ class LectureSettings(BaseModel):
     # When false the /api/lectures routes are not mounted. They also need
     # [db].enabled: a lecture lives in the database.
     enabled: bool = True
-    # Length of one transcription chunk; an upload is split into these.
+    # Target length of one transcription chunk: an upload is cut at the
+    # first pause after this many seconds.
     chunk_seconds: int
+    # ...but never longer than this: no pause by then means a hard cut here.
+    max_chunk_seconds: int
+    # A pause is at least this long without speech (Silero VAD, [vad]
+    # model and threshold).
+    split_min_pause_ms: int
+    # Choose English or Hindi per chunk (faster-whisper only), whatever the
+    # live [asr.whisper].pick_language says. Groq always sends one request
+    # per chunk, forced to [asr].language.
+    pick_language: bool
+    # Lecture transcription's own cap on Groq requests per process,
+    # separate from the live [asr.groq].max_requests_per_process.
+    groq_max_requests_per_process: int
+    # At least this many seconds between two lecture requests to Groq, so a
+    # long upload leaves part of Groq's 20 requests a minute to live calls.
+    groq_min_interval_s: float
     # Longest lecture accepted (an upload, or a chunk's offset), in minutes.
     max_lecture_minutes: int
     # Largest upload or chunk body accepted, in megabytes.
@@ -406,13 +428,17 @@ class LectureSettings(BaseModel):
     dead_time_s: float
     # A segment this many dB louder than the lecture's median is flagged.
     loud_db_over_median: float
-    # A topic is covered at actual >= coverage_ratio * planned minutes...
+    # A topic is "found" at actual >= coverage_ratio * planned minutes...
     coverage_ratio: float
-    # ...and missed below missed_ratio * planned. In between: partial.
+    # ..."not_found_in_recording" below missed_ratio * planned, and
+    # "partly_found" in between.
     missed_ratio: float
     # The transcript goes to the language model in windows this long, so
     # each request stays under the free tier's tokens-per-minute limit.
     window_minutes: int
+    # Each window also repeats the last this-many minutes of the one before,
+    # so a question and its answer either side of a boundary are seen together.
+    window_overlap_minutes: int
     # Which [llm] provider analyses lectures: "gemini" or "groq".
     analysis_provider: Literal["gemini", "groq"]
     # Per-step HTTP timeout for analysis requests (they are larger than a

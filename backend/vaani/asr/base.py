@@ -74,13 +74,16 @@ class Recognizer(ABC):
         """
 
     async def transcribe_segments(
-        self, pcm: bytes, cancel: asyncio.Event
+        self, pcm: bytes, cancel: asyncio.Event, pick_language: bool
     ) -> list[Segment] | None:
         """Lecture mode: transcribe `pcm` into timed segments.
 
         Same audio format and same cancel contract as transcribe(): None when
         cancelled, AsrError on failure. Times are relative to the start of
-        `pcm`. Not abstract, so the test stand-ins written before lecture
-        mode still build; an engine without it refuses with AsrError.
+        `pcm`. `pick_language` is [lecture].pick_language: choose English or
+        [asr].language for this chunk, whatever the live setting is (an
+        engine whose pick costs extra requests may decline it). Not
+        abstract, so the test stand-ins written before lecture mode still
+        build; an engine without it refuses with AsrError.
         """
         raise AsrError(f"{type(self).__name__} cannot transcribe lectures")

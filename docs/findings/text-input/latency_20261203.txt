@@ -1,0 +1,44 @@
+Text input (protocol v0.13, user.text), latency check, 2026-12-03, this laptop.
+Server: `uv run uvicorn vaani.app:app` with backend/.env (whisper large-v3,
+cuda/float16) and VAANI_AUTH__ENABLED=false (the scripts send no cookie).
+Same power plan and no nvidia-smi polling in every run.
+
+1. Spoken turns, before and after (scripts/measure_turn.py, default clip,
+   12 turns each; client clock, from the speaker's last voiced frame)
+
+   run                                   final p50  text p50  audio p50  audio p95
+   before (Part A tree, no user.text)    3074       3500      4163       4807
+     docs/findings/groq-primary/measure_turn_20261203-233943.txt
+   after, run 1                          3174       3618      4370       4842
+     docs/findings/groq-primary/measure_turn_20261203-235249.txt
+   after, run 2                          3165       3501      4081       4425
+     docs/findings/groq-primary/measure_turn_20261203-235814.txt
+
+   The spoken path's code did not change: audio frames never reach the
+   user.text branch, and a control message costs one more string compare.
+   The two "after" runs differ from each other by 289 ms at p50; "before"
+   sits between them. No regression seen at this sample size. All three are
+   far over the 1,000 ms target, mostly endpoint + ASR (about 3.1 s);
+   unrelated to this change.
+
+2. Text turns (one-off script in the session scratchpad, not committed:
+   session.start, then 12 x user.text "Hello, what can you do for me?",
+   1.2 s apart; client clock from the moment the message was sent)
+
+   turn  -> first agent.text  -> first audio frame
+    1      600                  1125
+    2      485                  1288
+    3      491                  1346
+    4      591                  1523
+    5      511                  1482
+    6      230                  1215
+    7      194                  1220
+    8      504                  1335
+    9      574                  1595
+   10      674                  1437
+   11      312                  1206
+   12      278                  1246
+   p50     497                  1311     p95 (largest of 12) 1595
+
+   No endpointing wait and no ASR, so a text turn starts at the model:
+   about 0.5 s to the first token and 0.8 s more to the first audio.

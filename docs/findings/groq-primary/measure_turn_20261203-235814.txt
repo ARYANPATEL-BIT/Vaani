@@ -1,0 +1,64 @@
+measure_turn run at 2026-12-03 23:58:14
+commit 256af8b + uncommitted changes, Windows-10-10.0.26300-SP0, Intel64 Family 6 Model 183 Stepping 1, GenuineIntel
+power scheme Silent
+server: ws://127.0.0.1:8000/ws/session (AFTER user.text (v0.13), run 2, cuda/large-v3 from .env, auth off)
+clip: speech_16k_mono.wav, 12 turns
+server: {'type': 'session.started', 'session_id': 'bee4f295bf3d4624b754a5074b11f01d', 'mode': 'vad', 'reply_language': 'any'}
+turn 1:
+  heard: 'hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m here and ready to help.'
+  last voice -> final 3250 ms, -> first text 3644 ms, -> first audio 4168 ms
+turn 2:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to help you with your voice activity detection test.'
+  last voice -> final 3258 ms, -> first text 3453 ms, -> first audio 4005 ms
+turn 3:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to assist with your voice activity detection test for the Vani project.'
+  last voice -> final 3119 ms, -> first text 3571 ms, -> first audio 4092 ms
+turn 4:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to assist with your voice activity detection test for the Vani project.'
+  last voice -> final 3120 ms, -> first text 3527 ms, -> first audio 4069 ms
+turn 5:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to assist with your voice activity detection test for the Vani project.'
+  last voice -> final 2988 ms, -> first text 3479 ms, -> first audio 4062 ms
+turn 6:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to help you with your voice activity detection test for the Vani project.'
+  last voice -> final 3000 ms, -> first text 3309 ms, -> first audio 3897 ms
+turn 7:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to help with your voice activity detection test for the Vani project.'
+  last voice -> final 3272 ms, -> first text 3710 ms, -> first audio 4314 ms
+turn 8:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to assist with your voice activity detection test for the Vani project.'
+  last voice -> final 3071 ms, -> first text 3276 ms, -> first audio 4022 ms
+turn 9:
+  heard: 'hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to help with your voice activity detection test for the Vani project.'
+  last voice -> final 3211 ms, -> first text 3455 ms, -> first audio 4164 ms
+turn 10:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to help with your voice activity detection test for the Vani project.'
+  last voice -> final 3091 ms, -> first text 3277 ms, -> first audio 3898 ms
+turn 11:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello, I’m ready to help with your voice activity detection test for the Vani project.'
+  last voice -> final 3246 ms, -> first text 3748 ms, -> first audio 4425 ms
+turn 12:
+  heard: 'hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m ready to help you with your voice activity detection test for the Vani project.'
+  last voice -> final 3338 ms, -> first text 3523 ms, -> first audio 4110 ms
+
+over 12 turns (client clock, from the speaker's last voiced frame):
+  -> transcript.final  p50 3165  p95 3338 ms
+  -> first agent.text  p50 3501  p95 3748 ms
+  -> first audio frame p50 4081  p95 4425 ms
+per stage (client clock):
+  endpoint + ASR     p50  3165  p95  3338 ms
+  model first token  p50   351  p95   503 ms
+  first chunk + TTS  p50   587  p95   747 ms
+wrote measure_turn_20261203-235814.txt

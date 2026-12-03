@@ -36,6 +36,7 @@ class SegmentRecognizer(Recognizer):
 
     def __init__(self, fail_calls: set[int] = frozenset()) -> None:
         self.calls = 0
+        self.picks: list[bool] = []  # pick_language of each call
         self.fail_calls = fail_calls
         self.gate = threading.Event()
         self.gate.set()
@@ -43,7 +44,10 @@ class SegmentRecognizer(Recognizer):
     async def transcribe(self, pcm, cancel) -> Transcript | None:
         raise AssertionError("lecture mode must not call transcribe()")
 
-    async def transcribe_segments(self, pcm, cancel) -> list[Segment] | None:
+    async def transcribe_segments(
+        self, pcm, cancel, pick_language
+    ) -> list[Segment] | None:
+        self.picks.append(pick_language)
         self.calls += 1
         while not self.gate.is_set():
             if cancel.is_set():
@@ -73,9 +77,16 @@ class ScriptedAnalysisLLM(LLMProvider):
 
 
 def lecture_settings(tmp_path: Path, **overrides) -> LectureSettings:
-    """The committed [lecture] values, with audio in tmp_path, no retry pause."""
+    """The committed [lecture] values, with audio in tmp_path, no retry pause,
+    and FIXED cuts every chunk_seconds (max_chunk_seconds = chunk_seconds
+    leaves no stretch to search for a pause): these tests upload a tone, and
+    check offsets, not pauses. Pause cutting: tests/test_lecture_audio.py."""
     base = Settings(_env_file=None).lecture.model_dump()
-    base.update(audio_dir=str(tmp_path / "audio"), retry_delay_s=0.0)
+    base.update(
+        audio_dir=str(tmp_path / "audio"),
+        retry_delay_s=0.0,
+        max_chunk_seconds=base["chunk_seconds"],
+    )
     base.update(overrides)
     return LectureSettings(**base)
 

@@ -1,0 +1,51 @@
+feat/lecture-quality measurements, 2026-12-03, this laptop (Windows 11).
+Audio: backend/tests/fixtures/synthetic_lecture.webm (169.4 s, regenerated with
+scripts/make_lecture_audio.py; its line times are identical to
+first_run_ground_truth_20261203.json), opus 24 kbps.
+
+1. Silero quiet runs on the synthetic lecture ([vad] threshold 0.5)
+   whole file through vad.speech_probabilities: 169 s of audio in 790 ms
+   quiet runs inside one spoken line, by cause:
+     comma pauses           352-384 ms (e.g. 31392-31744 ms, "at rest, and")
+     sentence ends          800-1000 ms (e.g. 67776-68672 ms)
+     between lines          1440-1536 ms (600 ms gap + the voice's own
+                            ~0.7 s trailing silence inside each line's audio)
+   split_min_pause_ms = 300 cut at 31560 ms, a comma pause; 500 cuts only at
+   sentence ends or between lines.
+
+2. Cuts with the committed rules (30 s target, 45 s max, 500 ms pause)
+   seq offset_ms duration_ms loudness 150 ms either side of the cut
+   0        0     34504
+   1    34504     33704     -112 dB
+   2    68208     32552     -112 dB
+   3   100760     35880     -112 dB
+   4   136640     32735     -112 dB
+   split (decode + VAD + WAV writes) of the 169 s file: 616 ms
+
+3. Split cost on a longer upload (the synthetic lecture repeated 21 times,
+   59.3 min, WAV source)
+   pauses (committed rules)        105 chunks in 8.4 s
+   fixed (max_chunk_seconds = 30)  119 chunks in 1.7 s
+
+4. Lecture language pick cost on CPU (committed config: whisper small,
+   cpu/int8), chunk 0 of the synthetic lecture (34.5 s), transcribe_segments
+   pick=False: 4713 ms, language hi, 7 segments
+   pick=True:  6195 ms, language en, 8 segments
+   pick=False: 4539 ms, language hi, 7 segments
+   pick=True:  6098 ms, language en, 8 segments
+   => about +1.5 s per chunk on CPU. Not measured on the GPU here (learning
+   doc 26 / config.toml give about 340 ms a turn for large-v3 on the GPU).
+
+5. Groq limits (console.groq.com/docs/rate-limits, read 2026-12-03; the page
+   calls them the base limits of the Developer plan; the free plan's own
+   table did not come through; your key's real values are at
+   console.groq.com/settings/limits). Per ORGANISATION, shared by live turns
+   and lectures:
+   whisper-large-v3: 20 requests/min, 2,000 requests/day,
+                     7,200 audio seconds/hour, 28,800 audio seconds/day
+   console.groq.com/docs/speech-to-text: every request billed as at least
+   10 s; max file 25 MB (free tier); whisper-large-v3 $0.111 per audio hour.
+
+6. Eval run: eval_synthetic_20261203.txt (whisper large-v3 cuda/float16 from
+   backend/.env, analysis gemini): 5 chunks at 2.3-3.1 s each, 2 analysis
+   requests of 10.1 and 10.6 s, upload to report 36.0 s, 10 of 10 checks pass.

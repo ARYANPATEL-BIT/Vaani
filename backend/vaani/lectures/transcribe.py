@@ -200,7 +200,9 @@ class LectureWorker:
             audio.decode_pcm, self.chunk_path(lecture_id, seq)
         )
         decoded = perf_counter()
-        found = await self._recognizer.transcribe_segments(pcm, token)
+        found = await self._recognizer.transcribe_segments(
+            pcm, token, self._cfg.pick_language
+        )
         if found is None:
             return False
         duration_ms = len(pcm) // 2 * 1000 // audio.SAMPLE_RATE  # 2 bytes a sample

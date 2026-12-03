@@ -44,8 +44,15 @@ PLAN = {
 RECORDING_STARTED_AT = "2026-12-03T10:01:00"
 
 
-def main(audio: str, work: str, report_path: str) -> int:
-    work_dir = Path(work).resolve()
+def run_pipeline(
+    audio: Path, work_dir: Path, plan: dict, started_at: str
+) -> tuple[dict, list[dict], float]:
+    """Create the lecture, upload `audio`, finish, and wait for the report.
+
+    Returns (the GET /api/lectures/{id} body, the transcript, seconds from
+    upload to ready or failed). The database and audio live in `work_dir`.
+    Also used by scripts/lecture_eval.py.
+    """
     work_dir.mkdir(parents=True, exist_ok=True)
     base = Settings()
     settings = base.model_copy(
@@ -58,7 +65,44 @@ def main(audio: str, work: str, report_path: str) -> int:
             ),
         }
     )
+    headers = _headers(settings)
+    print(
+        f"asr {settings.asr.engine} {settings.asr.whisper.model} "
+        f"{settings.asr.whisper.device}; analysis {settings.lecture.analysis_provider}"
+    )
+    with TestClient(create_app(settings)) as client:
+        lecture_id = client.post("/api/lectures", json=plan, headers=headers).json()[
+            "id"
+        ]
+        began = time.monotonic()
+        response = client.post(
+            f"/api/lectures/{lecture_id}/upload",
+            content=audio.read_bytes(),
+            params={"recording_started_at": started_at},
+            headers=headers,
+        )
+        print("upload", response.status_code, response.json())
+        client.post(f"/api/lectures/{lecture_id}/finish", headers=headers)
+        while True:
+            body = client.get(f"/api/lectures/{lecture_id}", headers=headers).json()
+            if body["status"] in ("ready", "failed") or time.monotonic() - began > 3600:
+                break
+            time.sleep(1)
+        elapsed = time.monotonic() - began
+        transcript = client.get(
+            f"/api/lectures/{lecture_id}/transcript", headers=headers
+        ).json()
+    print(f"status {body['status']} after {elapsed:.1f} s")
+    print("chunks", body["chunks"], "error", body["error"])
+    return body, transcript, elapsed
+
+
+def _headers(settings: Settings) -> dict:
+    """Origin and a test cookie, minted with the configured session secret
+    (neither is printed). With sign-in off, no headers are needed."""
     auth = settings.auth
+    if not auth.enabled:
+        return {}
     email = "real-run@example.com" if auth.allow_all_emails else auth.allowed_emails[0]
     cookie = sign_cookie(
         "real-run",
@@ -67,36 +111,13 @@ def main(audio: str, work: str, report_path: str) -> int:
         time.time() + 3600,
         auth.session_secret.get_secret_value(),
     )
-    headers = {"origin": auth.allowed_origins[0], "cookie": f"{COOKIE_NAME}={cookie}"}
-    print(
-        f"asr {settings.asr.engine} {settings.asr.whisper.model} "
-        f"{settings.asr.whisper.device}; analysis {settings.lecture.analysis_provider}"
+    return {"origin": auth.allowed_origins[0], "cookie": f"{COOKIE_NAME}={cookie}"}
+
+
+def main(audio: str, work: str, report_path: str) -> int:
+    body, transcript, _ = run_pipeline(
+        Path(audio), Path(work).resolve(), PLAN, RECORDING_STARTED_AT
     )
-
-    with TestClient(create_app(settings)) as client:
-        lecture_id = client.post("/api/lectures", json=PLAN, headers=headers).json()[
-            "id"
-        ]
-        began = time.monotonic()
-        response = client.post(
-            f"/api/lectures/{lecture_id}/upload",
-            content=Path(audio).read_bytes(),
-            params={"recording_started_at": RECORDING_STARTED_AT},
-            headers=headers,
-        )
-        print("upload", response.status_code, response.json())
-        client.post(f"/api/lectures/{lecture_id}/finish", headers=headers)
-        while True:
-            body = client.get(f"/api/lectures/{lecture_id}", headers=headers).json()
-            if body["status"] in ("ready", "failed") or time.monotonic() - began > 900:
-                break
-            time.sleep(1)
-        transcript = client.get(
-            f"/api/lectures/{lecture_id}/transcript", headers=headers
-        ).json()
-
-    print(f"status {body['status']} after {time.monotonic() - began:.1f} s")
-    print("chunks", body["chunks"], "error", body["error"])
     Path(report_path).write_text(
         json.dumps(body["report"], indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",

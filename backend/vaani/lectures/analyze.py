@@ -36,6 +36,16 @@ from vaani.spend import RequestCap, SpendCapExceededError
 
 log = logging.getLogger("vaani.lectures.analyze")
 
+# Shown with every report: what the transcript, and so the report, can see.
+NOTE = "only speech the microphone picked up clearly is analysed"
+# The model answers in its own words (prompts.Question.outcome); the report
+# says only what was found in the recording.
+OUTCOME_WORDS = {
+    "answered": "answer_found",
+    "deferred": "deferred",
+    "not_answered": "no_answer_found",
+}
+
 
 def build_analysis_llm(settings: Settings, cap: RequestCap) -> LLMProvider:
     """The provider [lecture].analysis_provider names, from its [llm.<name>]
@@ -107,10 +117,17 @@ class Analyzer:
         dropped = 0
 
         # 1. Timing and dead time.
-        report: dict = {"timing": metrics.timing(lecture, segments, cfg)}
-        groups = metrics.windows(segments, cfg.window_minutes)
+        report: dict = {
+            "note": NOTE,
+            "timing": metrics.timing(lecture, segments, cfg),
+        }
+        groups = metrics.windows(
+            segments, cfg.window_minutes, cfg.window_overlap_minutes
+        )
 
         # 2 + 3. Topic labels per window (model), minutes and coverage (code).
+        # A segment in an overlap is labelled by two windows: the later
+        # label replaces the earlier one (dict.update).
         labels: dict[int, int] = {}
         try:
             for group in groups:
@@ -153,14 +170,16 @@ class Analyzer:
                     if not metrics.check_question(q, window_ids):  # 6. evidence
                         dropped += 1
                         continue
-                    questions.append(_question_row(q, group))
+                    questions = metrics.merge_question(
+                        questions, _question_row(q, group)
+                    )
                 for i in answer.addressed_open_items:
                     if 0 <= i < len(carried):
                         addressed.add(i)
                     else:
                         dropped += 1
-            report["questions"] = questions
-            report["open_items"] = _open_items(
+            report["questions"] = sorted(questions, key=lambda q: q["at_ms"])
+            report["open_items"] = metrics.open_items(
                 lecture_id, questions, carried, addressed, segments
             )
         except StepFailed as exc:
@@ -254,43 +273,10 @@ def _short(exc: ValidationError) -> str:
 def _question_row(q: prompts.Question, group: list[dict]) -> dict:
     by_id = {s["id"]: s for s in group}
     return {
-        "outcome": q.outcome,
+        "outcome": OUTCOME_WORDS[q.outcome],
         "asked_by": q.asked_by,
         "asked_by_is_guess": True,  # no diarization in v1: the model's guess
         "question_segment_ids": q.question_segment_ids,
         "answer_segment_ids": q.answer_segment_ids,
         "at_ms": by_id[q.question_segment_ids[0]]["start_ms"],
     }
-
-
-def _open_items(
-    lecture_id: str,
-    questions: list[dict],
-    carried: list[dict],
-    addressed: set[int],
-    segments: list[dict],
-) -> list[dict]:
-    """Carried items (closed if this lecture addressed them), then this
-    lecture's own deferred questions, open until a later lecture closes them.
-
-    Each item keeps its question's words, copied from OUR transcript (never
-    the model's text): a later lecture's prompt shows them to the model.
-    """
-    text = {s["id"]: s["text"] for s in segments}
-    items = [
-        {**item, "status": "closed", "closed_in": lecture_id}
-        if i in addressed
-        else item
-        for i, item in enumerate(carried)
-    ]
-    items += [
-        {
-            "from_lecture_id": lecture_id,
-            "question_segment_ids": q["question_segment_ids"],
-            "text": " ".join(text[i] for i in q["question_segment_ids"]),
-            "status": "open",
-        }
-        for q in questions
-        if q["outcome"] == "deferred"
-    ]
-    return items

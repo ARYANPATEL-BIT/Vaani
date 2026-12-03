@@ -41,20 +41,20 @@ def test_minutes_coverage_and_off_topic_are_summed_in_code(tmp_path) -> None:
     labels = {1: 0, 2: 1, 3: 1, 4: 2, 5: -1}
     rows, coverage, off_topic = metrics.topic_minutes(TOPICS, labels, segments, cfg)
     assert [(r["actual_minutes"], r["status"]) for r in rows] == [
-        (6.0, "covered"),
-        (5.7, "partial"),
-        (1.5, "missed"),
+        (6.0, "found"),
+        (5.7, "partly_found"),
+        (1.5, "not_found_in_recording"),
     ]
     assert rows[1]["segment_ids"] == [2, 3]
-    assert coverage == {"covered": 1, "total": 3, "missed": ["Partial fractions"]}
+    assert coverage == {"found": 1, "total": 3, "not_found": ["Partial fractions"]}
     assert off_topic == 1.5
 
 
 def test_missed_boundary_is_exclusive(tmp_path) -> None:
     cfg = lecture_settings(tmp_path)
-    # Exactly 0.25 x 10 min = 2.5 min is partial, not missed.
+    # Exactly 0.25 x 10 min = 2.5 min is partly found, not "not found".
     rows, _, _ = metrics.topic_minutes(TOPICS[:1], {1: 0}, [seg(1, 0, 150)], cfg)
-    assert rows[0]["status"] == "partial"
+    assert rows[0]["status"] == "partly_found"
 
 
 def test_evidence_check_drops_a_question_with_a_bad_segment_id() -> None:
@@ -101,8 +101,27 @@ def test_dead_time_is_only_gaps_longer_than_the_limit() -> None:
 
 def test_windows_group_by_start_and_skip_empty_ones() -> None:
     segments = [seg(1, 10, 20), seg(2, 590, 610), seg(3, 1300, 1310)]
-    groups = metrics.windows(segments, window_minutes=10)
+    groups = metrics.windows(segments, window_minutes=10, overlap_minutes=0)
     assert [[s["id"] for s in g] for g in groups] == [[1, 2], [3]]
+
+
+def test_each_window_repeats_the_last_minutes_of_the_one_before() -> None:
+    segments = [
+        seg(1, 60, 70),  # 1:00, window 0 only
+        seg(2, 490, 500),  # 8:10, in window 0's last 2 minutes
+        seg(3, 610, 620),  # 10:10, window 1
+        seg(4, 1300, 1310),  # 21:40, window 2 (8:00 after 1200 s: no overlap)
+    ]
+    groups = metrics.windows(segments, window_minutes=10, overlap_minutes=2)
+    assert [[s["id"] for s in g] for g in groups] == [[1, 2], [2, 3], [4]]
+
+
+def test_a_question_found_in_two_windows_is_kept_once_the_later_one() -> None:
+    first = {"question_segment_ids": [7], "outcome": "no_answer_found", "at_ms": 1}
+    other = {"question_segment_ids": [3], "outcome": "answer_found", "at_ms": 0}
+    later = {"question_segment_ids": [7, 8], "outcome": "answer_found", "at_ms": 1}
+    merged = metrics.merge_question([other, first], later)
+    assert merged == [other, later]  # shares segment 7 with `first`
 
 
 def test_timing_uses_the_recording_clock_when_known(tmp_path) -> None:

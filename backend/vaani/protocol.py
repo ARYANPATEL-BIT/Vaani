@@ -5,7 +5,7 @@ here and NOWHERE else. Centralising the wire format means there is exactly one
 place to look when asking "what can the client send?" or "what can the server
 send back?", and one place to change when the protocol evolves.
 
-This is SHARED PROTOCOL v0.12. The same shapes are mirrored on the frontend.
+This is SHARED PROTOCOL v0.13. The same shapes are mirrored on the frontend.
 Version numbers come from docs/contracts.md, the source of truth; the
 history below repeats its version table, and only the PR that changes
 contracts.md bumps the version.
@@ -96,6 +96,17 @@ v0.12 is SERVED PERSONAS. A server may load only some personas' voices
 A session.start naming a persona that exists but is not served here gets
 PERSONA_NOT_SERVED; no session starts, and the socket stays open for a
 session.start with a served persona. An unknown persona is still BAD_MESSAGE.
+
+v0.13 is TEXT INPUT (sign input). The client may send user.text with a
+finished message instead of speech, in a vad or a ptt session. The server
+answers it like a spoken turn whose transcript is that text: no VAD, no
+endpointing, no ASR. Same messages as a spoken turn: turn.state listening and
+thinking, transcript.final with the text (duration_ms 0, language null),
+then the reply. Sent while the agent is thinking or speaking, it barges in
+like speech. Refused with BAD_MESSAGE (and nothing else happens) when it is
+empty, longer than [gateway] max_user_text_chars, sent less than
+min_text_interval_ms after the last accepted one, or sent while the user is
+speaking (turn.state listening).
 
 Pydantic models are used because they validate incoming JSON for us: if the
 client sends the wrong shape, constructing the model raises instead of letting
@@ -201,6 +212,15 @@ class PttEnd(BaseModel):
     last audio frame. Ends the turn at once. Valid only in a ptt session."""
 
     type: Literal["ptt.end"]
+
+
+class UserText(BaseModel):
+    """v0.13: a typed or signed message, answered as a finished turn. The
+    length and pacing limits are checked by turns.py (on_user_text), which
+    reads them from [gateway]."""
+
+    type: Literal["user.text"]
+    text: str
 
 
 class FlushAck(BaseModel):
