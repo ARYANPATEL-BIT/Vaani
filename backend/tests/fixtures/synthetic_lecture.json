@@ -1,0 +1,142 @@
+[
+  {
+    "section": "off_topic",
+    "voice": "David",
+    "start_ms": 2000,
+    "end_ms": 6005,
+    "text": "Good morning everyone. Please settle down."
+  },
+  {
+    "section": "off_topic",
+    "voice": "David",
+    "start_ms": 6605,
+    "end_ms": 12880,
+    "text": "Let me take attendance quickly. Okay, everyone is here except two students."
+  },
+  {
+    "section": "off_topic",
+    "voice": "David",
+    "start_ms": 13480,
+    "end_ms": 16925,
+    "text": "Today we will talk about Newton's laws of motion."
+  },
+  {
+    "section": "first_law",
+    "voice": "David",
+    "start_ms": 18425,
+    "end_ms": 23865,
+    "text": "Let us start with Newton's first law of motion, also called the law of inertia."
+  },
+  {
+    "section": "first_law",
+    "voice": "David",
+    "start_ms": 24465,
+    "end_ms": 34540,
+    "text": "It says that an object at rest stays at rest, and an object in motion keeps moving in a straight line at the same speed, unless an external force acts on it."
+  },
+  {
+    "section": "first_law",
+    "voice": "David",
+    "start_ms": 35140,
+    "end_ms": 42960,
+    "text": "Think about a book lying on a table. It does not move by itself. It stays there until you push it."
+  },
+  {
+    "section": "first_law",
+    "voice": "David",
+    "start_ms": 43560,
+    "end_ms": 53795,
+    "text": "Now think about a ball rolling on a very smooth floor. It keeps rolling for a long time, and it only slows down because of friction with the floor and the air."
+  },
+  {
+    "section": "first_law",
+    "voice": "David",
+    "start_ms": 54395,
+    "end_ms": 63600,
+    "text": "This tendency of an object to resist any change in its state of motion is called inertia. A heavier object has more inertia than a lighter one."
+  },
+  {
+    "section": "first_law",
+    "voice": "David",
+    "start_ms": 64200,
+    "end_ms": 73365,
+    "text": "When a bus stops suddenly, your body keeps moving forward. That is the first law in action, and that is why we wear seat belts."
+  },
+  {
+    "section": "question",
+    "voice": "Zira",
+    "start_ms": 74865,
+    "end_ms": 78645,
+    "text": "Sir, is friction also an external force?"
+  },
+  {
+    "section": "answer",
+    "voice": "David",
+    "start_ms": 80145,
+    "end_ms": 91710,
+    "text": "Yes, very good question. Friction is an external force. It acts on the ball from the floor, and that is exactly why the ball slows down and stops."
+  },
+  {
+    "section": "second_law",
+    "voice": "David",
+    "start_ms": 93210,
+    "end_ms": 100740,
+    "text": "Now let us move to Newton's second law. It tells us how much an object accelerates when a force acts on it."
+  },
+  {
+    "section": "second_law",
+    "voice": "David",
+    "start_ms": 101340,
+    "end_ms": 106540,
+    "text": "Force equals mass times acceleration. F equals m a."
+  },
+  {
+    "section": "second_law",
+    "voice": "David",
+    "start_ms": 107140,
+    "end_ms": 116340,
+    "text": "If you push an empty shopping cart and a full shopping cart with the same force, the empty one speeds up much faster, because it has less mass."
+  },
+  {
+    "section": "second_law",
+    "voice": "David",
+    "start_ms": 116940,
+    "end_ms": 127825,
+    "text": "If you double the force on the same object, the acceleration also doubles. If you double the mass and keep the force the same, the acceleration becomes half."
+  },
+  {
+    "section": "second_law",
+    "voice": "David",
+    "start_ms": 128425,
+    "end_ms": 136660,
+    "text": "Force is measured in newtons. One newton gives a mass of one kilogram an acceleration of one metre per second squared."
+  },
+  {
+    "section": "second_law",
+    "voice": "David",
+    "start_ms": 137260,
+    "end_ms": 145450,
+    "text": "For example, to accelerate a two kilogram ball at three metres per second squared, you need a force of six newtons."
+  },
+  {
+    "section": "question",
+    "voice": "Zira",
+    "start_ms": 146950,
+    "end_ms": 152060,
+    "text": "Sir, how do rockets move in space if there is no air to push against?"
+  },
+  {
+    "section": "deferral",
+    "voice": "David",
+    "start_ms": 153560,
+    "end_ms": 159575,
+    "text": "That is an interesting question, but it needs the third law. I'll tell you tomorrow."
+  },
+  {
+    "section": "off_topic",
+    "voice": "David",
+    "start_ms": 161075,
+    "end_ms": 169375,
+    "text": "That is all for today. Please finish the exercise at the end of chapter nine for homework. See you tomorrow."
+  }
+]

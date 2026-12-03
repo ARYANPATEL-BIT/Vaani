@@ -1,5 +1,6 @@
 """Lecture mode's storage: the v1 -> v2 schema migration, the waitable
-writer, restart recovery, and Groq's transcribe_segments over the wire.
+writer, restart recovery, and Groq's transcribe_segments over the wire
+(one forced request, paced, with lecture mode's own cap).
 """
 
 import asyncio
@@ -19,7 +20,9 @@ from tests.lecture_fakes import (
 )
 from tests.test_asr_groq import KEY, PCM, form_fields, groq_cfg
 from tests.test_lecture_api import upload, wait_for
+from vaani.asr import build_lecture_recognizer
 from vaani.asr.groq import GroqRecognizer
+from vaani.config import Settings
 from vaani.db import INSERT_SESSION, SCHEMA_PATH, DbWriter, open_db
 from vaani.spend import RequestCap
 
@@ -44,13 +47,13 @@ def test_a_v1_file_is_migrated_to_v2_and_keeps_its_rows(tmp_path) -> None:
     assert not LECTURE_TABLES & tables(conn)
     conn.close()
 
-    conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    conn = open_db(str(path))  # v1 -> v2 -> v3 (turns.input, text input)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
     assert LECTURE_TABLES <= tables(conn)
     assert conn.execute("SELECT id FROM sessions").fetchall() == [("s1",)]
     conn.close()
-    conn = open_db(str(path))  # a v2 file runs no script again
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    conn = open_db(str(path))  # a file at the newest version runs no script
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
     conn.close()
 
 
@@ -119,7 +122,8 @@ def test_groq_segments_are_one_forced_verbose_request() -> None:
     cap = RequestCap(10)
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     recognizer = GroqRecognizer(groq_cfg(pick=True), 16000, SecretStr(KEY), cap, client)
-    segments = asyncio.run(recognizer.transcribe_segments(PCM, asyncio.Event()))
+    # pick_language=True ([lecture].pick_language) is declined: one request.
+    segments = asyncio.run(recognizer.transcribe_segments(PCM, asyncio.Event(), True))
     assert [(s.start_ms, s.end_ms, s.text, s.language) for s in segments] == [
         (0, 2480, "pehla vakya", "hi"),
         (3000, 5500, "doosra", "hi"),
@@ -128,3 +132,43 @@ def test_groq_segments_are_one_forced_verbose_request() -> None:
     assert len(seen) == 1 and cap.used == 1
     assert seen[0]["response_format"] == b"verbose_json"
     assert seen[0]["language"] == b"hi"
+
+
+def test_groq_lecture_requests_are_paced_and_a_wait_can_be_cancelled() -> None:
+    sent: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(time.monotonic())
+        return httpx.Response(200, json={"text": "", "segments": []})
+
+    cap = RequestCap(10)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    recognizer = GroqRecognizer(
+        groq_cfg(), 16000, SecretStr(KEY), cap, client, min_interval_s=0.3
+    )
+
+    async def scenario() -> list | None:
+        await recognizer.transcribe_segments(PCM, asyncio.Event(), True)
+        await recognizer.transcribe_segments(PCM, asyncio.Event(), True)
+        # A third call must wait 0.3 s for its slot; the lecture is deleted
+        # (token set) during that wait: nothing is sent, nothing counted.
+        cancel = asyncio.Event()
+        asyncio.get_running_loop().call_later(0.05, cancel.set)
+        return await recognizer.transcribe_segments(PCM, cancel, True)
+
+    assert asyncio.run(scenario()) is None
+    assert len(sent) == 2 and cap.used == 2
+    assert sent[1] - sent[0] >= 0.29  # monotonic clock, small rounding
+
+
+def test_lecture_recognizer_is_separate_for_groq_and_shared_for_whisper() -> None:
+    lecture = Settings(_env_file=None).lecture
+    live = GroqRecognizer(groq_cfg(), 16000, SecretStr(KEY), RequestCap(200))
+    built = build_lecture_recognizer(groq_cfg(), lecture, 16000, SecretStr(KEY), live)
+    assert built is not live
+    assert built._cap is not live._cap
+    assert built._cap.limit == lecture.groq_max_requests_per_process
+    assert built._min_interval_s == lecture.groq_min_interval_s
+    whisper_cfg = groq_cfg(engine="faster-whisper")
+    shared = SegmentRecognizer()  # stands in for the loaded Whisper model
+    assert build_lecture_recognizer(whisper_cfg, lecture, 16000, None, shared) is shared

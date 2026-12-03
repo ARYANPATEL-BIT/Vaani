@@ -1,0 +1,64 @@
+measure_turn run at 2026-12-03 23:39:43
+commit 256af8b + uncommitted changes, Windows-10-10.0.26300-SP0, Intel64 Family 6 Model 183 Stepping 1, GenuineIntel
+power scheme Silent
+server: ws://127.0.0.1:8000/ws/session (BEFORE feat/lecture-quality (Part A tree), cuda/large-v3 from .env, auth off)
+clip: speech_16k_mono.wav, 12 turns
+server: {'type': 'session.started', 'session_id': '3d5a4331a5d64cc0a2137ef7f366276b', 'mode': 'vad', 'reply_language': 'any'}
+turn 1:
+  heard: 'hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 3297 ms, -> first text 4139 ms, -> first audio 4710 ms
+turn 2:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 2997 ms, -> first text 3777 ms, -> first audio 4279 ms
+turn 3:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 2922 ms, -> first text 3201 ms, -> first audio 3810 ms
+turn 4:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 3111 ms, -> first text 4241 ms, -> first audio 4807 ms
+turn 5:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 2548 ms, -> first text 2926 ms, -> first audio 3581 ms
+turn 6:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 3032 ms, -> first text 3206 ms, -> first audio 4221 ms
+turn 7:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 3181 ms, -> first text 3427 ms, -> first audio 4036 ms
+turn 8:
+  heard: 'hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 3193 ms, -> first text 3543 ms, -> first audio 4099 ms
+turn 9:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 3107 ms, -> first text 3692 ms, -> first audio 4260 ms
+turn 10:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 2955 ms, -> first text 3457 ms, -> first audio 4105 ms
+turn 11:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 3040 ms, -> first text 3235 ms, -> first audio 3773 ms
+turn 12:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant.'
+  last voice -> final 3145 ms, -> first text 4215 ms, -> first audio 4754 ms
+
+over 12 turns (client clock, from the speaker's last voiced frame):
+  -> transcript.final  p50 3074  p95 3297 ms
+  -> first agent.text  p50 3500  p95 4241 ms
+  -> first audio frame p50 4163  p95 4807 ms
+per stage (client clock):
+  endpoint + ASR     p50  3074  p95  3297 ms
+  model first token  p50   440  p95  1131 ms
+  first chunk + TTS  p50   569  p95  1015 ms
+wrote measure_turn_20261203-233943.txt

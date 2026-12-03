@@ -116,8 +116,12 @@ def test_upload_finish_and_the_report(tmp_path) -> None:
     assert transcript[-1]["end_ms"] == 65000
     report = body["report"]
     assert report["errors"] == {}
+    assert report["note"] == "only speech the microphone picked up clearly is analysed"
     assert len(llm.calls) == 2  # one window: one topic and one question request
     assert [t["segment_ids"] for t in report["topics"]] == [[0, 1], [1000, 2000]]
+    # 0.1 min of 2 planned: under missed_ratio, worded as what the audio shows.
+    assert {t["status"] for t in report["topics"]} == {"not_found_in_recording"}
+    assert report["coverage"]["not_found"] == ["First law", "Second law"]
     assert report["off_topic_minutes"] == 0.1  # 1001 (-1) and 2001 (dropped)
     assert report["dropped_findings"] == 2  # label for topic 9, question 5555
     assert report["questions"] == [

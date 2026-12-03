@@ -32,6 +32,7 @@ import asyncio
 import io
 import logging
 import wave
+from time import monotonic
 
 import httpx
 from pydantic import SecretStr
@@ -79,6 +80,7 @@ class GroqRecognizer(Recognizer):
         api_key: SecretStr,
         cap: RequestCap,
         client: httpx.AsyncClient | None = None,
+        min_interval_s: float = 0.0,
     ) -> None:
         self._cfg = cfg.groq
         self._language = cfg.language
@@ -94,6 +96,10 @@ class GroqRecognizer(Recognizer):
         # send, wait for the answer), so a stuck socket cannot outlive it.
         self._timeout_s = cfg.timeout_s
         self._timeout = httpx.Timeout(cfg.timeout_s)
+        # Lecture pacing (transcribe_segments only): the earliest moment the
+        # next lecture request may start. 0.0 for the live instance.
+        self._min_interval_s = min_interval_s
+        self._next_at = 0.0
 
     async def transcribe(self, pcm: bytes, cancel: asyncio.Event) -> Transcript | None:
         if cancel.is_set():
@@ -187,16 +193,29 @@ class GroqRecognizer(Recognizer):
     # --- lecture mode (vaani/lectures/transcribe.py) -------------------------
 
     async def transcribe_segments(
-        self, pcm: bytes, cancel: asyncio.Event
+        self, pcm: bytes, cancel: asyncio.Event, pick_language: bool
     ) -> list[Segment] | None:
         """One request per lecture chunk, forced to [asr].language.
 
-        No language pick here: the pick sends every chunk twice, and Groq's
-        free tier counts audio seconds per hour (lecture-mode LLD, section 4).
-        verbose_json is the format whose answer carries timed segments.
+        `pick_language` is declined: Groq's pick sends every chunk twice, and
+        its limits count requests and audio seconds (lecture-mode LLD,
+        section 4). verbose_json is the format whose answer carries timed
+        segments.
+
+        Pacing: requests start at least min_interval_s apart. The slot is
+        reserved before the wait, with no `await` in between, so two chunks
+        transcribed at once still get different slots.
         """
         if cancel.is_set():
             return None
+        start_at = max(monotonic(), self._next_at)
+        self._next_at = start_at + self._min_interval_s
+        try:
+            # Sleeps until the slot, but wakes at once if cancelled.
+            await asyncio.wait_for(cancel.wait(), start_at - monotonic())
+            return None  # the lecture was deleted while waiting
+        except TimeoutError:
+            pass  # the slot has come
         try:
             self._cap.check_and_count()  # before anything is sent
         except SpendCapExceededError as exc:

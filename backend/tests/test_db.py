@@ -34,7 +34,9 @@ def session_row(
     return {"id": sid, "started_at": started, "persona": "default", "mode": mode}
 
 
-def turn_row(tid: str, sid: str = "s1", index: int = 1, outcome="replied", ms=None):
+def turn_row(
+    tid: str, sid: str = "s1", index: int = 1, outcome="replied", ms=None, input="voice"
+):
     """A turn row; every stage timing is `ms` (None: not measured)."""
     row = dict.fromkeys(
         (
@@ -43,7 +45,7 @@ def turn_row(tid: str, sid: str = "s1", index: int = 1, outcome="replied", ms=No
             "llm_first_token_ms tts_first_chunk_ms end_to_first_audio_ms"
         ).split()
     )
-    row.update(id=tid, session_id=sid, turn_index=index, outcome=outcome)
+    row.update(id=tid, session_id=sid, turn_index=index, outcome=outcome, input=input)
     for column in row:
         if column.endswith("_ms"):
             row[column] = ms
@@ -56,7 +58,7 @@ def turn_row(tid: str, sid: str = "s1", index: int = 1, outcome="replied", ms=No
 def test_open_creates_the_schema_in_wal_mode(tmp_path) -> None:
     conn = open_db(str(tmp_path / "sub" / "v.db"))  # the folder is created too
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert {"sessions", "turns", "turns_by_session"} <= tables
@@ -165,6 +167,8 @@ def seed(path: str) -> None:
         sql(INSERT_TURN, turn_row(f"a{i}", "s1", i, ms=ms))
     sql(INSERT_TURN, turn_row("a5", "s1", 5, outcome="cut", ms=None))
     sql(INSERT_TURN, turn_row("b1", "s2", 1, outcome="empty", ms=None))
+    # A user.text turn (v0.13): left out unless --input asks for it.
+    sql(INSERT_TURN, turn_row("t1", "s2", 2, ms=900.0, input="text"))
     conn.close()
 
 
@@ -174,7 +178,7 @@ def test_turn_stats_prints_counts_percentiles_and_outcomes(tmp_path, capsys) -> 
     assert load_stats().main(["--db", path, "--mode", "vad"]) == 0
     out = capsys.readouterr().out
     assert out.isascii()
-    assert "5 turns (date any, session any, mode vad)" in out
+    assert "5 turns (date any, session any, mode vad, input voice)" in out
     # 4 measured values: p50 is their median, p95 the largest (nearest rank).
     assert ["end_to_first_audio_ms", "4", "250.0", "400.0"] in lines(out)
     assert ["replied", "4"] in lines(out)
@@ -193,6 +197,12 @@ def test_turn_stats_filters_by_session_and_date(tmp_path, capsys) -> None:
     assert ["empty", "1"] in lines(out)
     stats.main(["--db", path, "--date", "2026-09-01"])
     assert "1 turns" in capsys.readouterr().out
+    stats.main(["--db", path, "--input", "text"])
+    out = capsys.readouterr().out
+    assert "1 turns" in out
+    assert ["end_to_first_audio_ms", "1", "900.0", "900.0"] in lines(out)
+    stats.main(["--db", path, "--input", "all"])
+    assert "7 turns" in capsys.readouterr().out
 
 
 def test_turn_stats_reports_a_missing_file(tmp_path, capsys) -> None:

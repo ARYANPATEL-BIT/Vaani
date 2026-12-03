@@ -35,7 +35,7 @@ Real-time bidirectional channel for voice conversation.
 | Direction   | Bidirectional                  |
 | Initiated by| Frontend                       |
 
-**Current version: SHARED PROTOCOL v0.12.** This file is the source of truth
+**Current version: SHARED PROTOCOL v0.13.** This file is the source of truth
 for version numbers; `backend/vaani/protocol.py` repeats the same history.
 Only the PR that changes this file bumps the version.
 
@@ -53,6 +53,7 @@ Only the PR that changes this file bumps the version.
 | v0.10 | Reply language. `session.start.reply_language` (`"any"` default, `"en"` or `"hi"`); `session.started.reply_language`; `BAD_MESSAGE` also for an unknown `reply_language` | 2.3, 2.5 |
 | v0.11 | Sign-in. No new socket message or field. The `/ws/session` handshake is refused (HTTP 403) without an allowed `Origin` and a valid `vaani_session` cookie; `/auth/google`, `/auth/me`, `/auth/logout` HTTP routes; `AUTH_*` error codes (HTTP only) | 2.9 |
 | v0.12 | Served personas. No new message or field. A server may serve only some personas (`served_personas`); a known persona it does not serve gets `PERSONA_NOT_SERVED` instead of `session.started` | 2.1, 2.3 |
+| v0.13 | Text input (sign input). `user.text`: a finished typed or signed message, answered like a spoken turn (no VAD or ASR); barges in like speech; `BAD_MESSAGE` when empty, too long, too soon, or sent while the user is speaking | 2.3, 2.10 |
 
 ### 2.1 Client → Server: Audio Frames (Agreed / Client Implemented)
 
@@ -116,6 +117,7 @@ Control messages use JSON text frames (not binary).
 | `session.end`    | `{ "type": "session.end" }`                               | User ends conversation                           |
 | `ptt.start`      | `{ "type": "ptt.start" }`                                 | v0.9, `ptt` sessions only: the user pressed speak (§2.8) |
 | `ptt.end`        | `{ "type": "ptt.end" }`                                   | v0.9, `ptt` sessions only: the user pressed stop, sent after the press's last audio frame (§2.8) |
+| `user.text`      | `{ "type": "user.text", "text": "<string>" }`             | v0.13, either mode: a finished typed or signed message, answered as a turn (§2.10) |
 | `flush.ack`      | `{ "type": "flush.ack", "turn_id": "<string>", "client_ts": <number> }` | As soon as the flushed turn's audio has stopped. `client_ts` is the browser's `performance.now()`; the server logs it but never subtracts it from its own clock. v0.7: by then a newer turn is usually current (a barge-in opens one at once); ack the flushed `turn_id` anyway |
 
 `dev.flush` was removed in v0.7: barge-in replaced it. It now gets
@@ -433,6 +435,38 @@ sequenceDiagram
     B->>S: session.start ... (unchanged)
 ```
 
+### 2.10 Text input — SHARED PROTOCOL v0.13 (Implemented: backend feat/lecture-quality; frontend pending)
+
+For users who type, or whose sign language is turned into text on their side, instead of
+speaking. `{ "type": "user.text", "text": "<string>" }`, in a `vad` or a `ptt` session.
+
+**What the server does.** It treats `text` (spaces trimmed from both ends) as the finished
+transcript of a turn: no VAD, no endpointing, no ASR. The turn then runs exactly like a spoken
+one: the input guardrail (`INPUT_REJECTED`), the spend cap (`LLM_FAILED`), the session's reply
+language, the history and the turn's database row (`turns.input = 'text'`).
+
+**Messages, agent idle:** `turn.state listening` (a new `turn_id`), `turn.state thinking`,
+`transcript.final` `{ turn_id, text, duration_ms: 0, language: null }`, then the reply as
+in §2.5.
+
+**Messages, agent thinking or speaking:** a barge-in, as in §2.7: `audio.flush` for the agent's
+turn, `turn.state cancelling`, `turn.state listening` (a new `turn_id`), then as above. Words of
+a cut turn whose reply was not heard are answered together with the text, before it.
+
+**Refused** with `error` `BAD_MESSAGE`, and nothing else happens (no turn, no state change):
+
+| Case | `message` |
+|---|---|
+| `text` missing or not a string | `user.text needs a string 'text'` |
+| empty after trimming | `user.text is empty` |
+| longer than `[gateway] max_user_text_chars` (500) after trimming | `user.text is <n> characters; the limit is 500` (never cut short) |
+| the user is speaking (`turn.state listening`: a spoken turn or a ptt press is open) | `you are speaking: send text after your turn has ended` |
+| less than `[gateway] min_text_interval_ms` (1000) after the last ACCEPTED `user.text` of the session | `user.text sent too soon: wait 1000 ms between messages` |
+
+With `[llm]` off it gets `LLM_FAILED` (`no language model`); before `session.start`,
+`SESSION_NOT_STARTED`. The two limits are mirrored for the page in
+`frontend/src/turnState/turnContracts.js`; the server's values win.
+
 ---
 
 ## 3. Future Contracts (Planned)
@@ -484,7 +518,7 @@ Notes:
 
 ---
 
-## 5. Lecture mode API — LECTURE API v0.1 (Implemented: feat/lecture-mode-core, backend only)
+## 5. Lecture mode API — LECTURE API v0.2 (Implemented: feat/lecture-mode-core, feat/lecture-quality; backend only)
 
 Lecture mode listens to a lecture and reports on it against the lecture's plan; the
 agent never speaks. Design: `docs/design/lecture-mode-lld.md`. Served by the backend
@@ -510,7 +544,7 @@ timezone` (`Asia/Kolkata`); times are returned with their offset.
 | Route | Request | Success | Errors |
 |---|---|---|---|
 | `POST /api/lectures` | JSON `{ "title", "subject", "audience", "scheduled_start", "scheduled_end", "topics": [{ "name", "planned_minutes" (> 0) }] }`, at least one topic | `201 { "id" }`, status `recording` | `422 LECTURE_BAD_PLAN` (end not after start) |
-| `POST /api/lectures/{id}/upload?recording_started_at=` | the whole recording as the raw request body (not multipart; any `Content-Type`): webm/opus, wav, mp3 or m4a. `recording_started_at` (optional): wall clock at the recording's first sample | `202 { "chunks", "duration_ms" }`; split into `[lecture] chunk_seconds` chunks and queued | `409 LECTURE_CONFLICT` (not `recording`, or audio already sent); `413 LECTURE_TOO_LONG` (over `max_upload_mb` or `max_lecture_minutes`); `422 LECTURE_BAD_AUDIO` (empty, or not decodable) |
+| `POST /api/lectures/{id}/upload?recording_started_at=` | the whole recording as the raw request body (not multipart; any `Content-Type`): webm/opus, wav, mp3 or m4a. `recording_started_at` (optional): wall clock at the recording's first sample | `202 { "chunks", "duration_ms" }`; split into chunks and queued. Each chunk is cut in a pause (`[lecture] split_min_pause_ms` without speech) after `chunk_seconds` (30), never longer than `max_chunk_seconds` (45): with no pause by then, it is cut there | `409 LECTURE_CONFLICT` (not `recording`, or audio already sent); `413 LECTURE_TOO_LONG` (over `max_upload_mb` or `max_lecture_minutes`); `422 LECTURE_BAD_AUDIO` (empty, or not decodable) |
 | `POST /api/lectures/{id}/chunks?seq=&offset_ms=&recording_started_at=` | one chunk as the raw body. **Each chunk must be a complete, decodable file** (a WAV, or a whole webm with its header): MediaRecorder's timeslice blobs after the first are not. `seq` from 0, `offset_ms` where it starts in the lecture | `202 { "seq", "duplicate" }`; a `seq` already received is ignored and answers `duplicate: true` | `409 LECTURE_CONFLICT` (not `recording`); `413 LECTURE_TOO_LONG` (`offset_ms` past `max_lecture_minutes`, or body over `max_upload_mb`); `422 LECTURE_BAD_AUDIO` (empty body). A chunk that does not decode is not refused here: it fails in the background and is reported as a gap |
 | `POST /api/lectures/{id}/finish` | no body | `202 { "status": "processing" }`; analysis starts once every chunk is done or failed | `409 LECTURE_NOT_READY` (no audio yet); `409 LECTURE_CONFLICT` (already finished) |
 | `GET /api/lectures` | the cookie | `200 [{ "id", "title", "subject", "audience", "status", "scheduled_start", "created_at" }]`, newest first | none |
@@ -525,15 +559,17 @@ evidence reference: the UI shows quotes from the transcript by id.
 
 ```json
 {
+  "note": "only speech the microphone picked up clearly is analysed",
   "timing": { "scheduled_start", "scheduled_end", "scheduled_minutes", "first_speech_ms",
               "actual_start" (null if recording_started_at is unknown),
               "late_minutes" (null likewise), "actual_minutes",
               "dead_time": [{ "start_ms", "end_ms" }] },
   "topics": [{ "idx", "name", "planned_minutes", "actual_minutes",
-               "status": "covered" | "partial" | "missed", "segment_ids": [] }],
-  "coverage": { "covered", "total", "missed": ["<topic name>"] },
+               "status": "found" | "partly_found" | "not_found_in_recording",
+               "segment_ids": [] }],
+  "coverage": { "found", "total", "not_found": ["<topic name>"] },
   "off_topic_minutes": 0.4,
-  "questions": [{ "outcome": "answered" | "deferred" | "not_answered",
+  "questions": [{ "outcome": "answer_found" | "deferred" | "no_answer_found",
                   "asked_by": "student" | "teacher" | "unknown", "asked_by_is_guess": true,
                   "question_segment_ids": [], "answer_segment_ids": [], "at_ms" }],
   "open_items": [{ "from_lecture_id", "question_segment_ids": [], "text",
@@ -545,6 +581,14 @@ evidence reference: the UI shows quotes from the transcript by id.
 }
 ```
 
+- Status words say what was found in the recording, never a verdict on the teacher:
+  a topic taught where the microphone heard nothing clearly is
+  `not_found_in_recording`. Show `note` with every report.
+- `topics[].status`: `found` at `actual_minutes` >= `[lecture] coverage_ratio` x
+  planned, `not_found_in_recording` below `missed_ratio` x planned, else
+  `partly_found`. `coverage.not_found` lists the `not_found_in_recording` topics.
+- `questions` are in time order. A question near the boundary of two analysis windows
+  is reported once (windows overlap by `[lecture] window_overlap_minutes`).
 - `topics`, `coverage` and `off_topic_minutes` are null when the topic step failed;
   `questions` and `open_items` are null when the question step failed. `errors` names
   each failed section; it is `{}` when nothing failed.
@@ -581,3 +625,5 @@ evidence reference: the UI shows quotes from the transcript by id.
 | 2026-11-24 | Aryan   | Editorial, no version change (fix/ui-polish-2): §2.9 notes `[auth] allow_all_emails`; when true any verified Google account passes and the handshake skips the allowlist. No message, field or status change |
 | 2026-11-26 | Aryan   | STUDIO API v0.1 (feat/voice-studio): section 4, the voice studio's HTTP routes on its own server (`/studio/health`, `/studio/voice` GET and DELETE, `/studio/challenge`, `/studio/enrol`, `/studio/generate`) and their `STUDIO_*` error codes. Section 3's planned enrolment API is replaced by it. SHARED PROTOCOL version unchanged |
 | 2026-12-03 | Aryan   | LECTURE API v0.1 (feat/lecture-mode-core): section 5, lecture mode's HTTP routes (`/api/lectures`: create, upload, chunks, finish, list, get, transcript, delete), the report's shape, and the `LECTURE_NOT_FOUND`, `LECTURE_BAD_PLAN`, `LECTURE_BAD_AUDIO`, `LECTURE_TOO_LONG`, `LECTURE_NOT_READY` and `LECTURE_CONFLICT` codes. SHARED PROTOCOL version unchanged |
+| 2026-12-03 | Aryan   | LECTURE API v0.2 (feat/lecture-quality): report `note`; topic `status` `found` / `partly_found` / `not_found_in_recording` (was `covered` / `partial` / `missed`); `coverage` `{ found, total, not_found }` (was `{ covered, total, missed }`); question `outcome` `answer_found` / `deferred` / `no_answer_found` (was `answered` / `deferred` / `not_answered`); questions in time order, one per question across overlapping windows; uploads cut at pauses (30 to 45 s chunks). SHARED PROTOCOL version unchanged |
+| 2026-12-03 | Aryan   | Shared protocol v0.13 (feat/lecture-quality): `user.text`, a finished typed or signed message answered like a spoken turn, barging in like speech; `BAD_MESSAGE` for empty, over `[gateway] max_user_text_chars`, under `min_text_interval_ms` since the last one, or while the user is speaking; §2.10 |

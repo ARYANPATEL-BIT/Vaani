@@ -22,16 +22,25 @@ def minutes(ms: float) -> float:
     return round(ms / MS_PER_MINUTE, 1)
 
 
-def windows(segments: list[dict], window_minutes: int) -> list[list[dict]]:
-    """Segments grouped by the window_minutes slice their start falls in.
+def windows(
+    segments: list[dict], window_minutes: int, overlap_minutes: int
+) -> list[list[dict]]:
+    """Segments grouped into window_minutes slices by their start time, each
+    slice also carrying the segments of the last overlap_minutes before it.
 
-    Empty slices (a long silence) are skipped: no request is sent for them.
+    The overlap is there for questions: one asked at 9:50 and answered at
+    10:20 would otherwise fall into two windows, and neither request would
+    see both. A segment in an overlap is therefore sent twice; analyze.py
+    keeps one finding for it. Slices with no segment of their own (a long
+    silence) are skipped: no request is sent for them.
     """
     size = window_minutes * MS_PER_MINUTE
-    groups: dict[int, list[dict]] = {}
-    for segment in segments:
-        groups.setdefault(segment["start_ms"] // size, []).append(segment)
-    return [groups[k] for k in sorted(groups)]
+    overlap = overlap_minutes * MS_PER_MINUTE
+    slices = sorted({s["start_ms"] // size for s in segments})
+    return [
+        [s for s in segments if k * size - overlap <= s["start_ms"] < (k + 1) * size]
+        for k in slices
+    ]
 
 
 def timing(lecture: dict, segments: list[dict], cfg: LectureSettings) -> dict:
@@ -99,12 +108,15 @@ def topic_minutes(
     for t in topics:
         actual = minutes(spent[t["idx"]])
         planned = t["planned_minutes"]
+        # Worded as what the recording shows, never as a verdict on the
+        # teacher: a topic taught where the microphone heard nothing clearly
+        # is "not found in the recording", not "missed".
         if actual >= cfg.coverage_ratio * planned:
-            status = "covered"
+            status = "found"
         elif actual < cfg.missed_ratio * planned:
-            status = "missed"
+            status = "not_found_in_recording"
         else:
-            status = "partial"
+            status = "partly_found"
         rows.append(
             {
                 "idx": t["idx"],
@@ -116,9 +128,11 @@ def topic_minutes(
             }
         )
     coverage = {
-        "covered": sum(r["status"] == "covered" for r in rows),
+        "found": sum(r["status"] == "found" for r in rows),
         "total": len(rows),
-        "missed": [r["name"] for r in rows if r["status"] == "missed"],
+        "not_found": [
+            r["name"] for r in rows if r["status"] == "not_found_in_recording"
+        ],
     }
     return rows, coverage, minutes(off_topic_ms)
 
@@ -180,3 +194,50 @@ def check_question(q: Question, window_ids: set[int]) -> bool:
         return False
     cited = q.question_segment_ids + q.answer_segment_ids
     return all(sid in window_ids for sid in cited)
+
+
+def merge_question(questions: list[dict], new: dict) -> list[dict]:
+    """Add `new`, dropping any earlier finding of the same question.
+
+    With overlapping windows a question near a boundary is found twice. Two
+    findings are the same question when they share a question segment id.
+    The later window's finding wins: it saw the question together with
+    everything said after it, so its outcome is the better informed (the
+    earlier window may have ended before the answer came).
+    """
+    ids = set(new["question_segment_ids"])
+    kept = [q for q in questions if not ids & set(q["question_segment_ids"])]
+    return [*kept, new]
+
+
+def open_items(
+    lecture_id: str,
+    questions: list[dict],
+    carried: list[dict],
+    addressed: set[int],
+    segments: list[dict],
+) -> list[dict]:
+    """Carried items (closed if this lecture addressed them), then this
+    lecture's own deferred questions, open until a later lecture closes them.
+
+    Each item keeps its question's words, copied from OUR transcript (never
+    the model's text): a later lecture's prompt shows them to the model.
+    """
+    text = {s["id"]: s["text"] for s in segments}
+    items = [
+        {**item, "status": "closed", "closed_in": lecture_id}
+        if i in addressed
+        else item
+        for i, item in enumerate(carried)
+    ]
+    items += [
+        {
+            "from_lecture_id": lecture_id,
+            "question_segment_ids": q["question_segment_ids"],
+            "text": " ".join(text[i] for i in q["question_segment_ids"]),
+            "status": "open",
+        }
+        for q in questions
+        if q["outcome"] == "deferred"
+    ]
+    return items

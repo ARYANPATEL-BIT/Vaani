@@ -29,6 +29,10 @@ PUSH-TO-TALK (protocol v0.9, ptt.py): in a "ptt" session the user's presses
 replace step 2. ptt.start opens a turn (or barges in, through the same
 `_interrupt` that speech uses), ptt.end ends it at once, and VAD only counts
 voiced frames. There is no Endpointer and no speech-judged barge-in.
+
+TEXT INPUT (protocol v0.13, on_user_text): a user.text message skips steps
+1 to 4. It opens a turn (or barges in, through `_interrupt` again), and its
+text goes to step 5 as if it were the turn's transcript.
 """
 
 import logging
@@ -42,7 +46,7 @@ from vaani.config import Settings
 from vaani.db import DbWriter
 from vaani.echo import Echo
 from vaani.endpoint import Endpointer, TurnEnded
-from vaani.protocol import TurnState
+from vaani.protocol import ErrorCode, TurnState, error, transcript_final
 from vaani.providers.base import LLMProvider
 from vaani.ptt import PttBuffer
 from vaani.reply import Responder
@@ -158,6 +162,10 @@ class TurnPipeline:
         self._carried = ""
         # The turn after a cut was too short: answer carried words on arrival.
         self._answer_carried = False
+        # user.text limits ([gateway]) and when the last one was accepted.
+        self._text_limit = settings.gateway.max_user_text_chars
+        self._text_gap_s = settings.gateway.min_text_interval_ms / 1000
+        self._last_text_at: float | None = None
 
     async def on_frame(self, data: bytes) -> None:
         """Process one valid frame. Must be called for every frame, in order."""
@@ -221,6 +229,76 @@ class TurnPipeline:
             log.info("session %s: ptt.end ignored, no press open", sid)
             return
         await self._release()
+
+    async def on_user_text(self, text: str) -> None:
+        """user.text (v0.13): a typed or signed message, answered like a
+        finished spoken turn whose transcript is `text`. Guardrail, spend cap
+        and reply language all apply, because they live in reply.py, which
+        this reaches through the same `_reply` as speech. A refusal sends
+        BAD_MESSAGE and changes nothing."""
+        arrived = perf_counter()
+        text = text.strip()
+        if self._responder is None:  # [llm] is off: nothing could answer it
+            await self._send_json(error(ErrorCode.LLM_FAILED, "no language model"))
+            return
+        refusal = self._text_refusal(text, arrived)
+        if refusal is not None:
+            # Logged without the text: a refused message may be an attack.
+            log.info(
+                "session %s: user.text refused: %s", self._session.session_id, refusal
+            )
+            await self._send_json(error(ErrorCode.BAD_MESSAGE, refusal))
+            return
+        self._last_text_at = arrived
+        if self._machine.state in (TurnState.THINKING, TurnState.SPEAKING):
+            # A barge-in, as speech or a ptt press makes one: silence first,
+            # unheard words carried, then a new turn (listening).
+            await self._interrupt(arrived)
+            # Speech the barge-in judge was still weighing belongs to the
+            # reply just cut; judged later, it would cut this text's reply.
+            # It goes to the endpointer as silence, as _watch does with noise.
+            for frame, _, _ in self._barge.take():
+                if self._endpointer is not None:
+                    self._endpointer.push(frame, None, 0.0)
+        else:
+            await self._open_turn()  # idle -> listening
+        turn_id = self._session.current_turn_id
+        assert turn_id is not None  # opened just above
+        if self._log is not None:
+            self._log.mark_text(turn_id)
+        # The turn ends as the text arrives, so the turn log's
+        # end_to_first_audio_ms is text received -> first audio.
+        self._telemetry.record(TURN_ENDED, turn_id, at=arrived)
+        self._telemetry.record(SPEECH_END, turn_id, at=arrived)
+        self._ended_at = arrived
+        await self._echo.end()
+        self._session.close_turn()
+        await self._machine.move_to(TurnState.THINKING)
+        # The same message a spoken turn's transcript arrives in, so the
+        # page draws a typed line like a spoken one.
+        await self._send_json(transcript_final(turn_id, text, 0, None))
+        await self._reply(turn_id, text)
+
+    def _text_refusal(self, text: str, now: float) -> str | None:
+        """Why this user.text cannot be taken now, or None. The message goes
+        to the client, so it says what to do."""
+        if not text:
+            return "user.text is empty"
+        if len(text) > self._text_limit:
+            return (
+                f"user.text is {len(text)} characters; the limit is {self._text_limit}"
+            )
+        if self._machine.state is TurnState.LISTENING:
+            # A spoken turn (or a ptt press) is open; closing it from here
+            # would mean forcing the endpointer shut mid-utterance.
+            return "you are speaking: send text after your turn has ended"
+        if (
+            self._last_text_at is not None
+            and now - self._last_text_at < self._text_gap_s
+        ):
+            gap_ms = round(self._text_gap_s * 1000)
+            return f"user.text sent too soon: wait {gap_ms} ms between messages"
+        return None
 
     async def on_session_end(self) -> None:
         """Clean session.end: close the open echo turn before the socket."""

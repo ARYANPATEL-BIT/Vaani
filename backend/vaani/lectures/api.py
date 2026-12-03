@@ -230,13 +230,14 @@ async def upload(
         source = folder / "upload.part"
         await _receive(request, source, cfg.max_upload_mb * MB)
         try:
-            # Decoding a long file takes seconds of CPU: off the event loop.
+            # Decoding and finding pauses take seconds of CPU: off the loop.
             chunks = await asyncio.to_thread(
                 audio.split_file,
                 source,
                 folder,
-                cfg.chunk_seconds,
-                cfg.max_lecture_minutes * 60,
+                cfg,
+                request.app.state.lecture_vad,
+                request.app.state.settings.vad.threshold,
             )
         except (audio.BadAudioError, audio.TooLongError) as exc:
             worker.remove_audio(lecture_id)

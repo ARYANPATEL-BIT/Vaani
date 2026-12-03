@@ -1,0 +1,16 @@
+lecture eval: synthetic, 2026-12-03
+recording synthetic_lecture.webm, speech up to 02:48, chunks {'queued': 0, 'done': 5, 'failed': 0}, upload to report 36.0 s
+
+PASS  topic minutes  Newton's first law: report 1.1, truth about 1.1 min (allowed +-2); status found
+PASS  not found      Newton's first law: taught, report says found
+PASS  topic minutes  Newton's second law: report 0.7, truth about 0.8 min (allowed +-2); status found
+PASS  not found      Newton's second law: taught, report says found
+PASS  topic minutes  Newton's third law: report 0.1, truth not taught (allowed +-2); status not_found_in_recording
+PASS  question       01:15 'is friction also an external force' (answered): found at 01:14, report answer_found
+PASS  question       02:27 'how do rockets move in space' (deferred): found at 02:27, report deferred
+PASS  deferral       02:27 'how do rockets move in space' (deferred): found
+PASS  questions      2 of 2 found (target 80%)
+PASS  evidence       0 findings without valid evidence
+info  dropped        0 model findings the check removed
+
+total: 10 of 10 checks pass: PASS

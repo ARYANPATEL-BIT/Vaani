@@ -1,0 +1,64 @@
+measure_turn run at 2026-12-03 23:52:49
+commit 256af8b + uncommitted changes, Windows-10-10.0.26300-SP0, Intel64 Family 6 Model 183 Stepping 1, GenuineIntel
+power scheme Silent
+server: ws://127.0.0.1:8000/ws/session (AFTER user.text (v0.13), cuda/large-v3 from .env, auth off)
+clip: speech_16k_mono.wav, 12 turns
+server: {'type': 'session.started', 'session_id': 'b47c0bc4de7c4d2d85d7cab72b99b3aa', 'mode': 'vad', 'reply_language': 'any'}
+turn 1:
+  heard: 'hello, this is a short test of voice activity detection for the vani project'
+  reply: 'I’m your assistant. How can I help you today?'
+  last voice -> final 3406 ms, -> first text 4019 ms, -> first audio 4842 ms
+turn 2:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'I’m your assistant. How can I help with the Vani project?'
+  last voice -> final 2984 ms, -> first text 3449 ms, -> first audio 4313 ms
+turn 3:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'I’m your assistant. How can I help with the Vani project?'
+  last voice -> final 3153 ms, -> first text 3674 ms, -> first audio 4403 ms
+turn 4:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'I’m your assistant. How can I help with the Vani project?'
+  last voice -> final 3148 ms, -> first text 3444 ms, -> first audio 4120 ms
+turn 5:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'I’m your assistant. How can I help with the Vani project?'
+  last voice -> final 3297 ms, -> first text 3573 ms, -> first audio 4367 ms
+turn 6:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'I’m your assistant. How can I help with the Vani project?'
+  last voice -> final 3366 ms, -> first text 3540 ms, -> first audio 4289 ms
+turn 7:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'I’m your assistant. How can I help with the Vani project?'
+  last voice -> final 3128 ms, -> first text 3593 ms, -> first audio 4482 ms
+turn 8:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant. How can I help with your Vani project?'
+  last voice -> final 3081 ms, -> first text 3643 ms, -> first audio 4350 ms
+turn 9:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant. How can I help with your Vani project?'
+  last voice -> final 3190 ms, -> first text 3784 ms, -> first audio 4373 ms
+turn 10:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant. How can I help with your Vani project?'
+  last voice -> final 3289 ms, -> first text 3819 ms, -> first audio 4384 ms
+turn 11:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant. How can I help with the Vani project?'
+  last voice -> final 3175 ms, -> first text 3942 ms, -> first audio 4519 ms
+turn 12:
+  heard: 'Hello, this is a short test of voice activity detection for the vani project'
+  reply: 'Hello! I’m your assistant. How can I help you with the Vani project?'
+  last voice -> final 3173 ms, -> first text 3456 ms, -> first audio 4067 ms
+
+over 12 turns (client clock, from the speaker's last voiced frame):
+  -> transcript.final  p50 3174  p95 3406 ms
+  -> first agent.text  p50 3618  p95 4019 ms
+  -> first audio frame p50 4370  p95 4842 ms
+per stage (client clock):
+  endpoint + ASR     p50  3174  p95  3406 ms
+  model first token  p50   494  p95   767 ms
+  first chunk + TTS  p50   718  p95   889 ms
+wrote measure_turn_20261203-235249.txt

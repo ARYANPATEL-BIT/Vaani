@@ -230,17 +230,20 @@ class WhisperRecognizer(Recognizer):
     # --- lecture mode (vaani/lectures/transcribe.py) -------------------------
 
     def _decode_segments(
-        self, audio: np.ndarray, stop: threading.Event
+        self, audio: np.ndarray, stop: threading.Event, pick: bool
     ) -> list[Segment] | None:
         """Runs on a worker thread: one lecture chunk into timed segments.
 
-        The same decode as _decode (same language pick, prompt, beam and VAD
-        filter), but every segment is kept with its times instead of joined.
+        The same decode as _decode (same prompt, beam and VAD filter), but
+        every segment is kept with its times instead of joined, and the
+        language pick is `pick` ([lecture].pick_language), not the live
+        setting: offline, one more encoder pass per chunk only delays the
+        report.
         faster-whisper's segment times are seconds from the start of `audio`,
         already mapped back past the silence its VAD filter removed.
         """
         w = self._cfg
-        language = self._pick_language(audio) if self._pick else self._language
+        language = self._pick_language(audio) if pick else self._language
         if stop.is_set():
             return None
         segments, _ = self._model.transcribe(
@@ -263,7 +266,7 @@ class WhisperRecognizer(Recognizer):
         return out
 
     async def transcribe_segments(
-        self, pcm: bytes, cancel: asyncio.Event
+        self, pcm: bytes, cancel: asyncio.Event, pick_language: bool
     ) -> list[Segment] | None:
         """Lecture chunks run on asyncio's default thread pool (to_thread),
         NOT on self._pool: the live conversation keeps every one of its
@@ -271,7 +274,9 @@ class WhisperRecognizer(Recognizer):
         decode can still wait on each other inside CTranslate2."""
         stop = threading.Event()  # read by the worker thread, as in transcribe
         work = asyncio.ensure_future(
-            asyncio.to_thread(self._decode_segments, pcm_to_float(pcm), stop)
+            asyncio.to_thread(
+                self._decode_segments, pcm_to_float(pcm), stop, pick_language
+            )
         )
         cancelled = asyncio.ensure_future(cancel.wait())
         try:

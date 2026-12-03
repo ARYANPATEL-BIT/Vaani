@@ -95,14 +95,18 @@ a time. Analysis starts after `finish`, as soon as no chunk is waiting. It runs 
 
 - Tested on one synthetic English lecture (2.8 minutes, Windows voices, one analysis window).
   Never run on a real classroom, on Hindi or Hinglish, or on a lecture long enough for a second
-  window. A question at the end of one window whose answer falls in the next is marked not
-  answered.
-- Chunks are cut every 30 s without looking for a pause. In the real run, three sentences were
-  split across two chunks ("slows / down", "I'll tell / you tomorrow").
-- The committed CPU config (`small`, language pick off) writes English speech in Devanagari.
-  Lecture transcription on CPU, and how fast it runs, were not measured. With `[asr].engine =
-  "groq"`, a long lecture would meet Groq's 20 requests a minute and the 200-request process cap;
-  not tried.
+  window. (Questions across a window boundary, 30 s cuts mid-sentence and the language pick were
+  fixed in `feat/lecture-quality`, doc 28.)
+- **Groq, how much lecture a day** (limits read 2026-12-03 from console.groq.com/docs/rate-limits,
+  the Developer plan's base limits; `docs/findings/lecture-mode/quality_measurements_20261203.txt`).
+  Groq counts per organisation, so live turns and lectures share: 7,200 audio seconds an hour,
+  28,800 a day, 2,000 requests a day, 20 a minute, each request billed as at least 10 s. The
+  daily audio limit binds first: 28,800 s is **at most 8 lecture-hours a day**, less whatever live
+  turns use (each at least 10 s, 20 s with the language pick's two requests). 8 hours in 30 to 45 s
+  chunks is about 640 to 960 requests, under the 2,000. The hourly limit is 2 lecture-hours of audio
+  an hour: at the lecture pacing (one request every 6 s) a 2-hour upload (about 212 chunks of 34 s) is sent in about 21 minutes
+  and fits; a longer one would pass 7,200 s inside the hour, and its last chunks would fail after
+  their one retry. Not tried against the real API.
 - `/chunks` needs every chunk to be a complete audio file: MediaRecorder's timeslice blobs after
   the first are not, so the build step 3 recorder must restart it for each chunk
   (`docs/contracts.md` section 5).

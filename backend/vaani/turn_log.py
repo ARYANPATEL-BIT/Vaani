@@ -16,6 +16,8 @@ Where a row's values come from, all read at that moment:
     heard, provider, error): the ReplyRecord reply.py fills in as it goes;
   * the timings: the turn's telemetry spans (telemetry.py);
   * the scripts: vaani/language.py's rule, Devanagari or not.
+  * the input (v0.13): 'text' for a turn TurnPipeline marked with
+    mark_text (a user.text message), else 'voice'.
 
 Building a row is dictionary reads plus one queue put, on the event loop.
 The write itself happens later, on the database thread (db.DbWriter).
@@ -85,6 +87,8 @@ class TurnLog:
         # the latest reply's. Not type-annotated: reply.py imports this file.
         self._responder = responder
         self._index = 0  # rows written so far: the next row's turn_index - 1
+        # Turns that came in as user.text (v0.13), until their row is written.
+        self._text_turns: set[str] = set()
         db.insert_session(
             {
                 "id": session.session_id,
@@ -93,6 +97,10 @@ class TurnLog:
                 "mode": session.mode,
             }
         )
+
+    def mark_text(self, turn_id: str) -> None:
+        """This turn came in as user.text: its row says input 'text'."""
+        self._text_turns.add(turn_id)
 
     def state_changed(self, old: TurnState, new: TurnState) -> None:
         """TurnStateMachine.move_to calls this on EVERY move, on the event
@@ -169,7 +177,9 @@ class TurnLog:
             "llm_model": reply.model if reply else None,
             # .value: the plain string, as the browser got it.
             "error_code": error.value if error is not None else None,
+            "input": "text" if turn_id in self._text_turns else "voice",
         }
+        self._text_turns.discard(turn_id)
         for column, start, end in STAGES:
             both = start in spans and end in spans
             row[column] = (spans[end] - spans[start]) * 1000 if both else None

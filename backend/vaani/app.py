@@ -26,7 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from vaani import __version__
-from vaani.asr import Recognizer, build_recognizer
+from vaani.asr import Recognizer, build_lecture_recognizer, build_recognizer
 from vaani.auth import check_settings
 from vaani.auth import router as auth_router
 from vaani.auth import verify_google as google_verifier
@@ -217,11 +217,26 @@ def create_app(
             analysis_llm = build_analysis_llm(settings, cap)
         store = LectureStore(db, resolve(settings.db.path))
         app.state.lecture_store = store
+        # Uploads are cut at pauses Silero finds: the same cached model as
+        # live turns, loaded even when [vad].enabled is false (that switch
+        # is for measuring the live path).
+        app.state.lecture_vad = load_model(
+            settings.vad.model_path, settings.vad.model_sha256
+        )
+        lecture_recognizer = getattr(app.state, "recognizer", None)
+        if recognizer is None and lecture_recognizer is not None:
+            lecture_recognizer = build_lecture_recognizer(
+                settings.asr,
+                settings.lecture,
+                settings.audio.sample_rate,
+                settings.groq_api_key,
+                lecture_recognizer,
+            )
         app.state.lecture_worker = LectureWorker(
             store,
             settings.lecture,
             _BACKEND_ROOT / settings.lecture.audio_dir,
-            getattr(app.state, "recognizer", None),
+            lecture_recognizer,
             Analyzer(store, settings.lecture, analysis_llm),
         )
         app.include_router(lecture_router)

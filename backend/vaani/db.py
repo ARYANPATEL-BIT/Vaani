@@ -47,6 +47,7 @@ SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 MIGRATIONS = {
     1: SCHEMA_PATH,
     2: Path(__file__).resolve().parent / "schema_v2.sql",
+    3: Path(__file__).resolve().parent / "schema_v3.sql",  # turns.input
 }
 # The newest version: what every opened file is brought up to.
 SCHEMA_VERSION = max(MIGRATIONS)
@@ -64,7 +65,7 @@ TURN_COLUMNS = (
     "id, session_id, turn_index, outcome, user_text, user_script, reply_script, "
     "reply_generated, reply_heard, llm_provider, llm_model, error_code, "
     "end_to_asr_ms, asr_ms, llm_first_token_ms, tts_first_chunk_ms, "
-    "end_to_first_audio_ms"
+    "end_to_first_audio_ms, input"
 )
 # ":id, :session_id, ..." built from the column list, so the two cannot drift.
 INSERT_TURN = (

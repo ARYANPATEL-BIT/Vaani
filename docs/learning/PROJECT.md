@@ -1,7 +1,7 @@
 # Vaani: the whole system, as it is on `dev`
 
 This file describes the code on `dev` as it is today (after
-`feat/database`, `fix/frontend-demo`, `fix/cut-turn-race`, `feat/guardrails`, `feat/reply-language`, `feat/google-auth`, `feat/frontend-auth`, `feat/render-deploy` and `feat/lecture-mode-core`). It is built from the code, not from older learning
+`feat/database`, `fix/frontend-demo`, `fix/cut-turn-race`, `feat/guardrails`, `feat/reply-language`, `feat/google-auth`, `feat/frontend-auth`, `feat/render-deploy`, `feat/lecture-mode-core` and `feat/lecture-quality`). It is built from the code, not from older learning
 documents. If this file and the code disagree, the code is right and this file
 needs fixing. Every PR that changes the flow, the stack or the database updates
 this file in the same PR.
@@ -13,7 +13,7 @@ this file in the same PR.
 3. The server detects speech, decides when you have finished, transcribes it, asks a hosted language model for a reply and speaks the reply with a local voice.
 4. You can interrupt it (barge-in): once 200 ms of your speech is heard over it, it goes silent and listens to you. In push-to-talk mode (section d2) you press "speak" and "stop" instead, and a press interrupts it.
 5. Every session and turn is recorded in a SQLite file (section f), for latency statistics; nothing reads it back into a conversation. Phase 2's voice studio is built (section d3): you enrol your own voice and get a typed script back as audio in it, from a second server process; the lip-synced video is not built.
-6. Lecture mode's backend is built (section d4): upload a lecture recording, and the server transcribes it with timestamps and reports, against the lecture's plan, minutes per topic, missed topics, questions and how each was handled, dead time and raised voice. The agent never speaks in it. Its browser pages are not built yet.
+6. Lecture mode's backend is built (section d4): upload a lecture recording, and the server transcribes it with timestamps and reports, against the lecture's plan, minutes per topic, topics not found in the recording, questions and how each was handled, dead time and raised voice. The agent never speaks in it. Its browser pages are not built yet.
 
 ## b. The stack
 
@@ -41,7 +41,7 @@ this file in the same PR.
 | Database | SQLite 3.45 through Python's standard `sqlite3`, raw SQL, WAL mode (`backend/vaani/db.py`, `schema.sql`, `turn_log.py`) | Records one row per session and one per turn (text, outcome, provider, five timings); never audio, never read back into a conversation. One writer thread owns the connection; the event loop only queues rows. `scripts/turn_stats.py` prints count, p50 and p95 per stage | A single file inside our own process: no server, no new dependency | PostgreSQL: a server to install and run, and a driver dependency, for a few rows a minute on one machine |
 | Frontend routes and landing page (landing page work, feat/profiles-ui) | React Router's `createBrowserRouter` (`frontend/src/router.jsx`); the landing page is plain React, canvas and CSS in `frontend/src/landing/` | `/` is the public landing page, with no sidebar; the voice app is at `/talk`; `/login` is the sign-in page (`src/login/`, feat/login-page), also with its own layout; `/loopback` and `/voice` sit in the sidebar layout. `/talk` and the sidebar layout each have a route loader, the sign-in gate (`src/login/requireSignIn.js`, feat/frontend-auth), that asks `GET /auth/me` before the page is drawn and sends a 401 to `/login`; `/` and `/login` are public. The landing page never asks for the mic and never opens a WebSocket: its demo card is a scripted loop and every button links to `/talk` | The landing route is `lazy`, so its code, CSS and self-hosted fonts are a separate download and `/talk` does not fetch them (`docs/findings/landing-page/landing_perf_20261114.md`) | Keep the app at `/` and put the landing page at `/welcome`: no links to move, but a visitor to the site's address never sees it |
 | Sign-in (feat/google-auth, protocol v0.11) | google-auth 2.62.2 (with `requests`) checks Google ID tokens, only in `backend/vaani/auth.py`; our own HMAC-SHA256 cookie (standard `hmac`); FastAPI's `CORSMiddleware` (`app.py`) | `POST /auth/google` checks the token (on a worker thread), `email_verified` and `[auth] allowed_emails`, then sets the `vaani_session` cookie (`HttpOnly`, `SameSite=Lax`, 7 days). `/ws/session` refuses the handshake (HTTP 403) without an allowed `Origin` and a valid cookie. `[auth] enabled = false` turns all of it off. In the browser (feat/login-page): `/login` loads Google Identity Services (Google's own button) with a plain `<script>` tag, no npm package, and sends the ID token to `POST /auth/google`; the client ID comes from `VITE_GOOGLE_CLIENT_ID` (`src/config.js`). Since feat/frontend-auth the page and the API are one origin: the browser calls relative URLs (`src/api/authApi.js`, `sessionSocketUrl()` in `src/config.js`) and Vite's dev-server proxy (`frontend/vite.config.js`) forwards `/auth`, `/health` and `/ws` to the backend, so the cookie needs no CORS and works through a Cloudflare tunnel | Google checks who the person is, so we store no passwords; the signed cookie needs no sessions table; the allowlist keeps the free LLM quota for chosen users (`backend-learning/22-google-auth.md`) | A JWT in `localStorage`: readable by any script in the page, and a browser WebSocket cannot carry it in a header |
-| Lecture mode (feat/lecture-mode-core, LECTURE API v0.1) | Our own FastAPI router, worker and analysis (`backend/vaani/lectures/`); PyAV (already installed by faster-whisper) decodes uploads; the analysis model is `[lecture].analysis_provider` (Gemini by default) through the existing provider chain | Decodes webm/opus, wav, mp3 or m4a to 16 kHz mono, cuts it into 30 s chunks, transcribes them one at a time in the background with the configured recogniser's new `transcribe_segments`, then asks the model only which topic each segment is and which segments are questions; every minute, coverage and timing is computed in code | HTTP chunks survive a dropped network and can be retried; plain code for every number means the model cannot get a sum wrong | One request with the whole transcript: over Groq's 8,000 tokens a minute, and the model would have to do the arithmetic (`backend-learning/27-lecture-mode.md`) |
+| Lecture mode (feat/lecture-mode-core, LECTURE API v0.2) | Our own FastAPI router, worker and analysis (`backend/vaani/lectures/`); PyAV (already installed by faster-whisper) decodes uploads; the analysis model is `[lecture].analysis_provider` (Gemini by default) through the existing provider chain | Decodes webm/opus, wav, mp3 or m4a to 16 kHz mono, cuts it into chunks at pauses Silero VAD finds (30 to 45 s; feat/lecture-quality), transcribes them one at a time in the background with the configured recogniser's new `transcribe_segments`, then asks the model only which topic each segment is and which segments are questions; every minute, coverage and timing is computed in code | HTTP chunks survive a dropped network and can be retried; plain code for every number means the model cannot get a sum wrong | One request with the whole transcript: over Groq's 8,000 tokens a minute, and the model would have to do the arithmetic (`backend-learning/27-lecture-mode.md`) |
 | Testing | pytest with fakes for ASR, TTS and HTTP (`backend/tests/`); real Whisper only under `pytest -m slow`; frontend: plain Node test scripts (`npm test`) | Checks every stage without models, keys or network | The default run is fast and needs nothing downloaded | Real models in every test: a few hundred MB of download and seconds of CPU per test |
 | CI | GitHub Actions: ruff and pytest on every PR into `dev` or `main` (`.github/workflows/ci.yml`), slow ASR tests in `asr-slow.yml` | Installs the exact locked versions (`uv sync --frozen`), fetches the default persona's voices, lints, tests | Every PR is checked the same way on a clean machine | Slow ASR tests in every PR: they run only when ASR code, config or dependencies change, because of the model download and CPU time |
 | Deployment (feat/render-deploy) | One Docker image (`Dockerfile` at the repo root: a Node stage builds `frontend/dist`, a Python stage installs the backend with uv from `uv.lock` and downloads the default persona's two voices, sha256-checked) as one free Render web service (`render.yaml`) | The image fixes Groq speech to text, `served_personas = ["default"]` and one ONNX Runtime thread for Piper; Render supplies the secrets and `PORT`; FastAPI serves the page and the API from one origin, so the cookie and the WebSocket need no CORS | Runs with the laptop off, for free; one origin means no second service and no proxy | Two services (a static site plus the API): two origins, so the `SameSite=Lax` cookie and the WebSocket `Origin` check would need cross-site handling, and two things to deploy |
@@ -143,7 +143,7 @@ in `studio/`). The voice agent never calls it and is not changed by it. Routes:
    embedding, consent, generated audio) and any pending phrase. `provenance.jsonl` keeps its
    lines: they hold no voice data, and the daily cap is counted from them.
 
-## d4. Lecture mode (LECTURE API v0.1)
+## d4. Lecture mode (LECTURE API v0.2)
 
 Listen only: the agent never speaks. HTTP routes, not the WebSocket: the live voice path
 (`gateway.py`, `turns.py`, barge-in, TTS) is not touched. Routes:
@@ -157,22 +157,28 @@ Settings: `[lecture]` in `backend/config.toml`. Only the backend is built (build
    (`DbWriter.submit`, `lectures/store.py`).
 2. **Audio in.** `POST /api/lectures/{id}/upload`: the raw body is streamed to
    `[lecture].audio_dir/<id>/upload.part` (refused past `max_upload_mb`), then
-   `lectures/audio.py` decodes it with PyAV on a worker thread and writes 30 s WAV chunks
-   `<seq>.audio` (refused past `max_lecture_minutes`). Or `POST .../chunks?seq=&offset_ms=` stores
+   `lectures/audio.py` decodes it with PyAV on a worker thread and writes WAV chunks
+   `<seq>.audio` (refused past `max_lecture_minutes`). Each chunk is cut in the middle of the
+   first pause (`split_min_pause_ms`, 500, without speech by Silero, `vad.speech_probabilities`)
+   after `chunk_seconds` (30), or at `max_chunk_seconds` (45) if there is none. Or `POST .../chunks?seq=&offset_ms=` stores
    one chunk as sent (a repeated `seq` is ignored). Database query:
    `INSERT OR IGNORE INTO lecture_chunks (..., status) VALUES (..., 'queued')`.
 3. **Transcribe.** `lectures/transcribe.py`: one queue, `max_concurrent_chunks` (1) consumer
    tasks. Per chunk: decode (worker thread), `recognizer.transcribe_segments` (faster-whisper on
-   asyncio's default thread pool, not the live ASR pool; or one forced `verbose_json` Groq
-   request), times clamped to the chunk and shifted by its offset, loudness (RMS dBFS) per
+   asyncio's default thread pool, not the live ASR pool, with the English-or-Hindi pick when
+   `[lecture].pick_language`; or one forced `verbose_json` Groq request, from a second
+   `GroqRecognizer` with lecture mode's own cap and at least `groq_min_interval_s` between
+   requests, `asr/__init__.py` `build_lecture_recognizer`), times clamped to the chunk and shifted by its offset, loudness (RMS dBFS) per
    segment, then `INSERT OR REPLACE INTO lecture_segments ...` for each segment and
    `UPDATE lecture_chunks SET status = 'done'` in one transaction; the audio file is deleted
    (`keep_audio = false`). A failure is retried once after `retry_delay_s`, then the chunk is
    `failed` and the report shows its stretch as a gap.
 4. **Finish.** `POST .../finish` sets `processing`. When no chunk is `queued`, the worker starts
-   `lectures/analyze.py`: timing and dead time (code, `metrics.py`); per 10-minute window, a topic
+   `lectures/analyze.py`: timing and dead time (code, `metrics.py`); per 10-minute window (each
+   also repeating the previous window's last `window_overlap_minutes`, 2), a topic
    label for every segment (model); minutes and coverage (code); per window, the questions and
-   their outcome, and which carried-over open questions were addressed (model); open items (code);
+   their outcome, and which carried-over open questions were addressed (model), one finding per
+   question when two windows both found it (the later one, `metrics.merge_question`); open items (code);
    the evidence check drops any label or question citing a segment outside that window (code);
    raised voice, 12 dB over the median (code). Model replies are validated with pydantic, one
    retry, then that section is `null` with the reason in `errors`. Database query:
@@ -180,6 +186,28 @@ Settings: `[lecture]` in `backend/config.toml`. Only the backend is built (build
 5. **Read and delete.** `GET /api/lectures`, `GET .../{id}` (plan, chunk counts, report),
    `GET .../{id}/transcript`. Someone else's id answers `LECTURE_NOT_FOUND`. `DELETE` cancels the
    lecture's work, deletes its rows from all four tables and its audio folder.
+
+## d5. Text input (protocol v0.13)
+
+A finished typed or signed message instead of speech (`docs/contracts.md` section 2.10;
+design: `docs/design/lecture-mode-lld.md` section 15). Backend only: the browser sends
+none yet.
+
+1. **Arrives.** `gateway.py` checks the `user.text` shape (`protocol.py` `UserText`) and
+   calls `TurnPipeline.on_user_text` (`turns.py`). Audio frames never pass through it.
+2. **Checked.** Spaces trimmed. Refused with `BAD_MESSAGE`, changing nothing, when empty,
+   over `[gateway] max_user_text_chars` (500), within `min_text_interval_ms` (1000) of the
+   session's last accepted one, or while `listening` (the user is speaking). The refusal is
+   logged without the text.
+3. **Opens a turn.** Idle: `listening` with a new `turn_id`. Thinking or speaking: the
+   same `_interrupt` as a spoken barge-in (section d, steps 1 to 4); speech the barge-in
+   judge was still weighing goes to the endpointer as silence. Then `thinking`, and
+   `transcript.final` with the text (`duration_ms` 0, `language` null).
+4. **Answered.** `_reply`, as in section c from step 9: carried words first, then the
+   guardrail, the spend cap and the reply language in `reply.py`. Database query (on the
+   move to `idle` or `cancelling`): the usual `INSERT INTO turns ...`, with
+   `input = 'text'` (`TurnLog.mark_text`), `end_to_asr_ms` and `asr_ms` NULL, and
+   `end_to_first_audio_ms` measured from the text's arrival.
 
 ## e. Where the conversation context lives today
 
@@ -196,8 +224,8 @@ Settings: `[lecture]` in `backend/config.toml`. Only the backend is built (build
 
 SQLite, one file: `[db].path` in `config.toml` (`backend/data/vaani.db`, gitignored).
 WAL mode (a write is appended to a side file, so a reader can read while the server
-writes). Schema in `backend/vaani/schema.sql` (v1) and `schema_v2.sql` (v2, lecture mode),
-version 2 in `PRAGMA user_version`; `db.py`'s `MIGRATIONS` runs each script once, in order.
+writes). Schema in `backend/vaani/schema.sql` (v1), `schema_v2.sql` (v2, lecture mode) and
+`schema_v3.sql` (v3, `turns.input`), version 3 in `PRAGMA user_version`; `db.py`'s `MIGRATIONS` runs each script once, in order.
 Every write runs on ONE writer thread (`DbWriter`, `db.py`), in the order queued; the
 event loop only queues. A failed write logs a warning (statement and error, never the
 row's text) and the writer goes on. `[db].enabled = false` runs without it.
@@ -206,7 +234,7 @@ Tables: `sessions` (id, started_at, ended_at, persona, mode, end_reason) and `tu
 (id, session_id, turn_index, outcome, user_text, user_script, reply_script,
 reply_generated, reply_heard, llm_provider, llm_model, error_code, and five timings in
 ms: end_to_asr_ms, asr_ms, llm_first_token_ms, tts_first_chunk_ms,
-end_to_first_audio_ms). Since v2: `lectures` (id, owner_email, title, subject, audience,
+end_to_first_audio_ms; since v3 `input`, `'voice'` or `'text'`). Since v2: `lectures` (id, owner_email, title, subject, audience,
 scheduled_start, scheduled_end, recording_started_at, status, error, report_json,
 created_at), `lecture_topics`, `lecture_chunks` and `lecture_segments` (text, times,
 language and loudness; never audio). Column meanings are in the comments of `schema.sql`
@@ -219,6 +247,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 | (file) | `PRAGMA journal_mode = WAL`; `PRAGMA foreign_keys = ON`; `PRAGMA user_version` | `db.py` `open_db` | Server start | WAL so `turn_stats.py` can read during writes; foreign keys are off by default in SQLite; the version decides whether the schema is created (0), current (1) or refused |
 | sessions, turns | `schema.sql`: `CREATE TABLE IF NOT EXISTS ...`, `CREATE INDEX IF NOT EXISTS turns_by_session ...`, `PRAGMA user_version = 1` | `db.py` `open_db` | Server start, version 0 only | Creates a new file's v1 tables |
 | lectures, lecture_topics, lecture_chunks, lecture_segments | `schema_v2.sql`: `BEGIN; CREATE TABLE ...; CREATE INDEX lectures_by_owner ...; PRAGMA user_version = 2; COMMIT;` | `db.py` `open_db` | Server start, version 1 only | One transaction: a crash halfway leaves v1, and the next start runs it again |
+| turns | `schema_v3.sql`: `BEGIN; ALTER TABLE turns ADD COLUMN input TEXT NOT NULL DEFAULT 'voice' CHECK (input IN ('voice', 'text')); PRAGMA user_version = 3; COMMIT;` | `db.py` `open_db` | Server start, version 2 only | `ALTER TABLE ADD COLUMN` keeps every row; the default marks the old ones `voice`, which they all were |
 | lectures, lecture_topics | `INSERT INTO lectures ...`; `INSERT INTO lecture_topics ...` per topic | `lectures/store.py` `create` | `POST /api/lectures` | One transaction, so a plan is never half stored |
 | lecture_chunks | `INSERT OR IGNORE INTO lecture_chunks ... 'queued'` | `store.py` `add_chunks` | Upload or chunk | `OR IGNORE` makes a re-sent `seq` a no-op (idempotent) |
 | lecture_segments, lecture_chunks | `INSERT OR REPLACE INTO lecture_segments ... SELECT ... WHERE EXISTS (the chunk)` per segment; `UPDATE lecture_chunks SET status = 'done' ...` | `store.py` `finish_chunk` | A chunk is transcribed | One transaction; `WHERE EXISTS` leaves no orphan rows when the lecture was deleted mid-chunk |
@@ -228,7 +257,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 | sessions | `INSERT INTO sessions (id, started_at, persona, mode) VALUES (...)` | `turn_log.py` `TurnLog.__init__` | `session.start` | One row per connection, written first so its turns can reference it |
 | turns | `INSERT INTO turns (id, session_id, turn_index, outcome, ..., end_to_first_audio_ms) VALUES (...)` | `turn_log.py` `TurnLog.state_changed` / `session_closed` | A turn ends: move to `idle` or `cancelling`, or the socket closes mid-turn | Built when the turn is over, so it is never between end of speech and first audio; one INSERT of a finished row, never updated |
 | sessions | `UPDATE sessions SET ended_at = :ended_at, end_reason = :end_reason WHERE id = :id` | `turn_log.py` `TurnLog.session_closed` | The connection ends | The end is only known then; one UPDATE of the row inserted at start |
-| turns, sessions | `SELECT t.outcome, t.end_to_asr_ms, ... FROM turns t JOIN sessions s ON s.id = t.session_id WHERE ...` (optional `date(s.started_at, 'localtime') = :date`, `t.session_id = :session`, `s.mode = :mode`) | `backend/scripts/turn_stats.py` | Run by hand | Read-only (`mode=ro`); percentiles are computed in Python with the same nearest-rank p95 as `telemetry.py` |
+| turns, sessions | `SELECT t.outcome, t.end_to_asr_ms, ... FROM turns t JOIN sessions s ON s.id = t.session_id WHERE ...` (optional `date(s.started_at, 'localtime') = :date`, `t.session_id = :session`, `s.mode = :mode`; `t.input = :input`, `voice` unless `--input text` or `all`) | `backend/scripts/turn_stats.py` | Run by hand | Read-only (`mode=ro`); percentiles are computed in Python with the same nearest-rank p95 as `telemetry.py` |
 
 ## g. Where the details live
 
@@ -252,7 +281,8 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - A turn cut while it is still being transcribed still sends its `transcript.final` (contracts.md section 2.4), or `ASR_FAILED` if transcription fails; the error banner can then show for a turn the user already abandoned. The cut-turn race fix (`backend-learning/19-cut-turn-race.md`) is checked with fakes only, not in a live run.
 - After `TTS_FAILED` the streamed reply stays on screen as an ordinary line; only the banner says it was not spoken.
 - With `[asr].engine = "groq"` (feat/groq-stt) every turn's audio is uploaded to Groq. `whisper-large-v3` is used because `-turbo` with our romanized prompt wrote even pure Hindi in Latin letters (`docs/findings/groq-stt/smoke_20261125.txt`); large-v3 wrote Hindi in Devanagari and English in Latin, but on 2 clips only, one request each (`docs/findings/groq-stt/script_20261125.txt`). Its latency through the runner was not measured. The turn log does not record which ASR engine ran (no column; schema unchanged). Groq's free-tier STT limits were not read from the console; the 20 a minute / 2,000 a day in `config.toml` are the docs' Developer-plan numbers.
-- Files over the ~300-line limit: `backend/vaani/turns.py` (431), `config.py` (585 since feat/lecture-mode-core added `[lecture]`; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (377), `gateway.py` (357); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (516, grew from 369 with push-to-talk, the flushed-turn filter and the reply language), `frontend/src/pages/ConversationPage.jsx` (464). `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
+- Text input (protocol v0.13, section d5) has no browser input yet, and was tested only with fakes (`tests/test_user_text.py`); text-received to first-audio was not timed against the real model. A text sent while the user is speaking is refused, not queued.
+- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (397), `gateway.py` (374); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (516, grew from 369 with push-to-talk, the flushed-turn filter and the reply language), `frontend/src/pages/ConversationPage.jsx` (464). `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
 - The enrolment endpoints the browser calls (`/api/enrol/upload`, `/status`, and the assumed `/api/enrol/verify/{id}/render` and `/approve`) are not served by the backend and not in `contracts.md`; every enrolment screen past recording shows a "not available" error against the real server. Files over ~300 lines in the frontend enrolment code: `src/api/enrolApi.js` (409), `EnrolRecordPage.jsx` (550) and the consent, record and validation stylesheets.
 - Database timings: "end of speech" in hands-free mode is VAD's `speech_ended`, which lags the last sound (`perf-1-latency-budget.md`); "first audio" is the first frame sent, not heard. No `measure_turn.py` run has checked the rows against a real turn (`backend-learning/18-database.md`).
 - The database writer's queue is unbounded: a stalled disk would hold rows in memory. A row whose write fails is lost (logged as a warning).
@@ -261,7 +291,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - The session's reply language (protocol v0.10) is not in the database: `sessions` has no column for it (schema v1, no migrations), so `turn_stats.py` cannot split turns by it. A forced reply's voice is also not recorded; `reply_script` is the script of the first chunk SPOKEN, which in a forced session is now always the forced one (fix/language-and-login: the wrong-script reply is retried or replaced, never said). The language the ASR picked is not recorded either.
 - The Render deployment (feat/render-deploy, `backend-learning/24-render-deploy.md`) runs on 0.1 of a CPU. Measured at `docker run --cpus=0.1 --memory=512m` with the shipped settings, not on Render itself: Piper's real-time factor (synthesis time over audio length) was 0.78 to 1.12 per chunk, so a chunk takes about as long to make as to play and gaps between chunks are likely (not listened to); mic stop to first audio p50 2354 ms over 2 turns; 29.4 s from start to the first `/health` answer (`docs/findings/render-deploy/gate_20261125-200939.txt`). It is a fallback for showing the app with the laptop off, not the real-time demo: the under-1,000 ms target needs a machine with real CPU.
 - On Render the SQLite file (`backend/data/vaani.db`) is on a disk that is wiped whenever the instance stops: on every redeploy, restart, and spin-down after about 15 minutes idle. The server starts with an empty database each time (`open_db` creates the schema), so nothing breaks, but every recorded session and turn is lost.
-- Spend caps reset on every cold start: `RequestCap` counts per process (200 LLM and 200 Groq speech-to-text requests), and a Render free instance is a new process after each spin-down. The real ceiling there is Groq's own free-tier rate limit on the shared key (HTTP 429), not our cap.
+- Spend caps reset on every cold start: `RequestCap` counts per process (200 LLM and 200 Groq speech-to-text requests for live turns, and a separate 2,000 for lecture chunks since feat/lecture-quality), and a Render free instance is a new process after each spin-down. The real ceiling there is Groq's own free-tier rate limit on the shared key (HTTP 429), not our cap.
 - The browser still offers all three personas: its list is hardcoded in `frontend/src/talk/talkContent.js`. On Render only `default` is served, so picking tutor or support gets `PERSONA_NOT_SERVED` (protocol v0.12) shown in the error banner with the server's message. The frontend's `ERROR_CODES` list (`src/turnState/turnContracts.js`) does not have the new code yet; the banner falls back to the server's message.
-- Lecture mode (feat/lecture-mode-core, `backend-learning/27-lecture-mode.md`) was run once on a 169 s synthetic English lecture (Windows SAPI voices) on large-v3 on the GPU: it found both covered topics, the missed one, both questions and the deferral (`docs/findings/lecture-mode/first_report_20261203.json`). Never on a real classroom, on Hindi or Hinglish speech, or on a lecture longer than one 10-minute analysis window. Chunks are cut every 30 s without looking for a pause, so a word can be split across two chunks. With `[asr].engine = "groq"`, a long lecture would meet Groq's 20 requests a minute and the 200-request process cap; not tried. There are no browser pages yet.
+- Lecture mode (`backend-learning/27-lecture-mode.md`, `28-lecture-quality.md`) has been run only on a 169 s synthetic English lecture (Windows SAPI voices) on large-v3 on the GPU: `scripts/lecture_eval.py` passes 10 of 10 checks on it (`docs/findings/lecture-mode/eval_synthetic_20261203.txt`). Never on a real classroom, on Hindi or Hinglish speech, or on a lecture longer than one 10-minute analysis window. With `[asr].engine = "groq"` lectures were never sent to the real API; Groq's daily audio limit allows at most 8 lecture-hours a day, shared with live turns (doc 27). There are no browser pages yet.
 - When a local `frontend/dist` exists (it is gitignored, and left over from any `npm run build`), the local backend on :8000 also serves that build at `/`, possibly stale. Vite on :5173 is unaffected.

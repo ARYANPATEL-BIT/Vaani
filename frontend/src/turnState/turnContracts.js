@@ -192,3 +192,14 @@ export function buildSessionStart({ persona, mode, replyLanguage, audio }) {
 export function confirmedReplyLanguage(msg) {
   return REPLY_LANGUAGES.includes(msg?.reply_language) ? msg.reply_language : 'any';
 }
+
+/**
+ * Text input (protocol v0.13, docs/contracts.md §2.10): user.text carries a
+ * finished typed or signed message, answered like a spoken turn. The two
+ * limits mirror [gateway] max_user_text_chars and min_text_interval_ms in
+ * backend/config.toml. The server enforces them (BAD_MESSAGE) whatever the
+ * page does; these let the page warn before sending.
+ */
+export const USER_TEXT_TYPE = 'user.text';
+export const USER_TEXT_MAX_CHARS = 500;
+export const USER_TEXT_MIN_INTERVAL_MS = 1000;

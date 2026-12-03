@@ -40,6 +40,15 @@ frame_log_interval_s = 1.0
 # agent's synthesised speech now travels that path instead.
 echo_enabled = false
 
+# user.text (protocol v0.13): a typed or signed message, answered like a
+# finished spoken turn. Longest message, in characters after trimming spaces;
+# a longer one is refused with BAD_MESSAGE, never cut short.
+max_user_text_chars = 500
+# Shortest gap between two accepted user.text messages of one session. Each
+# is a paid model request and a client could send them in a loop; speech is
+# limited by how fast anyone talks, typing is not. Too soon: BAD_MESSAGE.
+min_text_interval_ms = 1000
+
 [vad]
 # Voice activity detection: decides, per 20 ms frame, whether it holds speech,
 # and turns those decisions into speech_started / speech_ended events.
@@ -458,8 +467,30 @@ close_timeout_s = 2.0
 # compare it with the plan (vaani/lectures/, docs/design/lecture-mode-lld.md).
 # The routes are mounted only when this AND [db].enabled are true.
 enabled = true
-# An upload is split into chunks this long; each is transcribed on its own.
+# An upload is split into chunks, each transcribed on its own. A chunk is
+# cut in the middle of the first pause (split_min_pause_ms with no speech,
+# by the [vad] Silero model and threshold) after chunk_seconds, and never
+# runs past max_chunk_seconds: with no pause by then it is cut there. Chunks
+# recorded in the browser (/chunks) are kept as they arrive.
 chunk_seconds = 30
+max_chunk_seconds = 45
+# 500, not 300: on the synthetic lecture the voices pause 352-384 ms at a
+# comma and 800-1000 ms between sentences, so 500 cuts only between
+# sentences (300 cut one sentence at a comma).
+split_min_pause_ms = 500
+# Lecture chunks choose English or Hindi each (detect, then decode forced
+# to the winner), whatever [asr.whisper].pick_language says for live turns:
+# a lecture is offline, so the extra detection pass per chunk only delays
+# the report. faster-whisper only: with engine = "groq" a lecture chunk is
+# ONE request forced to [asr].language (the pick would send two).
+pick_language = true
+# engine = "groq" only. Lecture requests have their own per-process cap,
+# separate from [asr.groq].max_requests_per_process, so a long lecture
+# cannot use up the live calls' budget. 2,000 = Groq's requests a day.
+groq_max_requests_per_process = 2000
+# ...and start at least this far apart: at most 10 a minute, half of Groq's
+# 20, which leaves the other half to live turns on the same key.
+groq_min_interval_s = 6.0
 # Longer recordings are refused (LECTURE_TOO_LONG) before any processing.
 max_lecture_minutes = 150
 # Largest upload or chunk body, in MB.
@@ -477,13 +508,17 @@ dead_time_s = 60
 # A segment this many dB above the lecture's median loudness is flagged as
 # "raised voice": a loudness signal, never a guess at emotion.
 loud_db_over_median = 12
-# Covered: actual minutes >= coverage_ratio x planned. Missed: actual below
-# missed_ratio x planned. Anything between is partial.
+# "found": actual minutes >= coverage_ratio x planned. "not_found_in_recording":
+# actual below missed_ratio x planned. Anything between is "partly_found".
 coverage_ratio = 0.6
 missed_ratio = 0.25
 # The transcript is sent to the language model in windows this long, to stay
 # under free-tier tokens-per-minute limits (see the learning doc, 27).
 window_minutes = 10
+# Each window also repeats the last this-many minutes of the previous one, so
+# a question at the end of one window and its answer at the start of the next
+# are seen together. Costs about 20% more tokens with 10-minute windows.
+window_overlap_minutes = 2
 # Which [llm] provider analyses lectures. Gemini: its free tier allows far
 # more tokens per minute than Groq's 8K for gpt-oss-20b (learning doc 27).
 analysis_provider = "gemini"

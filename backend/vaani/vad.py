@@ -104,6 +104,31 @@ def load_model(model_path: str, model_sha256: str) -> ort.InferenceSession:
     return session
 
 
+def speech_probabilities(
+    model: ort.InferenceSession, samples: np.ndarray
+) -> np.ndarray:
+    """Offline VAD for lecture uploads: one speech probability per
+    512-sample (32 ms) chunk of `samples` (16 kHz int16), from a fresh state.
+
+    The same Silero call as VadStream._infer, in a loop over a whole stretch
+    of a recording instead of one live frame at a time. A trailing piece
+    shorter than 512 samples gets no probability. Blocking CPU work: callers
+    run it on a worker thread.
+    """
+    state = np.zeros(STATE_SHAPE, dtype=np.float32)
+    context = np.zeros((1, CONTEXT_SAMPLES), dtype=np.float32)
+    sr = np.array(MODEL_SAMPLE_RATE, dtype=np.int64)
+    floats = samples.astype(np.float32) / 32768.0
+    out = np.empty(len(floats) // CHUNK_SAMPLES, dtype=np.float32)
+    for i in range(len(out)):
+        chunk = floats[i * CHUNK_SAMPLES : (i + 1) * CHUNK_SAMPLES]
+        x = np.concatenate((context, chunk[np.newaxis, :]), axis=1)
+        prob, state = model.run(None, {"input": x, "state": state, "sr": sr})
+        context = x[:, -CONTEXT_SAMPLES:]
+        out[i] = prob[0, 0]
+    return out
+
+
 class Hysteresis:
     """Per-frame speech booleans -> speech_started / speech_ended events.
 
