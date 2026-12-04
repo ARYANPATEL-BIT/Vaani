@@ -1,0 +1,197 @@
+/* lectureScreens.css -- the list, the plan form, the tape (record and
+   upload), processing and failed screens. Shared frame: lecture.css.
+   Sizes follow docs/design/lecture-on-air/*.dc.html. */
+
+/* ── List: the tape archive ─────────────────────────────────────────── */
+.lc .lc-list-main { gap: 18px; padding-top: 26px; }
+.lc .lc-new { flex: none; }
+.lc .lc-list-cols, .lc .lc-tape {
+  display: grid; grid-template-columns: 44px 92px minmax(0, 1fr) 170px 150px 300px; gap: 16px; align-items: center;
+}
+.lc .lc-list-cols { font-size: 9px; color: var(--tk-muted); padding-bottom: 8px; }
+.lc .lc-tapes { list-style: none; margin: 0; padding: 0; }
+.lc .lc-tape { padding: 12px 0; border-top: 1px solid var(--tk-rule); }
+.lc .lc-tape-asking { background: linear-gradient(90deg, var(--tk-wash), transparent); }
+.lc .lc-tape-no { font-size: 22px; }
+.lc .lc-tape-cassette { width: 84px; height: auto; }
+.lc .lc-tape-title { min-width: 0; }
+.lc .lc-tape-name { font-size: 30px; line-height: 0.95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc .lc-tape-title .lc-meta { margin-top: 6px; }
+.lc .lc-tape-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.lc .lc-confirm { display: flex; align-items: center; gap: 10px; font-size: 10px; color: var(--tk-redText); }
+
+/* ── Plan form ──────────────────────────────────────────────────────── */
+.lc .lc-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+/* The plan's "Planned for 2 Dec, 2 days ago", tucked under the dates. When
+   empty it stays in the page (a live region must exist before it speaks),
+   and a negative margin cancels the column's 16 px gap, so it takes no room. */
+.lc .lc-date-note { margin: -6px 0 0; }
+.lc .lc-date-note:empty { margin: -16px 0 0; }
+.lc .lc-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* Inputs: the page's own colour behind them, so they work in both themes. */
+.lc .lc-input {
+  height: 46px; box-sizing: border-box; padding: 0 14px; width: 100%;
+  border: 1.5px solid var(--tk-text); border-radius: 10px; background: transparent;
+  color: var(--tk-text); font: 17px 'Vaani Archivo', system-ui, sans-serif; color-scheme: inherit;
+}
+.lc .lc-input-mono { font: 15px 'Vaani Mono', ui-monospace, monospace; }
+.lc .lc-input.lc-bad, .lc .lc-consent.lc-bad { border-color: var(--tk-red); }
+.lc .lc-input:focus-visible, .lc .lc-consent:focus-within { outline: 3px solid var(--tk-text); outline-offset: 2px; }
+.lc .lc-planbar {
+  height: 46px; box-sizing: border-box; display: flex; overflow: hidden;
+  border: 1.5px solid var(--tk-text); border-radius: 10px;
+  background: repeating-linear-gradient(45deg, transparent 0 6px, var(--tk-rule) 6px 7px);
+}
+.lc .lc-planbar-block {
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  background: var(--tk-text); color: var(--tk-bg); border-right: 2px solid var(--tk-bg); font-size: 10px;
+}
+.lc .lc-planbar-block.lc-alt { background: var(--tk-muted); }
+.lc .lc-order { list-style: none; margin: 8px 0 0; padding: 0; }
+.lc .lc-order-row {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px 44px; gap: 10px; align-items: start;
+  padding: 8px 0; border-top: 1px solid var(--tk-rule);
+}
+.lc .lc-order-no { font-size: 22px; line-height: 46px; }
+.lc .lc-x { width: 44px; height: 46px; font-size: 20px; color: var(--tk-muted); }
+.lc .lc-add { text-decoration: underline; text-underline-offset: 4px; color: var(--tk-text); font-size: 11px; padding: 0; }
+.lc .lc-label-tape { position: relative; width: 100%; max-width: 348px; }
+.lc .lc-label-tape img { width: 100%; display: block; transform: rotate(-2deg); }
+.lc .lc-label-title {
+  position: absolute; left: 17%; top: 24%; width: 68%; font-size: 21px; line-height: 1; color: #141312;
+  transform: rotate(-2deg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Ink and muted on the cassette's own paper label, in both themes. */
+.lc .lc-label-meta { position: absolute; left: 17%; top: 36%; font-size: 9px; transform: rotate(-2deg); color: #5E5950; }
+.lc .lc-consent {
+  margin-top: auto; display: flex; gap: 12px; align-items: flex-start; padding: 14px;
+  border: 1.5px solid var(--tk-text); border-radius: 12px; cursor: pointer; font-size: 15px; line-height: 1.4;
+}
+.lc .lc-consent input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--tk-text); }
+.lc .lc-summary { margin: 0; text-align: right; }
+
+/* ── Running order aside (tape, processing, failed) ─────────────────── */
+.lc .lc-plan { list-style: none; margin: 0; padding: 0; flex: 1; }
+.lc .lc-plan li {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
+  padding: 12px 0; border-top: 1px solid var(--tk-rule); font-size: 15px; line-height: 1.35;
+}
+.lc .lc-plan .lc-order-no { line-height: 1; }
+.lc .lc-aside-note { margin: 0; padding-top: 14px; border-top: 1.5px solid var(--tk-line); font-size: 9.5px; }
+
+/* ── Tape: recording ────────────────────────────────────────────────── */
+.lc .lc-rec-main { gap: 14px; }
+.lc .lc-rec-stage, .lc .lc-stage-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.lc .lc-clock { margin: 0; font-size: min(190px, 20cqw); line-height: 0.82; font-variant-numeric: tabular-nums; }
+.lc .lc-chunk-line { margin: 10px 0 0; font-size: 11px; }
+/* Deck widths from the design (500, 460, 440 px), shrinking with the
+   column (cqw: % of .lc-main's width) so they never push the text out. */
+.lc .lc-deck-rec-size { width: min(500px, 56cqw); }
+.lc .lc-deck-upload-size { width: min(460px, 51cqw); }
+.lc .lc-deck-failed-size { width: min(440px, 46cqw); }
+/* Processing: smaller than the design's 420 px, which only fits there by
+   overlapping the running order; here the heading and deck share the row. */
+.lc .lc-deck-side-size { width: min(420px, 40cqw); }
+/* The source switch keeps its words as written ("Record here"), as the
+   design's buttons do; the rest of the mono type is uppercase. */
+.lc .lc-source .tk-seg-btn { text-transform: none; }
+.lc .lc-chunks { margin-top: auto; }
+.lc .lc-chunks .lc-tapebox-head { border-bottom: 1px solid var(--tk-tape-rule); }
+.lc .lc-lamps { display: grid; grid-template-columns: repeat(18, minmax(0, 1fr)); gap: 6px; padding: 16px 20px 18px; }
+.lc .lc-lamp-cell { position: relative; height: 44px; border-radius: 4px; overflow: hidden; box-sizing: border-box; }
+.lc .lc-cell-sent { background: var(--tk-tape-vaaniNow); }
+.lc .lc-cell-waiting { background: var(--tk-red); }
+.lc .lc-cell-failed { background: var(--tk-tape-you); }
+.lc .lc-cell-now { border: 1px solid var(--tk-tape-vaani); }
+.lc .lc-cell-empty { border: 1px dashed var(--tk-tape-rule); }
+.lc .lc-cell-fill { position: absolute; left: 0; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, var(--tk-red) 0 2px, transparent 2px 5px); }
+.lc .lc-lamp-ticks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 0 20px 14px; font-size: 9px; color: var(--tk-tape-vaani); }
+.lc .lc-foot-dock { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.lc .lc-counter { display: block; font-size: 30px; line-height: 1; }
+.lc .lc-dock-buttons { display: flex; gap: 14px; justify-content: center; }
+.lc .lc-dock-hint { justify-self: end; max-width: 300px; text-align: right; }
+
+/* ── Tape: upload ───────────────────────────────────────────────────── */
+.lc .lc-upload-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center; flex: 1; }
+.lc .lc-upload-col { display: flex; flex-direction: column; gap: 16px; max-width: 520px; }
+.lc .lc-drop {
+  position: relative; height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; border: 2px dashed var(--tk-text); border-radius: 22px; cursor: pointer; overflow: hidden;
+}
+.lc .lc-drop:focus-within { outline: 3px solid var(--tk-text); outline-offset: 3px; }
+.lc .lc-drop-busy { opacity: 0.6; cursor: not-allowed; }
+.lc .lc-drop-cassette { width: 150px; }
+.lc .lc-drop-text { font-size: 11px; }
+/* The real file input, invisible, over the whole zone: it takes the click and the drop. */
+.lc .lc-drop input { position: absolute; inset: 0; opacity: 0; cursor: inherit; }
+.lc .lc-file { border: 1.5px solid var(--tk-text); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.lc .lc-file-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.lc .lc-file-name { font-size: 26px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc .lc-file .tk-big { align-self: flex-start; }
+.lc .lc-progress {
+  position: relative; height: 22px; border-radius: 6px; overflow: hidden; border: 1.5px solid var(--tk-text);
+  background: repeating-linear-gradient(90deg, var(--tk-rule) 0 1px, transparent 1px 10px);
+}
+.lc .lc-progress-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--tk-text); transition: width 0.2s linear; }
+.lc .lc-progress-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--tk-red); }
+.lc .lc-file-foot { display: flex; justify-content: space-between; gap: 12px; font-size: 10px; }
+
+/* ── Processing ─────────────────────────────────────────────────────── */
+.lc .lc-squares { display: grid; grid-template-columns: repeat(auto-fill, minmax(18px, 1fr)); gap: 4px; }
+.lc .lc-sq { height: 18px; border-radius: 3px; }
+.lc .lc-sq-done { background: var(--tk-text); }
+.lc .lc-sq-failed { background: var(--tk-redText); }
+.lc .lc-sq-now { background: var(--tk-red); }
+.lc .lc-sq-wait { background: var(--tk-rule); }
+.lc .lc-sofar { flex: 1; min-height: 160px; padding: 0 20px 8px; overflow-y: auto; }
+.lc .lc-sofar .lc-tapebox-head { padding: 14px 0 8px; }
+.lc .lc-sofar ol { list-style: none; margin: 0; padding: 0; }
+.lc .lc-sofar li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--tk-tape-rule); font-size: 15px; line-height: 1.4; }
+.lc .lc-seg-time { font-size: 10px; line-height: 1.9; color: var(--tk-muted); }
+.lc .lc-sofar .lc-seg-time { color: var(--tk-tape-vaani); }
+
+/* Processing and failed: the heading and the deck side by side, the
+   heading shrinking to fit (cqw) rather than pushing the deck below it. */
+.lc .lc-stage-row { flex-wrap: nowrap; }
+.lc .lc-stage-row .lc-h1 { font-size: min(150px, 10.5cqw); }
+
+/* ── Failed ─────────────────────────────────────────────────────────── */
+.lc .lc-struck { position: relative; }
+.lc .lc-struck .lc-h1 { font-size: min(170px, 15cqw); }
+.lc .lc-strike { position: absolute; left: -8px; right: -8px; top: 46%; height: 6px; background: var(--tk-red); transform: rotate(-4deg); }
+.lc .lc-said { border: 1.5px solid var(--tk-red); border-radius: 16px; padding: 18px 20px; background: var(--tk-wash); }
+.lc .lc-said-label { display: block; font-size: 10px; color: var(--tk-redText); margin-bottom: 8px; }
+.lc .lc-said p { margin: 0; font-size: 22px; line-height: 1.4; }
+
+/* ── Tablet and phone ───────────────────────────────────────────────── */
+@media (max-width: 1199px) {
+  .lc .lc-list-cols, .lc .lc-tape { grid-template-columns: 36px 70px minmax(0, 1fr) 130px auto; }
+  .lc .lc-tape-when { display: none; }
+  .lc .lc-list-cols span:nth-child(4) { display: none; }
+  .lc .lc-tape-actions { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  .lc .lc-tape { grid-template-columns: 70px minmax(0, 1fr); gap: 10px 14px; }
+  .lc .lc-tape-no { display: none; }
+  .lc .lc-tape-name { font-size: 24px; white-space: normal; }
+  .lc .lc-tape-cassette { width: 64px; }
+  .lc .lc-grid3 { grid-template-columns: minmax(0, 1fr); }
+  .lc .lc-order-row { grid-template-columns: 28px minmax(0, 1fr) 76px 36px; gap: 6px; }
+  .lc .lc-rec-stage, .lc .lc-stage-row { flex-direction: column; align-items: center; text-align: center; }
+  .lc .lc-rec-main .lc-bar-row .lc-line, .lc .lc-rec-clock .lc-label { display: none; }
+  /* While recording (LecturePhone.png): no source switch, the lecture's line
+     centred on top; then clock, deck, chunk count, the keep-open hint.
+     display: contents lets the clock box's children sit in the stage's own
+     column, so "order" can put the deck between the clock and the count. */
+  .lc .lc-live .lc-bar-row { display: flex; justify-content: center; }
+  .lc .lc-live .lc-bar-row .lc-source { display: none; }
+  .lc .lc-live .lc-bar-row .lc-line { display: block; text-align: center; }
+  .lc .lc-rec-clock { display: contents; }
+  .lc .lc-rec-stage .lc-deck { order: 1; }
+  .lc .lc-rec-stage .lc-chunk-line, .lc .lc-rec-stage .tk-phone-only { order: 2; }
+  .lc .lc-clock { font-size: 132px; }
+  .lc .lc-deck-rec-size, .lc .lc-deck-upload-size, .lc .lc-deck-side-size { width: min(330px, 90cqw); }
+  .lc .lc-foot-dock { display: flex; justify-content: center; }
+  .lc .lc-upload-grid { grid-template-columns: minmax(0, 1fr); }
+  .lc .lc-said p { font-size: 18px; }
+}

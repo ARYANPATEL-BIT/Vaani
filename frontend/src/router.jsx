@@ -6,7 +6,7 @@
  * the route. The table below is the full list of routes; it is not repeated
  * in this comment.
  *
- * Sign-in gate: / and /login are public. /talk and everything in the sidebar
+ * Sign-in gate: / and /login are public. /talk, /lecture and everything in the sidebar
  * layout run signedInOnly first (src/login/requireSignIn.js): a signed-out
  * visitor is sent to /login before the page is ever drawn.
  */
@@ -20,6 +20,7 @@ import LoginPage from './login/LoginPage.jsx';
 import { NO_USER, requireSignIn } from './login/requireSignIn.js';
 import LoopbackPage from './pages/LoopbackPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+import LecturePage from './lecture/LecturePage.jsx';
 import VoiceStudioPage from './voice/VoiceStudioPage.jsx';
 
 /**
@@ -50,6 +51,10 @@ const router = createBrowserRouter([
   // The conversation page ("Studio" design): it brings its own icon rail,
   // so it sits outside the sidebar layout below.
   { path: '/talk', element: <StudioPage />, loader: signedInOnly, hydrateFallbackElement: CHECKING },
+  // Lecture mode ("On Air" design, the same rail as /talk): plan, record or
+  // upload a lecture, read the report. One route; the screen is chosen by
+  // the query string (LecturePage.jsx).
+  { path: '/lecture', element: <LecturePage />, loader: signedInOnly, hydrateFallbackElement: CHECKING },
   // Sign-in ("studio door" design): its own full-page layout, like /talk.
   { path: '/login', element: <LoginPage /> },
   {

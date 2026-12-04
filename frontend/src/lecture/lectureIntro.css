@@ -1,0 +1,105 @@
+/* lectureIntro.css -- the first-visit intro on /lecture (LectureIntro.jsx).
+   Spec: docs/design/lecture-intro.md. Every @keyframes block below is copied
+   unchanged from docs/design/lecture-intro-keyframes.css; a % is a point in
+   the whole run, var(--T) = LECTURE_INTRO_MS (config.js), set on the element.
+   Only transform, opacity, clip-path and box-shadow animate (spec rule 6):
+   the browser can draw those without laying the page out again.
+
+   Variables, set from LectureIntro.jsx:
+     --ix, --iy  centre of the sidebar's Lecture icon (px)
+     --dx, --dy  that centre minus the deck's centre (px): where the deck
+                 starts and ends.
+   Colours: the "On Air" ink, paper and red of the landing, login and talk
+   pages (landingContent.js). The overlay is ink in both themes. */
+
+@font-face { font-family: 'Vaani Archivo'; src: url('../landing/fonts/Archivo-latin-wdth.woff2') format('woff2');
+  font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: 'Vaani Mono'; src: url('../landing/fonts/JetBrainsMono-latin-500.woff2') format('woff2');
+  font-weight: 500; font-display: swap; }
+
+.ix-stage, .ix-arrive { --T: var(--intro-ms); }
+.ix-stage {
+  --ink: #141312; --paper: #EEE9DF; --red: #FF3B1C; --counter: #FF8A6E;
+  --dw: min(900px, 62vw); --dh: calc(var(--dw) * 960 / 1360); --cy: 41vh;
+  position: fixed; inset: 0; z-index: 1000; overflow: hidden;
+  /* Catches every click and tap while it is on screen and does nothing with
+     them, so nothing under it is pressed by accident (spec rule 5). It is
+     removed when the intro ends, so clicks reach the page again. */
+  pointer-events: auto;
+}
+
+/* The ink circle: a clip-path circle centred on the icon grows to cover the screen. */
+.ix-ink{position:absolute;inset:0;background:var(--ink);clip-path:circle(0px at var(--ix) var(--iy));z-index:20;animation:ixInk var(--T) both}
+@keyframes ixInk{0%,2.2%{clip-path:circle(0px at var(--ix) var(--iy));animation-timing-function:cubic-bezier(.45,0,.2,1)}17.8%,75%{clip-path:circle(150vmax at var(--ix) var(--iy));animation-timing-function:cubic-bezier(.65,0,.55,1)}92%,100%{clip-path:circle(0px at var(--ix) var(--iy))}}
+
+/* The deck's flight: three nested boxes. .ix-fx moves only sideways,
+   .ix-fy (inside it) only up and down, each with its own easing, so the sum
+   is a curve. .ix-fs (inside both) scales, tilts and squashes the deck. */
+.ix-fx{position:absolute;left:50%;top:var(--cy);width:0;height:0;z-index:22;animation:ixX var(--T) both}
+.ix-fy{width:0;height:0;animation:ixY var(--T) both}
+.ix-fs{position:relative;width:var(--dw);height:var(--dh);margin-left:calc(var(--dw) / -2);margin-top:calc(var(--dh) / -2);opacity:0;animation:ixS var(--T) both}
+@keyframes ixX{0%,5.6%{transform:translateX(var(--dx));animation-timing-function:cubic-bezier(.15,.7,.3,1)}21%,73%{transform:none;animation-timing-function:cubic-bezier(.6,0,.9,.4)}87%,100%{transform:translateX(var(--dx))}}
+@keyframes ixY{0%,5.6%{transform:translateY(var(--dy));animation-timing-function:cubic-bezier(.5,0,.7,1)}21%,73%{transform:none;animation-timing-function:cubic-bezier(.2,.5,.4,1)}87%,100%{transform:translateY(var(--dy))}}
+@keyframes ixS{
+0%,5.6%{opacity:0;transform:scale(.05) rotate(-16deg)}
+7%{opacity:1}
+19.5%{opacity:1;transform:scale(1.01) rotate(2deg)}
+22%{transform:scale(1.05,.92) rotate(0)}
+24.5%{transform:scale(.98,1.03)}
+27%,70%{opacity:1;transform:none}
+73%{transform:scale(.95,1.06) rotate(-1deg)}
+87%{opacity:1;transform:scale(.04) rotate(-10deg)}
+88%,100%{opacity:0;transform:scale(.04)}}
+
+/* The deck (Deck.jsx, state "intro"): its parts are placed by deck.css, as
+   % of the picture's box (spec table). Here it only fills the flying box. */
+.ix-fs .lc-deck { position: absolute; inset: 0; width: 100%; }
+
+/* Reels: the left (supply) turns 735 deg in all, the right (take-up) 1050 deg. */
+.ix-fs .reel{animation:ixMotorL var(--T) both !important}
+.ix-fs .reel + .reel{animation:ixMotorR var(--T) both !important}
+@keyframes ixMotorL{0%,27.8%{transform:rotate(0deg);animation-timing-function:cubic-bezier(.5,0,1,1)}37%{transform:rotate(105deg);animation-timing-function:linear}60%{transform:rotate(630deg);animation-timing-function:cubic-bezier(0,0,.3,1)}70%,100%{transform:rotate(735deg)}}
+@keyframes ixMotorR{0%,27.8%{transform:rotate(0deg);animation-timing-function:cubic-bezier(.5,0,1,1)}37%{transform:rotate(150deg);animation-timing-function:linear}60%{transform:rotate(900deg);animation-timing-function:cubic-bezier(0,0,.3,1)}70%,100%{transform:rotate(1050deg)}}
+.ix-fs .needle{animation:ixNeedle var(--T) ease-in-out both !important}
+@keyframes ixNeedle{0%,28%{transform:rotate(-48deg)}32%{transform:rotate(28deg)}36%{transform:rotate(-10deg)}41%{transform:rotate(18deg)}47%{transform:rotate(2deg)}53%{transform:rotate(16deg)}59%{transform:rotate(-4deg)}64%{transform:rotate(10deg)}70%,100%{transform:rotate(-48deg)}}
+.ix-fs .lamp{animation:ixLamp var(--T) linear both !important}
+@keyframes ixLamp{0%,27%{box-shadow:none}28.5%{box-shadow:0 0 0 10px rgba(255,59,28,.5),0 0 44px 16px rgba(255,59,28,.75)}38%{box-shadow:0 0 0 5px rgba(255,59,28,.3),0 0 22px 8px rgba(255,59,28,.5)}48%{box-shadow:0 0 0 10px rgba(255,59,28,.5),0 0 44px 16px rgba(255,59,28,.75)}58%{box-shadow:0 0 0 5px rgba(255,59,28,.3),0 0 22px 8px rgba(255,59,28,.5)}66%{box-shadow:0 0 0 8px rgba(255,59,28,.45),0 0 36px 12px rgba(255,59,28,.6)}71%,100%{box-shadow:none}}
+
+/* PLAN -> TAPE -> REPORT, 34px under the deck: outlined first, then filled.
+   118px on a desktop, smaller on a narrow screen (clamp). */
+.ix-words{position:absolute;left:0;right:0;top:calc(var(--cy) + var(--dh) / 2 + 34px);z-index:21;display:flex;justify-content:center;align-items:center;gap:clamp(10px, 2.4vw, 30px);color:var(--paper);
+  font-family:'Vaani Archivo', system-ui, sans-serif;font-stretch:62%;font-weight:800;text-transform:uppercase}
+.ix-w{font-size:clamp(40px, 9vw, 118px);line-height:.85;opacity:0;-webkit-text-stroke:2.5px var(--paper)}
+.ix-w1{animation:ixW1 var(--T) linear both}.ix-w2{animation:ixW2 var(--T) linear both}.ix-w3{animation:ixW3 var(--T) linear both}
+.ix-a{color:var(--red);font-size:clamp(24px, 5.4vw, 70px);opacity:0;-webkit-text-stroke:0}
+.ix-a1{animation:ixA1 var(--T) linear both}.ix-a2{animation:ixA2 var(--T) linear both}
+@keyframes ixW1{0%,29%{opacity:0;transform:translateY(30px);color:transparent}31%{opacity:1;transform:none;color:transparent}34%,70%{opacity:1;transform:none;color:#EEE9DF}74%,100%{opacity:0;transform:translateY(-18px);color:#EEE9DF}}
+@keyframes ixW2{0%,34%{opacity:0;transform:translateY(30px);color:transparent}36%{opacity:1;transform:none;color:transparent}39%,70%{opacity:1;transform:none;color:#EEE9DF}74%,100%{opacity:0;transform:translateY(-18px);color:#EEE9DF}}
+@keyframes ixW3{0%,39%{opacity:0;transform:translateY(30px);color:transparent}41%{opacity:1;transform:none;color:transparent}44%,70%{opacity:1;transform:none;color:#EEE9DF}74%,100%{opacity:0;transform:translateY(-18px);color:#EEE9DF}}
+@keyframes ixA1{0%,34%{opacity:0;transform:translateX(-14px)}37%,70%{opacity:1;transform:none}74%,100%{opacity:0}}
+@keyframes ixA2{0%,39%{opacity:0;transform:translateX(-14px)}42%,70%{opacity:1;transform:none}74%,100%{opacity:0}}
+
+/* The icon copy that presses in and "catches" the deck, and its two red rings. */
+.ix-ring{position:absolute;left:calc(var(--ix) - 22px);top:calc(var(--iy) - 22px);width:44px;height:44px;border-radius:14px;border:3px solid var(--red);box-sizing:border-box;z-index:32;opacity:0;pointer-events:none}
+.ix-r1{animation:ixR1 var(--T) ease-out both}.ix-r2{animation:ixR2 var(--T) ease-out both}
+@keyframes ixR1{0%{opacity:1;transform:scale(.8)}8%,100%{opacity:0;transform:scale(2.8)}}
+@keyframes ixR2{0%,87%{opacity:0;transform:scale(.9)}89%{opacity:1;transform:scale(1.1)}98%,100%{opacity:0;transform:scale(2.6)}}
+.ix-icon{position:absolute;left:calc(var(--ix) - 22px);top:calc(var(--iy) - 22px);width:44px;height:44px;border-radius:12px;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;z-index:31;box-shadow:0 0 0 1.5px var(--paper);animation:ixIcon var(--T) both}
+@keyframes ixIcon{0%{transform:scale(1)}2%{transform:scale(.84)}5%{transform:scale(1)}86.5%{transform:scale(1)}89%{transform:scale(1.32)}92%{transform:scale(.94)}95%,100%{transform:scale(1)}}
+
+/* The page under the overlay (LecturePage's <main>): it shrinks a little,
+   its heading and rows hide while the ink covers them, then slide up 60 ms apart. */
+.ix-arrive{animation:ixPage var(--T) both}
+@keyframes ixPage{0%,2.2%{transform:none}12%,75%{transform:scale(.97)}94%,100%{transform:none}}
+.ix-arrive .ix-row,.ix-arrive h1{animation:ixRow var(--T) both !important}
+.ix-arrive h1{animation-delay:0s !important}
+.ix-arrive li.ix-row:nth-child(1){animation-delay:60ms !important}
+.ix-arrive li.ix-row:nth-child(2){animation-delay:120ms !important}
+.ix-arrive li.ix-row:nth-child(3){animation-delay:180ms !important}
+.ix-arrive li.ix-row:nth-child(4){animation-delay:240ms !important}
+.ix-arrive li.ix-row:nth-child(5){animation-delay:300ms !important}
+@keyframes ixRow{0%,17%{opacity:1;transform:none}18%,79%{opacity:0;transform:translateY(24px)}92%,100%{opacity:1;transform:none}}
+
+/* Reduced motion (spec rule 3): no overlay at all, the page fades in. */
+.ix-reduced-arrive{animation:ixFade var(--fade-ms) ease-out both !important}
+@keyframes ixFade{from{opacity:0}to{opacity:1}}

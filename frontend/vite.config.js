@@ -25,6 +25,9 @@ export default defineConfig(({ mode }) => {
   const proxy = {
     '/auth': { target },
     '/health': { target },
+    // Lecture mode (docs/contracts.md section 5): served by the backend itself.
+    // changeOrigin stays false: lectures.api checks Origin on every POST.
+    '/api': { target },
     '/ws': { target, ws: true }, // ws: also forward WebSocket upgrades
     // Voice studio routes (docs/contracts.md section 4). changeOrigin stays
     // false here too: the studio checks Origin the way auth.py does.

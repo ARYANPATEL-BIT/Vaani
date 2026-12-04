@@ -55,7 +55,7 @@ def test_a_browser_route_gets_index_html(dist) -> None:
     assert response.text == INDEX
 
 
-@pytest.mark.parametrize("path", ["/auth/nope", "/ws/nope", "/health/extra"])
+@pytest.mark.parametrize("path", ["/auth/nope", "/ws/nope", "/health/extra", "/api/nope", "/api/lectures/x/nope"])
 def test_unknown_api_paths_stay_404(dist, path) -> None:
     assert client_for(dist).get(path).status_code == 404
 

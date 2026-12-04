@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { NavLink, useLoaderData } from 'react-router-dom';
 import {
   Mic, Video, History, User, BarChart2, Settings,
-  ChevronRight, LogOut, AudioLines, Moon, Sun
+  ChevronRight, LogOut, AudioLines, Moon, Sun, CassetteTape
 } from 'lucide-react';
 import { applyTheme, saveTheme } from '../theme/theme.js';
 import { VaaniIcon, VaaniLogo } from './brand/VaaniLogo.jsx';
@@ -33,6 +33,8 @@ const NAV_ITEMS = [
   { to: '/loopback', label: 'Studio', icon: Video, hidden: true },
   // Phase 2: enrol your own voice and generate speech in it (/voice).
   { to: '/voice', label: 'Voice studio', icon: AudioLines },
+  // Lecture mode: record or upload a lecture and get a report (/lecture).
+  { to: '/lecture', label: 'Lecture', icon: CassetteTape },
   { to: '/history', label: 'History', icon: History, disabled: true },
   { to: '/identity', label: 'Identity', icon: User, disabled: true, hidden: true },
   { to: '/spend', label: 'Spend & Quota', icon: BarChart2, disabled: true, hidden: true },

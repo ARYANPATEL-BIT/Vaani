@@ -110,7 +110,9 @@ export const TEXT = {
     nav: 'App',
     home: 'Vaani home',
     talk: 'Talk',
+    lecture: 'Lecture',
     history: 'History (coming soon)',
+    historyShort: 'History', // the phone bar's visible word; history is its label
     ink: 'Ink mode',
     paper: 'Paper mode',
     signOut: 'Sign out',

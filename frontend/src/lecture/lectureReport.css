@@ -1,0 +1,150 @@
+/* lectureReport.css -- the report screen (ReportScreen.jsx and its parts):
+   verdict and numbers, the tape strip, planned vs actual, not found,
+   questions, open items, the three small sections, and the transcript
+   column. Sizes follow docs/design/lecture-on-air/LectureReport.dc.html. */
+
+.lc .lc-report { gap: 26px; padding: 26px 36px 30px; }
+/* The verdict's stamp-in starts at 1.6 times its size and ends tilted: clip
+   what pokes out sideways, so the page never scrolls left-right. clip, not
+   hidden: it makes no scroll box, and the padding keeps focus rings inside. */
+.lc .lc-report { overflow-x: clip; }
+
+/* ── Verdict and the three numbers ──────────────────────────────────── */
+.lc .lc-verdict-row { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; align-items: end; }
+.lc .lc-line-block { display: block; margin-bottom: 12px; }
+/* inline-block: the stamp-in (lectureMotion.css) turns the verdict around
+   its own text, not around the whole column. */
+.lc .lc-verdict { display: inline-block; font-size: min(150px, 15cqw); }
+/* The coverage verdict ("3 / 5 topics found.") is longer than "Late by 4 min.". */
+.lc .lc-verdict-long { font-size: min(110px, 9.5cqw); }
+/* The red part ("2 min.", "than planned.") is one piece: the line breaks
+   before it, never inside it, so a number never loses its unit. */
+.lc .lc-verdict-accent { white-space: nowrap; }
+.lc .lc-stats {
+  margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1.5px solid var(--tk-line); border-radius: 16px; overflow: hidden;
+}
+.lc .lc-stats > div { padding: 14px 14px 12px; }
+.lc .lc-stats > div + div { border-left: 1.5px solid var(--tk-line); }
+.lc .lc-stats dt { font-size: 9px; color: var(--tk-muted); }
+.lc .lc-stats dd { margin: 6px 0 0; font-size: 40px; line-height: 0.9; }
+.lc .lc-stats dd span { font-size: 20px; color: var(--tk-muted); }
+/* Length: "52 min" or "2 h 10 min", then "/ 2 h 10 min" on its own line. */
+.lc .lc-stats dd span.lc-dur { font-size: inherit; color: inherit; white-space: nowrap; }
+.lc .lc-stats dd .lc-stat-of { display: block; margin-top: 6px; white-space: nowrap; }
+.lc .lc-stats-ink { background: var(--tk-tapeBg); color: var(--tk-tape-vaaniNow); }
+.lc .lc-stats-ink dt, .lc .lc-stats-ink dd span { color: var(--tk-tape-rulerText); }
+
+/* ── The tape strip ─────────────────────────────────────────────────── */
+.lc .lc-strip { padding: 0 20px 18px; overflow: visible; }
+.lc .lc-strip .lc-tapebox-head { padding: 16px 0 12px; }
+.lc .lc-strip-pins, .lc .lc-strip-louds, .lc .lc-strip-ruler { position: relative; }
+.lc .lc-strip-pins { height: 30px; }
+.lc .lc-strip-louds { height: 22px; }
+/* The ruler is a size container: the @container rule below looks at the
+   ruler's own width, so a narrow strip (a phone, or a tablet next to the
+   transcript) drops every other label before two can touch. 11 labels of
+   up to "1:02:03" need about 560 px. */
+.lc .lc-strip-ruler { height: 16px; container-type: inline-size; }
+@container (max-width: 560px) {
+  .lc .lc-strip-ruler .lc-tick-minor { display: none; }
+}
+.lc .lc-pin, .lc .lc-loud { position: absolute; top: 0; width: 24px; margin-left: -12px; padding: 0; color: var(--tk-tape-vaaniNow); }
+.lc .lc-pin-head { display: block; width: 14px; height: 14px; margin: 0 auto; border-radius: 50%; background: var(--tk-red); border: 2px solid var(--tk-tapeBg); box-sizing: border-box; }
+.lc .lc-pin-stem { display: block; width: 2px; height: 14px; margin: 0 auto; background: var(--tk-red); }
+.lc .lc-loud { font-size: 12px; line-height: 22px; }
+.lc .lc-strip-band { position: relative; height: 64px; border-radius: 8px; overflow: hidden; background: var(--tk-tape-rule); }
+.lc .lc-block {
+  position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 11px;
+  border-right: 2px solid var(--tk-tapeBg); color: var(--tk-tape-cutText); overflow: hidden;
+}
+.lc .lc-block-topic { background: var(--tk-tape-vaaniNow); }
+.lc .lc-block-topic.lc-alt { background: var(--tk-tape-rulerText); }
+.lc .lc-block-off { background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.07) 0 5px, var(--tk-tape-rule) 5px 10px); }
+.lc .lc-block-silence { background: rgba(0, 0, 0, 0.55); outline: 1px dashed var(--tk-tape-vaani); outline-offset: -4px; border-right: 0; }
+.lc .lc-block-gap { background: repeating-linear-gradient(45deg, var(--tk-red) 0 3px, var(--tk-tapeBg) 3px 6px); border-right: 0; }
+.lc .lc-strip-ruler span {
+  position: absolute; top: 0; height: 100%; padding-left: 5px; font-size: 9px;
+  color: var(--tk-tape-vaani); border-left: 1px solid var(--tk-tape-rule);
+}
+/* The playhead. At rest it sits just past the end of the band, which clips
+   it: it is only seen while it sweeps (lectureMotion.css), as in the design. */
+.lc .lc-sweep { position: absolute; top: 0; bottom: 0; left: 100%; width: 3px; background: var(--tk-red); box-shadow: 0 0 12px var(--tk-red); pointer-events: none; }
+.lc .lc-strip button:focus-visible { outline: 3px solid var(--tk-red); outline-offset: 1px; z-index: 1; }
+
+/* ── Rows: every report item ────────────────────────────────────────── */
+.lc .lc-section { display: flex; flex-direction: column; gap: 6px; }
+.lc .lc-item { width: 100%; box-sizing: border-box; padding: 12px 8px; border-top: 1px solid var(--tk-rule); border-radius: 6px; text-align: left; color: var(--tk-text); }
+.lc .lc-hit { cursor: pointer; transition: background 0.2s ease; }
+.lc .lc-hit:hover { background: var(--tk-wash); }
+/* The minutes column ("1 h 40 min -> 2 h 10 min") is as wide as its text. */
+.lc .lc-topic-row { display: grid; grid-template-columns: 34px minmax(0, 240px) minmax(0, 1fr) auto 200px; gap: 14px; align-items: center; padding: 10px 8px; }
+.lc .lc-row-no { font-size: 24px; }
+.lc .lc-row-name { font-size: 17px; line-height: 1.25; }
+.lc .lc-bars { display: flex; flex-direction: column; gap: 5px; }
+.lc .lc-bar-plan { height: 12px; border: 1.5px solid var(--tk-text); box-sizing: border-box; border-radius: 3px; }
+.lc .lc-bar-act { height: 14px; min-width: 2px; border-radius: 3px; background: var(--tk-text); }
+.lc .lc-row-min { font-size: 10px; line-height: 1.6; white-space: nowrap; }
+.lc .lc-row-min b { font-weight: 500; }
+.lc .lc-topic-row .lc-chip { justify-self: stretch; }
+
+/* Not found beside the questions (design: a 340 px column, then the rest);
+   one of them alone takes the whole row. One column below 1200 px. */
+.lc .lc-pair { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.lc .lc-pair > :only-child { grid-column: 1 / -1; }
+.lc .lc-pair:empty { display: none; }
+.lc .lc-notfound-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.lc .lc-card-red { background: var(--tk-red); color: var(--tk-onRed); border-radius: 16px; padding: 18px 20px; }
+.lc .lc-card-red p { margin: 0; }
+.lc .lc-card-red .tk-cd { font-size: 40px; line-height: 0.9; }
+.lc .lc-card-red .tk-mono { margin-top: 10px; font-size: 10px; line-height: 1.7; }
+.lc .lc-card-dashed { border: 1.5px dashed var(--tk-text); border-radius: 16px; padding: 14px 18px; font-size: 10px; line-height: 1.7; }
+
+.lc .lc-q-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.lc .lc-quote { display: block; font-size: 17px; line-height: 1.35; }
+.lc .lc-by { display: block; margin-top: 5px; font-size: 9.5px; color: var(--tk-muted); }
+.lc .lc-guess { border-bottom: 1px dotted var(--tk-muted); }
+.lc .lc-open-row { display: grid; grid-template-columns: minmax(0, 1fr) 260px 92px; gap: 14px; align-items: center; }
+
+.lc .lc-small-sections { gap: 24px; }
+.lc .lc-silence { display: block; font-size: 30px; }
+.lc .lc-loud-row { font-size: 11px; border-top: 0; padding: 8px; }
+.lc .lc-notes { border: 1.5px dashed var(--tk-red); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.lc .lc-notes p { margin: 0; font-size: 10px; line-height: 1.7; }
+
+/* ── Transcript column ──────────────────────────────────────────────── */
+.lc .lc-transcript { width: 420px; gap: 0; padding: 26px 26px 18px; }
+.lc .lc-transcript .lc-section-head { padding-bottom: 12px; }
+.lc .lc-segs { list-style: none; margin: 0; padding: 0; flex: 1; }
+.lc .lc-seg {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 11px 8px;
+  border-top: 1px solid var(--tk-rule); border-radius: 6px; font-size: 15px; line-height: 1.45;
+}
+.lc .lc-seg-on { box-shadow: inset 4px 0 0 var(--tk-red); background: var(--tk-wash); }
+@keyframes lcFlash { 0% { background: rgba(255, 59, 28, 0.35); } 100% { background: var(--tk-wash); } }
+.lc .lc-transcript .lc-aside-note { padding-top: 12px; }
+
+/* ── Tablet and phone ───────────────────────────────────────────────── */
+@media (max-width: 1199px) {
+  .lc .lc-pair { grid-template-columns: minmax(0, 1fr); }
+  .lc .lc-verdict-row { grid-template-columns: minmax(0, 1fr); }
+  .lc .lc-transcript { width: 320px; padding: 18px; }
+  .lc .lc-topic-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .lc .lc-topic-row .lc-bars { grid-column: 2 / -1; grid-row: 2; }
+  /* The chip gets its own row under the bars; left to itself it fell into
+     the 30 px number column, on top of the bars. */
+  .lc .lc-topic-row .lc-chip { grid-column: 2 / -1; grid-row: 3; justify-self: start; }
+  .lc .lc-open-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .lc .lc-open-row .lc-meta { grid-column: 1; }
+}
+@media (max-width: 767px) {
+  .lc .lc-report { padding: 18px 16px; }
+  .lc .lc-verdict { font-size: 72px; }
+  .lc .lc-stats dd { font-size: 30px; }
+  .lc .lc-stats dd span { font-size: 14px; }
+  .lc .lc-topic-row { grid-template-columns: 30px minmax(0, 1fr); }
+  .lc .lc-topic-row .lc-row-min, .lc .lc-topic-row .lc-chip { grid-column: 2; justify-self: start; }
+  .lc .lc-topic-row .lc-chip { grid-row: auto; } /* after the minutes, as before */
+  .lc .lc-transcript { width: auto; }
+}

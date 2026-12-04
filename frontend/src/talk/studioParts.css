@@ -75,10 +75,26 @@
 
 /* ── Phone: one column, no rail ─────────────────────────────────────── */
 @media (min-width: 768px) {
-  .tk .tk-phone-only { display: none; }
+  .tk .tk-phone-only, .tk .tk-phonenav { display: none; }
 }
 @media (max-width: 767px) {
   .tk .tk-wide-only, .tk .tk-rail { display: none; }
+  /* The page stacks: the column, then the bottom bar (PhoneNav.jsx).
+     min-height 0 lets the column shrink, so its body scrolls, not the page. */
+  .tk { flex-direction: column; }
+  .tk .tk-col { min-height: 0; }
+  .tk .tk-phonenav {
+    flex: none; display: flex; justify-content: space-around; gap: 8px;
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); /* clear of an iPhone's home bar */
+    border-top: 1.5px solid var(--tk-line); background: var(--tk-bg);
+  }
+  .tk .tk-phonenav-btn {
+    min-width: 72px; min-height: 48px; padding: 4px 10px; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 9px; color: var(--tk-text); background: transparent; text-decoration: none;
+  }
+  .tk .tk-phonenav-btn.active { background: var(--tk-text); color: var(--tk-bg); }
+  .tk .tk-phonenav-btn[aria-disabled='true'] { color: var(--tk-muted); cursor: default; }
   .tk .tk-header { display: flex; justify-content: space-between; padding: 8px 16px; }
   .tk .tk-brand { flex-direction: row; align-items: center; gap: 10px; }
   .tk .tk-title { font-size: 24px; }

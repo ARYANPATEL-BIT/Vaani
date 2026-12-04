@@ -1,0 +1,49 @@
+/* lectureMotion.css -- the entry and loop animations of the lecture screens,
+   copied from the design pack (docs/design/lecture-on-air/*.dc.html: the
+   same keyframes, durations and easings). The deck's own motion is in
+   deck.css; the blinking dots are in lecture.css; the intro is in
+   lectureIntro.css.
+
+   Everything sits inside "prefers-reduced-motion: no-preference": a visitor
+   who asked for less motion gets every element in its final place, still.
+   Staggers (one row after another) come from an inline animation-delay set
+   by the component (style={{ animationDelay }}), as in the design. */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Upload: the cassette drops into the drop zone once, shortly after the
+     screen opens, then stays put. A CSS animation runs when its element is
+     created, so it plays again only when the upload panel is opened again
+     (a new <img>), never on a re-render of the same one. */
+  .lc .lc-drop-cassette { animation: lcInsert 0.9s cubic-bezier(0.5, 0, 0.2, 1) 0.15s 1 both; }
+  /* Upload: the red scan line runs along the progress bar while it fills. */
+  .lc .lc-progress-head { animation: lcScan 2.6s linear infinite; }
+
+  /* Rows and lines rise in: the list, the transcript so far. */
+  .lc .lc-rise { animation: lcRise 0.5s ease-out both; }
+
+  /* Bars grow from their left end: the plan's minutes bar, the tape strip's
+     blocks, the report's actual-minutes bars. */
+  .lc .lc-grow { animation: lcGrow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: 0 50%; }
+
+  /* The report's verdict is stamped on, ending a little askew. */
+  .lc .lc-verdict { animation: lcStamp 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.2s both; }
+
+  /* The tape strip's playhead sweeps the tape once, then rests at its end. */
+  .lc .lc-sweep { animation: lcScan 3.2s cubic-bezier(0.3, 0, 0.2, 1) 0.3s both; }
+}
+
+/* The design's loop rested from 55% to 100%; played once, the drop takes
+   the whole 0.9 s and the fade-in its first half. */
+@keyframes lcInsert {
+  0% { transform: translateY(-70px); opacity: 0; }
+  45% { opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes lcScan { from { left: 0; } to { left: 100%; } }
+@keyframes lcRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes lcGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes lcStamp {
+  0% { opacity: 0; transform: scale(1.6) rotate(-8deg); }
+  60% { opacity: 1; transform: scale(0.96) rotate(-3deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-3deg); }
+}
