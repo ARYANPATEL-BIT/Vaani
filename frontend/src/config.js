@@ -71,3 +71,32 @@ export const AUDIO_FRAME_SAMPLES = AUDIO_SAMPLE_RATE * (AUDIO_FRAME_MS / 1000);
  * audio thread is running; 300 ms only matters if that thread has stalled.
  */
 export const PTT_END_FALLBACK_MS = 300;
+
+// --- Lecture mode (docs/contracts.md section 5) ---
+
+/** A recording is cut into a complete audio file this often (the backend
+ *  needs each chunk to be a whole file). */
+export const LECTURE_CHUNK_MS = 30_000;
+/** How often the page asks a processing lecture "done yet?". */
+export const LECTURE_POLL_MS = 3_000;
+/** How often a chunk that failed to send is tried again while recording. */
+export const LECTURE_RETRY_MS = 5_000;
+/** "End lecture": passes over the retry queue before giving up, and the
+ *  pause between two passes. */
+export const LECTURE_FINISH_ATTEMPTS = 6;
+export const LECTURE_FINISH_PAUSE_MS = 2_000;
+/** File types the upload picker offers (the server decides what it decodes). */
+/** The report's tape strip: two neighbouring segments of the same topic are
+ *  drawn as one block only when the pause between them is shorter than this.
+ *  A longer pause stays an empty stretch of tape: pauses are not teaching. */
+export const LECTURE_TAPE_JOIN_MS = 5_000;
+/** The longest a planned lecture may run (end minus start), and how far the
+ *  recording's start may be from the scheduled start before the report stops
+ *  saying "Late by N min" (it was then recorded on another day or time). */
+export const LECTURE_MAX_SPAN_MIN = 180;
+export const LECTURE_UPLOAD_ACCEPT = '.mp3,.wav,.m4a,.webm,audio/*';
+/** The first-visit intro on /lecture (docs/design/lecture-intro.md): the
+ *  whole animation, and the plain fade that replaces it when the visitor
+ *  asks for reduced motion. Every keyframe % is of LECTURE_INTRO_MS. */
+export const LECTURE_INTRO_MS = 4_500;
+export const LECTURE_INTRO_FADE_MS = 300;

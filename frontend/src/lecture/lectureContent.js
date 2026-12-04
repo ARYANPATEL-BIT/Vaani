@@ -1,0 +1,131 @@
+/**
+ * lectureContent.js -- the words of the /lecture "On Air" screens
+ * (docs/design/lecture-on-air/). Components read them from here, like
+ * talkContent.js for /talk. Report words follow LECTURE API v0.2 and live
+ * in reportView.js (STATUS_LABEL, OUTCOME_LABEL).
+ */
+
+import { formatMinutes } from './timeFormat.js';
+
+export const STEPS = ['Plan', 'Tape', 'Processing', 'Report'];
+
+// Header lamp: tone "off" = an empty ring, "on" = a red dot, "blink" = a
+// blinking red dot.
+export const LAMP = {
+  list: { tone: 'off', text: 'Off air · listening only' },
+  offAir: { tone: 'off', text: 'Off air' },
+  rec: { tone: 'blink', text: 'Rec' },
+  sending: { tone: 'blink', text: 'Sending tape' },
+  processing: { tone: 'blink', text: 'Processing' },
+  ready: { tone: 'on', text: 'Report · ready' },
+};
+
+export const TEXT = {
+  file: 'File 003 — lecture',
+  title: 'Lecture',
+  steps: 'Lecture steps',
+  stepsLabel: 'Steps',
+  list: {
+    title: 'Lectures',
+    newButton: '＋ New lecture',
+    lede: 'Record or upload a class. Vaani only listens here — it never speaks — and reports against your plan.',
+    archive: 'Tape archive',
+    cols: ['No.', 'Tape', 'Title', 'Scheduled', 'Status'],
+    empty: 'No tapes yet. Make a new lecture to start.',
+    open: 'Open →',
+    del: 'Delete',
+    confirm: 'Delete it? Transcript and report go too.',
+    keep: 'Keep',
+    footLeft: (n) => `${String(n).padStart(2, '0')} tapes · newest first · only you can see your lectures`,
+    footRight: (s) => `Processing tapes check in every ${s} s`,
+  },
+  chip: {
+    recording: 'Waiting for audio',
+    processing: 'Processing',
+    ready: 'Ready',
+    failed: 'Failed',
+  },
+  form: {
+    title: 'The plan',
+    lede: 'The report is scored against this. Write topics the way you would say them in class.',
+    fields: { title: 'Title', subject: 'Subject', audience: 'Audience (class or group)', start: 'Scheduled start', end: 'Scheduled end' },
+    planned: (p, s) => (s ? `Planned ${formatMinutes(p)} of ${formatMinutes(s)}` : `Planned ${formatMinutes(p)}`),
+    order: 'Running order',
+    topics: (n) => `${String(n).padStart(2, '0')} topics`,
+    topicName: (i) => `Topic ${i} name`,
+    topicMinutes: (i) => `Topic ${i} planned minutes`,
+    remove: (i) => `Remove topic ${i}`,
+    min: 'min',
+    add: '＋ Add topic',
+    label: 'Tape label',
+    untitled: 'Untitled tape',
+    labelHint: 'The label writes itself as you type the title.',
+    cancel: 'Cancel',
+    create: 'Create lecture →',
+    creating: 'Creating…',
+  },
+  source: { group: 'Audio source', record: '● Record here', upload: '↥ Upload a file' },
+  aside: {
+    order: 'Running order',
+    min: (m) => formatMinutes(m),
+    record: 'Topics are matched after the lecture, from the transcript. Nothing is judged while you teach.',
+    upload: 'A recording can be sent once per lecture. To try again with another file, make a new lecture.',
+    processing: 'Two phases: every chunk is transcribed (or marked failed), then one analysis pass builds the report.',
+    failed: 'The plan is kept until you delete the lecture.',
+  },
+  rec: {
+    for: 'Recording for',
+    ready: 'Ready to record',
+    sent: (a, b) => `Chunks sent ${a} / ${b}`,
+    waiting: (n) => `${n} waiting`,
+    retryIn: (s) => `trying again in ${s} s`,
+    refused: (n) => `${n} refused by the server`,
+    liveTape: (s) => `Live tape · one complete file every ${s} s`,
+    legend: ['■ sent', '■ waiting', '▥ recording now'],
+    counter: 'Tape counter',
+    start: '● Start recording',
+    end: '■ End lecture',
+    ending: 'Sending the last chunks…',
+    retry: 'Try again',
+    keepOpen: 'Keep this tab open. Closing it loses chunks still waiting — you will be warned.',
+    keepOpenPhone: 'Keep the screen on and this tab open.',
+  },
+  upload: {
+    title: 'Drop a tape',
+    drop: 'Drop the recording here, or',
+    choose: 'choose a file',
+    file: 'Recording file',
+    progress: 'Upload progress',
+    send: 'Send this tape →',
+    sent: (pct, a, b) => `${pct}% · ${a} of ${b} MB sent`,
+    received: 'Received. Starting…',
+    then: 'Then it starts on its own',
+    startedAt: 'Recording started at (optional)',
+    startedHint: 'A file knows how long it is, not when it began. Give the start time and the report can say "On time" or "Late by N min".',
+    how: 'One request, the whole file. The server cuts it into short pieces and transcribes them one at a time.',
+  },
+  processing: {
+    title: 'Processing',
+    line: (done, total, failed) => `Transcribing · ${done} of ${total} chunks done · ${failed} failed`,
+    hint: (s) => `Then the plan is matched. This page checks again every ${s} s — you can leave and come back.`,
+    soFar: 'Transcript so far',
+    grows: 'It grows as chunks finish',
+  },
+  failed: {
+    title: 'Failed',
+    said: 'What the server said',
+    none: 'The server gave no reason.',
+    explain: "The text above is the lecture's own error, word for word. A failed lecture cannot be restarted: delete it, or make a new lecture and upload the file again.",
+    back: '← Back to lectures',
+    del: 'Delete this lecture',
+    newOne: '＋ New lecture',
+  },
+  report: {
+    noSpeech: 'No speech was transcribed.',
+    transcript: 'Transcript',
+    lines: (n) => `${n} lines`,
+    quotes: 'Quotes in the report are copied from here, never written by the model.',
+  },
+  back: '← Back to lectures',
+  loading: 'Loading the tape…',
+};

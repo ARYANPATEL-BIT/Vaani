@@ -23,12 +23,12 @@ import { useTranscript } from '../hooks/useTranscript.js';
 import { useTurnState } from '../hooks/useTurnState.js';
 import { useLatencyTelemetry } from '../hooks/useLatencyTelemetry.js';
 import useReducedMotion from '../landing/useReducedMotion.js';
-import { applyTheme, saveTheme } from '../theme/theme.js';
-import { INK, PAPER, TAPE, TEXT, VIEWS } from './talkContent.js';
+import { TEXT, VIEWS } from './talkContent.js';
 import { viewFor, isCutMessage, cutStillLatched, timecode } from './studioState.js';
 import { previewFor } from './studioPreview.js';
 import useStudioTape from './useStudioTape.js';
-import RailNav from './RailNav.jsx';
+import OnAirShell from './OnAirShell.jsx';
+import useInkMode from './useInkMode.js';
 import StudioHeader from './StudioHeader.jsx';
 import StudioErrorBanner from './StudioErrorBanner.jsx';
 import StatusWord from './StatusWord.jsx';
@@ -36,15 +36,8 @@ import LiveLine from './LiveLine.jsx';
 import TapeBox from './TapeBox.jsx';
 import ScriptColumn from './ScriptColumn.jsx';
 import StudioDock from './StudioDock.jsx';
-import './studio.css';
 import './studioLive.css';
 import './studioParts.css';
-
-// PAPER.bg -> --tk-bg, TAPE.colors.rule -> --tk-tape-rule, and so on: the
-// stylesheets only use these variables.
-const toVars = (obj, prefix) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [`${prefix}${k}`, v]));
-const TAPE_VARS = toVars(TAPE.colors, '--tk-tape-');
-const vars = (palette) => ({ ...toVars(palette, '--tk-'), ...TAPE_VARS });
 
 export default function StudioPage() {
   const [selectedPersona, setSelectedPersona] = useState('default');
@@ -194,14 +187,9 @@ export default function StudioPage() {
   const lamp = VIEWS[view].lamp ?? VIEWS[d.turnState]?.lamp ?? VIEWS.ready.lamp;
   const lampTone = view === 'standby' || view === 'offair' ? 'off' : view === 'tuning' ? 'wait' : 'on';
 
-  // Ink mode: the app's dark theme, same storage as the old sidebar toggle.
-  const [ink, setInk] = useState(() => document.documentElement.dataset.theme === 'dark');
-  const toggleInk = useCallback(() => {
-    const next = ink ? 'light' : 'dark';
-    applyTheme(next, document.documentElement);
-    saveTheme(next, () => window.localStorage);
-    setInk(!ink);
-  }, [ink]);
+  // Ink mode: the app's dark theme, same storage as the old sidebar toggle
+  // (useInkMode.js, shared with /lecture).
+  const { ink, toggleInk, style } = useInkMode();
 
   // The tape: one rAF loop, reading the levels by function, never by state.
   const reducedMotion = useReducedMotion();
@@ -230,13 +218,7 @@ export default function StudioPage() {
   };
 
   return (
-    <div className="tk" style={vars(ink ? INK : PAPER)}>
-      <svg className="tk-grain" aria-hidden="true">
-        <filter id="tk-grain-f"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" /></filter>
-        <rect width="100%" height="100%" filter="url(#tk-grain-f)" />
-      </svg>
-      <RailNav ink={ink} onToggleInk={toggleInk} />
-      <div className="tk-col">
+    <OnAirShell ink={ink} onToggleInk={toggleInk} style={style}>
         <StudioHeader settings={settings} lamp={lamp} lampTone={lampTone} ink={ink} onToggleInk={toggleInk} />
         <StudioErrorBanner errorMessage={errorMessage} isMicDenied={isMicDenied} isConnectionDropped={isConnectionDropped}
           isCapturing={isCapturing} onRetry={handleConnect} onDismiss={clearError} />
@@ -257,13 +239,12 @@ export default function StudioPage() {
         <StudioDock isCapturing={d.isCapturing} isConnected={d.isConnected} isTransitioning={isTransitioning}
           sessionMode={sessionMode} pressState={pressState} onConnect={handleConnect} onDisconnect={handleDisconnect}
           onSpeak={handleSpeak} onStop={pttStop} onOpenScript={() => scriptRef.current?.showModal()} counterRef={counterRef} />
-      </div>
       <dialog ref={scriptRef} className="tk-sheet tk-sheet-script" aria-label={TEXT.scriptDialog}>
         <ScriptColumn {...script} title={TEXT.script} footer latencyMs={telemetryData?.totalMs ?? null} />
         <button type="button" className="tk-mono tk-pill tk-sheet-close" onClick={() => scriptRef.current?.close()}>
           {TEXT.close}
         </button>
       </dialog>
-    </div>
+    </OnAirShell>
   );
 }

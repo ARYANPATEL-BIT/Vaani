@@ -1,0 +1,135 @@
+/* lecture.css -- the /lecture "On Air" frame: layout, header (step dial and
+   lamp), type, buttons, chips and alerts shared by every screen.
+   lectureScreens.css: list, plan, tape, upload, processing, failed.
+   lectureReport.css: the report. Phone rules are at the end of each file.
+
+   The page sits in OnAirShell (class "tk lc"), so /talk's studio.css gives
+   the fonts, rail, header grid, pills and big buttons. Every colour is a
+   --tk-* variable (talkContent.js PAPER or INK, set by useInkMode.js), so
+   dark mode needs no rule of its own. The dark tape boxes use the
+   always-dark tape colours (--tk-tapeBg, --tk-tape-*). */
+
+/* ── Layout: each screen is header, body (main + aside), footer ────── */
+.lc .lc-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lc .lc-body { flex: 1; min-height: 0; display: flex; }
+/* The main column is a size container: the big headings scale with its
+   own width (cqw), not the window's. */
+.lc .lc-main {
+  flex: 1; min-width: 0; overflow-y: auto; container-type: inline-size;
+  display: flex; flex-direction: column; gap: 16px; padding: 22px 36px 20px;
+}
+.lc .lc-aside {
+  width: 400px; flex: none; min-height: 0; overflow-y: auto; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 18px; padding: 22px 26px 18px;
+  border-left: 1.5px solid var(--tk-line);
+}
+.lc .lc-foot { flex: none; padding: 14px 28px; border-top: 1.5px solid var(--tk-line); }
+.lc .lc-foot-split { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+
+/* ── Header: brand, step dial, lamp ─────────────────────────────────── */
+.lc .lc-header { grid-template-columns: 220px minmax(0, 1fr) auto; padding: 14px 28px; }
+.lc .lc-steps { min-width: 0; }
+.lc .lc-step {
+  position: absolute; top: 12px; transform: translateX(-50%);
+  font-size: 11px; color: var(--tk-muted); white-space: nowrap;
+}
+.lc .lc-step-past, .lc .lc-step-now { color: var(--tk-text); }
+.lc .lc-step-now { font-weight: 500; }
+.lc .lc-lamp { margin: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 10px; white-space: nowrap; }
+.lc .lc-lamp-dot { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; background: var(--tk-red); }
+.lc .lc-lamp-off .lc-lamp-dot { background: transparent; border: 1.5px solid var(--tk-text); }
+
+/* ── Type ───────────────────────────────────────────────────────────── */
+.lc .lc-h1 { margin: 0; font-size: min(150px, 17cqw); line-height: 0.8; }
+.lc .lc-h1-md { font-size: min(120px, 14cqw); }
+.lc .lc-h2 { margin: 0; font-size: 30px; line-height: 1; }
+.lc .lc-lede { margin: 0; font-size: 10px; line-height: 1.7; color: var(--tk-muted); }
+.lc .lc-meta { font-size: 10px; line-height: 1.7; color: var(--tk-muted); }
+.lc .lc-label { display: block; font-size: 9.5px; color: var(--tk-muted); }
+.lc .lc-red { color: var(--tk-red); }
+.lc .lc-redtext { color: var(--tk-redText); }
+.lc .lc-count { font-size: 10px; padding: 3px 8px; border: 1px solid var(--tk-text); border-radius: 999px; white-space: nowrap; }
+.lc .lc-title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.lc .lc-lede-right { max-width: 300px; text-align: right; margin-bottom: 4px; }
+.lc .lc-section-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  border-top: 1.5px solid var(--tk-line); padding-top: 14px;
+}
+.lc .lc-section-head-plain { border-top: 0; padding-top: 0; }
+.lc .lc-bar-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+
+/* ── Buttons ────────────────────────────────────────────────────────── */
+.lc .lc-btn { height: 48px; padding: 0 22px; font-size: 11px; }
+.lc .lc-buttons { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+.lc .lc-buttons-left { justify-content: flex-start; margin-top: auto; }
+.lc .lc-pill-sm { min-height: 40px; height: 40px; padding: 0 14px; font-size: 10px; }
+.lc .lc-pill-ink { border-radius: 999px; background: var(--tk-text); color: var(--tk-bg); }
+.lc .lc-text-btn {
+  min-height: 44px; padding: 0 12px; font-size: 10px; color: var(--tk-muted); align-self: flex-start;
+}
+.lc .lc-text-btn:hover { color: var(--tk-text); }
+.lc .lc-source { flex: none; }
+.lc .lc-source .tk-seg-btn { height: 40px; padding: 0 16px; }
+.lc button:disabled { cursor: not-allowed; }
+
+/* ── Chips: status words ────────────────────────────────────────────── */
+.lc .lc-chip {
+  display: inline-block; font-size: 9.5px; padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+  border: 1.5px solid var(--tk-text); text-align: center;
+}
+.lc .lc-chip-ready, .lc .lc-chip-found, .lc .lc-chip-answer_found, .lc .lc-chip-closed {
+  background: var(--tk-text); color: var(--tk-bg);
+}
+.lc .lc-chip-failed, .lc .lc-chip-not_found_in_recording, .lc .lc-chip-no_answer_found {
+  background: var(--tk-red); color: var(--tk-onRed); border-color: var(--tk-red);
+}
+.lc .lc-chip-processing { color: var(--tk-redText); border-color: var(--tk-red); }
+.lc .lc-chip-recording { color: var(--tk-muted); border-color: var(--tk-muted); }
+.lc .lc-chip-partly_found, .lc .lc-chip-deferred, .lc .lc-chip-open { border-style: dashed; }
+.lc .lc-chip-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.lc .lc-chip-reel { width: 14px; height: 14px; }
+
+/* ── Alerts and notes ───────────────────────────────────────────────── */
+.lc .lc-alert {
+  margin: 0; padding: 12px 16px; border: 1.5px solid var(--tk-redText); border-radius: 14px;
+  background: var(--tk-wash); font-size: 14px;
+}
+.lc .lc-err { font-size: 9px; line-height: 1.4; color: var(--tk-redText); }
+.lc .lc-note { margin: 0; font-size: 10px; line-height: 1.7; color: var(--tk-muted); }
+
+/* ── The dark tape boxes (live chunks, transcript so far, report strip) ─ */
+.lc .lc-tapebox { background: var(--tk-tapeBg); color: var(--tk-tape-vaaniNow); border: 1px solid var(--tk-tapeEdge); border-radius: 22px; overflow: hidden; }
+.lc .lc-tapebox-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 14px 20px; font-size: 10px; color: var(--tk-tape-rulerText);
+}
+.lc .lc-tapebox-title { display: flex; align-items: center; gap: 9px; color: var(--tk-tape-vaaniNow); }
+.lc .lc-ring { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tk-red); box-sizing: border-box; }
+
+/* ── Motion: blinking dots, only without reduced motion ─────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .lc .lc-lamp-blink .lc-lamp-dot, .lc .lc-blink, .lc .lc-cell-waiting, .lc .lc-sq-now { animation: lcBlink 1s steps(1) infinite; }
+  .lc .lc-chip-reel { animation: lcSpin 1.2s linear infinite; }
+  .lc .lc-seg-on { animation: lcFlash 1.4s ease-out both; }
+}
+@keyframes lcBlink { 50% { opacity: 0; } }
+
+/* ── Tablet ─────────────────────────────────────────────────────────── */
+@media (max-width: 1199px) {
+  .lc .lc-aside { width: 300px; padding: 18px; }
+  .lc .lc-main { padding: 20px 24px; }
+  .lc .lc-header { grid-template-columns: 1fr auto; }
+  .lc .lc-steps { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* ── Phone: one column, no rail, no step dial (LecturePhone.png) ────── */
+@media (max-width: 767px) {
+  .lc .lc-header { display: flex; justify-content: space-between; padding: 14px 20px; }
+  .lc .lc-body { flex-direction: column; overflow-y: auto; }
+  .lc .lc-main { overflow: visible; padding: 18px 16px; }
+  .lc .lc-aside { width: auto; overflow: visible; border-left: 0; border-top: 1.5px solid var(--tk-line); padding: 18px 16px; }
+  .lc .lc-aside-plan { display: none; }
+  .lc .lc-title-row { flex-direction: column; align-items: flex-start; gap: 14px; }
+  .lc .lc-lede-right { text-align: left; }
+  .lc .lc-foot { padding: 14px 16px 22px; }
+}

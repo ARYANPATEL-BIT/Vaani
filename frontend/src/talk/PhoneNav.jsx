@@ -1,0 +1,39 @@
+/**
+ * PhoneNav -- the bottom bar of the On Air pages at phone width (767 px and
+ * narrower), where the icon rail (RailNav.jsx) is hidden: Talk, Lecture and
+ * History (disabled), the same three places as the rail, each a 44 px or
+ * larger target. Hidden above phone width by CSS (studioParts.css), so the
+ * page never shows both.
+ *
+ * Only these three: the Ink toggle and sign-out stay where they already are
+ * on a phone (the settings sheet on /talk).
+ * The lecture intro (LectureIntro.jsx) flies out of this bar's Lecture icon
+ * on a phone, as it flies out of the rail's on a wider screen.
+ */
+
+import { NavLink } from 'react-router-dom';
+import { CassetteTape, History, Mic } from 'lucide-react';
+import { TEXT } from './talkContent.js';
+
+const ICON = 20; // px, as in the rail
+
+export default function PhoneNav() {
+  return (
+    <nav className="tk-phonenav" aria-label={TEXT.rail.nav}>
+      {/* NavLink adds aria-current="page" and the class "active" on its own page. */}
+      <NavLink to="/talk" className="tk-mono tk-phonenav-btn">
+        <Mic size={ICON} strokeWidth={1.8} aria-hidden="true" />
+        <span>{TEXT.rail.talk}</span>
+      </NavLink>
+      <NavLink to="/lecture" className="tk-mono tk-phonenav-btn">
+        <CassetteTape size={ICON} strokeWidth={1.8} aria-hidden="true" />
+        <span>{TEXT.rail.lecture}</span>
+      </NavLink>
+      {/* aria-disabled, not disabled: still focusable, so it can be found. */}
+      <button type="button" className="tk-mono tk-phonenav-btn" aria-disabled="true" aria-label={TEXT.rail.history}>
+        <History size={ICON} strokeWidth={1.8} aria-hidden="true" />
+        <span>{TEXT.rail.historyShort}</span>
+      </button>
+    </nav>
+  );
+}
