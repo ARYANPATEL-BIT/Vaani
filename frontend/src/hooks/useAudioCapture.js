@@ -19,6 +19,14 @@
  *     without waiting for the server's audio.flush round trip.
  * 12. Reply language (docs/contracts.md §2.3, v0.10): sent in session.start;
  *     the language the server confirms in session.started is kept, as the mode is.
+ * 13. Text input (docs/contracts.md §2.10, v0.13): sendUserText() sends a
+ *     typed or signed message. While one is in flight, a BAD_MESSAGE is its
+ *     refusal: the page shows it as a quiet note, so it skips the banner.
+ * 14. The mic is optional (talk/signSession.js). startCapture(..., withMic
+ *     false) opens the session with no mic: no permission prompt, no frames
+ *     (the Sign panel). stopMic() stops the mic and keeps the session open
+ *     (Sign turned on during a spoken session). The mic graph itself is
+ *     built and taken apart in micGraph.js.
  */
 
 import { useState, useRef, useCallback, useEffect } from 'react';
@@ -35,9 +43,11 @@ import {
   buildSessionStart,
   confirmedReplyLanguage,
   formatServerError,
+  USER_TEXT_TYPE,
 } from '../turnState/turnContracts.js';
 import { createTurnFilter } from '../turnState/turnFilter.js';
 import { createPttPress, PRESS_STATES } from '../ptt/pttPress.js';
+import { micSupportError, openMicGraph, closeMicGraph } from './micGraph.js';
 
 export function useAudioCapture() {
   const navigate = useNavigate(); // a refused handshake while signed out -> /login
@@ -55,10 +65,7 @@ export function useAudioCapture() {
   const [pressState, setPressState] = useState(PRESS_STATES.IDLE);
 
   // References to active hardware / network resources for reliable teardown
-  const mediaStreamRef = useRef(null);
-  const audioContextRef = useRef(null);
-  const workletNodeRef = useRef(null);
-  const muteNodeRef = useRef(null);
+  const micRef = useRef(null); // openMicGraph()'s graph while the mic runs, else null
   const socketRef = useRef(null);
   const isSessionReadyRef = useRef(false);
   const isIntentionalStopRef = useRef(false);
@@ -83,6 +90,24 @@ export function useAudioCapture() {
   const flushPlaybackRef = useRef(null); // the page's flushPlayback
   // { turnId, at }: a local stop, waiting for the server's audio.flush.
   const localStopRef = useRef(null);
+  // True from sendUserText() until the server answers it: turn.state
+  // listening (accepted) or error BAD_MESSAGE (refused, contracts.md 2.10).
+  const textPendingRef = useRef(false);
+
+  /**
+   * Stop the microphone's side only: the FPS counter and the mic graph.
+   * The socket is not touched. The first half of both stopCapture (which
+   * then closes the session) and stopMic (which keeps it).
+   */
+  const releaseMic = useCallback(() => {
+    if (fpsIntervalRef.current) {
+      clearInterval(fpsIntervalRef.current);
+      fpsIntervalRef.current = null;
+    }
+    closeMicGraph(micRef.current);
+    micRef.current = null;
+    lastFrameRef.current = null; // the tape reads 0, not the last frame forever
+  }, []);
 
   /**
    * Stop active capture pipeline and release all resources cleanly.
@@ -93,34 +118,8 @@ export function useAudioCapture() {
   const stopCapture = useCallback((options = {}) => {
     isIntentionalStopRef.current = true;
 
-    // 1. Clear FPS interval
-    if (fpsIntervalRef.current) {
-      clearInterval(fpsIntervalRef.current);
-      fpsIntervalRef.current = null;
-    }
-
-    // 2. Disconnect and stop media stream tracks
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
-    }
-
-    // 3. Disconnect AudioWorklet and mute node
-    if (workletNodeRef.current) {
-      workletNodeRef.current.port.onmessage = null;
-      workletNodeRef.current.disconnect();
-      workletNodeRef.current = null;
-    }
-    if (muteNodeRef.current) {
-      muteNodeRef.current.disconnect();
-      muteNodeRef.current = null;
-    }
-
-    // 4. Close AudioContext
-    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-      audioContextRef.current.close().catch(() => {});
-      audioContextRef.current = null;
-    }
+    // 1 to 4. FPS counter, mic tracks, worklet, AudioContext (micGraph.js)
+    releaseMic();
 
     // 5. Send session.end and close WebSocket
     if (socketRef.current) {
@@ -139,6 +138,7 @@ export function useAudioCapture() {
     }
 
     isSessionReadyRef.current = false;
+    textPendingRef.current = false;
     // An open press dies with the socket; the server discards its audio.
     if (pressRef.current) pressRef.current.reset();
     pressRef.current = null;
@@ -157,7 +157,22 @@ export function useAudioCapture() {
     setWsStatus('disconnected');
     setSessionId(null);
     setFps(0);
-  }, []);
+  }, [releaseMic]);
+
+  /**
+   * Stop the microphone and keep the session (Sign turned on during a
+   * spoken session, talk/signSession.js micStep). The page only calls this
+   * once no spoken turn or press is open: a turn cut mid-sentence would
+   * never end on the server, which counts silent frames to end it.
+   */
+  const stopMic = useCallback(() => {
+    releaseMic();
+    // No mic, no presses: pttStart refuses from now on (it needs the worklet).
+    if (pressRef.current) pressRef.current.reset();
+    pressRef.current = null;
+    setMicStatus('idle');
+    setFps(0);
+  }, [releaseMic]);
 
   /**
    * Clear active error message.
@@ -178,8 +193,10 @@ export function useAudioCapture() {
    * @param {function(object): void} [onServerMessage] - callback for JSON messages.
    * @param {'vad'|'ptt'} [mode='vad'] - input mode for session.start (v0.9).
    * @param {'any'|'en'|'hi'} [replyLanguage='any'] - reply language for session.start (v0.10).
+   * @param {boolean} [withMic=true] - false: open the session with no mic (Sign). No
+   *   permission prompt and no frames; typed and signed messages still work.
    */
-  const startCapture = useCallback(async (onBinaryMessage, onFlushCommand, persona = 'default', onServerMessage, mode = 'vad', replyLanguage = 'any') => {
+  const startCapture = useCallback(async (onBinaryMessage, onFlushCommand, persona = 'default', onServerMessage, mode = 'vad', replyLanguage = 'any', withMic = true) => {
     if (isCapturing) {
       return;
     }
@@ -197,67 +214,25 @@ export function useAudioCapture() {
     framesSinceLastFpsRef.current = 0;
     lastFpsTimeRef.current = performance.now();
 
-    // Verify browser support
-    if (
-      !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getUserMedia !== 'function'
-    ) {
-      const err = 'Browser does not support microphone audio capture (getUserMedia).';
-      setErrorMessage(err);
-      setMicStatus('error');
-      return;
-    }
-
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) {
-      const err = 'Browser does not support Web Audio API (AudioContext).';
-      setErrorMessage(err);
+    // Verify browser support (only the mic needs it; a socket always works)
+    const unsupported = withMic ? micSupportError() : null;
+    if (unsupported) {
+      setErrorMessage(unsupported);
       setMicStatus('error');
       return;
     }
 
     try {
-      // Step A: Request microphone access
-      setMicStatus('requesting');
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          sampleRate: AUDIO_SAMPLE_RATE,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: false,
-      });
-      mediaStreamRef.current = stream;
-      setMicStatus('active');
-
-      // Step B: Initialize AudioContext at target sample rate (16 kHz)
-      const audioCtx = new AudioContextClass({
-        sampleRate: AUDIO_SAMPLE_RATE,
-        latencyHint: 'interactive',
-      });
-      audioContextRef.current = audioCtx;
-
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
+      // Steps A to D: the mic and its audio graph (micGraph.js). Skipped for
+      // a Sign session: workletNode stays null, so no frame is ever produced.
+      let workletNode = null;
+      if (withMic) {
+        setMicStatus('requesting');
+        const graph = await openMicGraph();
+        micRef.current = graph;
+        workletNode = graph.workletNode;
+        setMicStatus('active');
       }
-
-      // Step C: Load AudioWorklet module
-      await audioCtx.audioWorklet.addModule('/audio-processor.js');
-
-      // Step D: Build Web Audio processing graph
-      const sourceNode = audioCtx.createMediaStreamSource(stream);
-      const workletNode = new AudioWorkletNode(audioCtx, 'vaani-audio-processor');
-      workletNodeRef.current = workletNode;
-
-      const muteNode = audioCtx.createGain();
-      muteNode.gain.value = 0;
-      muteNodeRef.current = muteNode;
-
-      sourceNode.connect(workletNode);
-      workletNode.connect(muteNode);
-      muteNode.connect(audioCtx.destination);
 
       // Step E: Connect WebSocket
       setWsStatus('connecting');
@@ -268,8 +243,8 @@ export function useAudioCapture() {
       let opened = false; // did the handshake succeed? (see onerror)
 
       // One push-to-talk press at a time; used only if the server confirms
-      // a "ptt" session.
-      const press = createPttPress({
+      // a "ptt" session. None without a mic: a press is audio frames.
+      const press = workletNode && createPttPress({
         send: (message) => {
           if (socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify(message));
@@ -357,6 +332,10 @@ export function useAudioCapture() {
                 console.warn('[useAudioCapture] Failed to send flush.ack:', ackErr);
               }
             }
+          } else if (msg.type === 'error' && msg.code === 'BAD_MESSAGE' && textPendingRef.current) {
+            // The refusal of the user.text in flight. No banner: the page's
+            // Write in box shows the server's message as a quiet note.
+            textPendingRef.current = false;
           } else if (msg.type === 'error') {
             // The code leads the banner text so the failing stage (ASR, LLM,
             // TTS, guardrail) is visible at a glance, not only in the console.
@@ -369,6 +348,7 @@ export function useAudioCapture() {
             busyTurnIdRef.current =
               msg.state === 'thinking' || msg.state === 'speaking' ? msg.turn_id : null;
             if (msg.state === 'listening') {
+              textPendingRef.current = false; // a user.text in flight was accepted
               // Every error code is non-fatal (contracts.md 2.3). Once the user
               // starts a new turn, the previous turn's error is stale: clear it.
               // Connection and mic errors cannot arrive here (the socket is open
@@ -409,7 +389,7 @@ export function useAudioCapture() {
         const wasSessionActive = isSessionReadyRef.current;
         setWsStatus('disconnected');
         isSessionReadyRef.current = false;
-        press.reset(); // nothing more can be sent on this socket
+        if (press) press.reset(); // nothing more can be sent on this socket
         setIsCapturing(false);
 
         // If closed unexpectedly while active, report connection dropped
@@ -418,8 +398,9 @@ export function useAudioCapture() {
         }
       };
 
-      // Step F: Listen for frames from AudioWorklet and stream over WebSocket
-      workletNode.port.onmessage = (event) => {
+      // Step F: Listen for frames from AudioWorklet and stream over WebSocket.
+      // No worklet (a Sign session): no handler, so nothing is ever sent here.
+      if (workletNode) workletNode.port.onmessage = (event) => {
         const frameBuffer = event.data;
 
         // Not a frame: the worklet's answer to a push-to-talk stop. Every
@@ -454,8 +435,8 @@ export function useAudioCapture() {
         }
       };
 
-      // Step G: Start rolling FPS counter
-      fpsIntervalRef.current = setInterval(() => {
+      // Step G: Start rolling FPS counter (frames per second: mic only)
+      if (withMic) fpsIntervalRef.current = setInterval(() => {
         const now = performance.now();
         const elapsedSec = (now - lastFpsTimeRef.current) / 1000;
         if (elapsedSec > 0) {
@@ -510,6 +491,22 @@ export function useAudioCapture() {
     return cutTurnId;
   }, []);
 
+  /**
+   * Send a typed or signed message as user.text (contracts.md 2.10). The
+   * page checks the limits first (talk/writeIn.js); the server checks again.
+   *
+   * @returns {boolean} false if no session is open (nothing was sent).
+   */
+  const sendUserText = useCallback((text) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN || !isSessionReadyRef.current) {
+      return false;
+    }
+    textPendingRef.current = true;
+    socket.send(JSON.stringify({ type: USER_TEXT_TYPE, text }));
+    return true;
+  }, []);
+
   /** Stop pressed: ptt.end follows once the worklet's last frame is sent. */
   const pttStop = useCallback(() => {
     if (pressRef.current) {
@@ -551,11 +548,13 @@ export function useAudioCapture() {
     clearError,
     startCapture,
     stopCapture,
+    stopMic,
     sessionMode,
     sessionReplyLanguage,
     pressState,
     pttStart,
     pttStop,
     readMicLevel,
+    sendUserText,
   };
 }
