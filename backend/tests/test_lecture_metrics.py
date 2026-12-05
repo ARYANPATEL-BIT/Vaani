@@ -8,7 +8,7 @@ import pytest
 
 from tests.lecture_fakes import lecture_settings
 from vaani.lectures import metrics
-from vaani.lectures.prompts import Question
+from vaani.lectures.prompts import QaPair
 
 
 def seg(sid: int, start_s: float, end_s: float, db: float = -25.0) -> dict:
@@ -46,6 +46,8 @@ def test_minutes_coverage_and_off_topic_are_summed_in_code(tmp_path) -> None:
         (1.5, "not_found_in_recording"),
     ]
     assert rows[1]["segment_ids"] == [2, 3]
+    # Talk time as a share of the session (0 to 880 s), in code.
+    assert [r["share_of_session_pct"] for r in rows] == [40.9, 38.6, 10.2]
     assert coverage == {"found": 1, "total": 3, "not_found": ["Partial fractions"]}
     assert off_topic == 1.5
 
@@ -59,21 +61,23 @@ def test_missed_boundary_is_exclusive(tmp_path) -> None:
 
 def test_evidence_check_drops_a_question_with_a_bad_segment_id() -> None:
     window = {10, 11, 12}
-    good = Question(
+    good = QaPair(
         question_segment_ids=[10],
-        asked_by="student",
         answer_segment_ids=[11],
         outcome="deferred",
+        topic_idx=1,
     )
     bad_id = good.model_copy(update={"answer_segment_ids": [999]})
     no_answer = good.model_copy(update={"answer_segment_ids": []})
     no_question = good.model_copy(update={"question_segment_ids": []})
-    unanswered = no_answer.model_copy(update={"outcome": "not_answered"})
-    assert metrics.check_question(good, window)
-    assert not metrics.check_question(bad_id, window)
-    assert not metrics.check_question(no_answer, window)  # deferred needs evidence
-    assert not metrics.check_question(no_question, window)
-    assert metrics.check_question(unanswered, window)
+    unanswered = no_answer.model_copy(update={"outcome": "no_answer"})
+    off_plan = good.model_copy(update={"topic_idx": 3})
+    assert metrics.check_question(good, window, topic_count=3)
+    assert not metrics.check_question(bad_id, window, 3)
+    assert not metrics.check_question(no_answer, window, 3)  # deferred needs evidence
+    assert not metrics.check_question(no_question, window, 3)
+    assert metrics.check_question(unanswered, window, 3)
+    assert not metrics.check_question(off_plan, window, 3)  # no topic 3
 
 
 def test_evidence_check_drops_labels_outside_the_window_or_plan() -> None:
@@ -150,4 +154,24 @@ def test_gaps_are_the_failed_chunks() -> None:
     ]
     assert metrics.gaps(chunks, chunk_seconds=30) == [
         {"start_ms": 30_000, "end_ms": 60_000}
+    ]
+
+
+def test_timeline_splits_at_pauses_and_topic_changes() -> None:
+    segments = [seg(1, 0, 10), seg(2, 12, 20), seg(3, 40, 50), seg(4, 50, 55)]
+    # 20 -> 40 is exactly pause_s (20 s): a pause. 10 -> 12 is not.
+    line = metrics.timeline(segments, {1: 0, 2: 0, 3: 0, 4: -1}, pause_s=20)
+    assert [(e["kind"], e.get("topic_idx"), e.get("segment_ids")) for e in line] == [
+        ("speech", 0, [1, 2]),
+        ("pause", None, None),
+        ("speech", 0, [3]),
+        ("speech", -1, [4]),  # same speech run, new topic: a new block
+    ]
+    assert line[1] == {"kind": "pause", "start_ms": 20_000, "end_ms": 40_000}
+    assert metrics.pauses(line, 20) == {"min_s": 20, "count": 1, "total_minutes": 0.3}
+    # Before stage 1 (no labels), blocks split at pauses only.
+    assert [e.get("topic_idx") for e in metrics.timeline(segments, None, 20)] == [
+        None,
+        None,
+        None,
     ]

@@ -48,6 +48,7 @@ MIGRATIONS = {
     1: SCHEMA_PATH,
     2: Path(__file__).resolve().parent / "schema_v2.sql",
     3: Path(__file__).resolve().parent / "schema_v3.sql",  # turns.input
+    4: Path(__file__).resolve().parent / "schema_v4.sql",  # lecture purpose
 }
 # The newest version: what every opened file is brought up to.
 SCHEMA_VERSION = max(MIGRATIONS)

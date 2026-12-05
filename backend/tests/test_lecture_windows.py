@@ -3,9 +3,11 @@
 A question asked at the end of one 10-minute window and answered at the
 start of the next: with overlapping windows, the second window's request
 sees both, and the report keeps one finding for the question.
-"""
 
-import json
+Since feat/observe-analysis the windows are stage 1's FALLBACK: a
+transcript this small would go in one request, so these tests set
+[lecture].stage1_max_tokens to 1 to force the windows.
+"""
 
 from fastapi.testclient import TestClient
 
@@ -14,45 +16,34 @@ from tests.lecture_fakes import (
     SegmentRecognizer,
     create_lecture,
     headers,
+    judgement,
+    notes,
+    pair,
+    structure,
 )
 from tests.lecture_fakes import make_app as make_lecture_app
 from tests.test_lecture_api import wait_for, wav_bytes
-
-NO_LABELS = json.dumps({"labels": []})
-
-
-def questions(outcome: str, answer_ids: list[int]) -> str:
-    return json.dumps(
-        {
-            "questions": [
-                {
-                    "question_segment_ids": [1001],
-                    "asked_by": "student",
-                    "answer_segment_ids": answer_ids,
-                    "outcome": outcome,
-                }
-            ],
-            "addressed_open_items": [],
-        }
-    )
 
 
 def test_a_question_and_its_answer_either_side_of_a_window_boundary(
     tmp_path,
 ) -> None:
-    # Requests in order: topics w0, topics w1, questions w0, questions w1.
-    # Window 0 ends before the answer: the model says not answered. Window 1
-    # repeats the question (overlap) and sees the answer.
+    # Requests in order: structure w0, structure w1, judge topic 0 (it has
+    # the question's segments), notes. Window 0 ends before the answer: the
+    # model says no answer. Window 1 repeats the question (overlap) and
+    # sees the answer.
     llm = ScriptedAnalysisLLM(
         [
-            NO_LABELS,
-            NO_LABELS,
-            questions("not_answered", []),
-            questions("answered", [2000]),
+            structure({}, [pair([1001], [], "no_answer", 0)]),
+            structure({}, [pair([1001], [2000], "answered", 0)]),
+            judgement(verdicts=[([1001], "correct")]),
+            notes(),
         ]
     )
     recognizer = SegmentRecognizer()
-    app = make_lecture_app(tmp_path, recognizer=recognizer, llm=llm)
+    app = make_lecture_app(
+        tmp_path, recognizer=recognizer, llm=llm, stage1_max_tokens=1
+    )
     with TestClient(app) as client:
         lecture_id = create_lecture(client)
         # The fake puts two segments in each chunk, at 1 s and 5 s into it.
@@ -71,15 +62,17 @@ def test_a_question_and_its_answer_either_side_of_a_window_boundary(
 
     assert body["status"] == "ready", body["error"]
     report = body["report"]
-    # The second window's question request carried the question (overlap).
-    assert "[1001]" in llm.calls[3][-1].content
-    assert "[0]" not in llm.calls[3][-1].content  # 0:01 is not in its overlap
+    # The second window's request carried the question (overlap).
+    assert "[1001]" in llm.calls[1][-1].content
+    assert "[0]" not in llm.calls[1][-1].content  # 0:01 is not in its overlap
+    # Two windows + one topic + notes: the window fallback's budget.
+    assert report["llm_calls"] == 4
+    assert report["ai_assessment"]["not_found_in_recording"] == ["Second law"]
     # Found in both windows, kept once: the later, better-informed finding.
-    assert report["questions"] == [
+    assert report["measured"]["questions"] == [
         {
             "outcome": "answer_found",
-            "asked_by": "student",
-            "asked_by_is_guess": True,
+            "topic_idx": 0,
             "question_segment_ids": [1001],
             "answer_segment_ids": [2000],
             "at_ms": 595_000,

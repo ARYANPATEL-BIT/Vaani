@@ -1,6 +1,8 @@
-# Lecture mode: low-level design (v1)
+# Lecture mode (Vaani Observe): low-level design (v2)
 
-> Status: built. Backend: `feat/lecture-mode-core`. Frontend: `feat/lecture-mode-ui`. This document describes what was built; where the first plan differed, the text below is the built version. The API itself is specified in `docs/contracts.md` section 5.
+> Status: built. Backend: `feat/lecture-mode-core`, `feat/lecture-quality`, and the three-stage analysis `feat/observe-analysis` (backend only; the frontend still reads report v1 and must follow). Frontend: `feat/lecture-mode-ui`. This document describes what was built; where the first plan differed, the text below is the built version. The API itself is specified in `docs/contracts.md` section 5.
+>
+> **Names.** The product is **Vaani Observe** in docs and anything a user reads. The code keeps its names: the `vaani/lectures/` package, `/api/lectures`, the `lecture_*` tables and `[lecture]` settings.
 
 Vaani gets a third mode next to hands-free and push-to-talk: **listen**. The agent never speaks. It records a lecture, transcribes it with timestamps, compares it against what was planned for that class, and produces an evidence-backed report.
 
@@ -38,12 +40,11 @@ browser (/lecture)                               backend (FastAPI, same origin)
                                                                    v
                                           sqlite lecture_segments (+ loudness per segment)
   end ─────── POST /api/lectures/{id}/finish ──> lectures/analyze.py (after all chunks are done)
-                                                   1 timing + dead time   (code)
-                                                   2 topic labelling      (LLM, per window)
-                                                   3 minutes + coverage   (code)
-                                                   4 questions + answers  (LLM, per window)
-                                                   5 open items           (code + prior lectures)
-                                                   6 evidence check       (code)
+                                                   stage 1 structure      (LLM, 1 request or 1 per window)
+                                                   facts + timeline       (code)
+                                                   stage 2 judge          (LLM, 1 request per topic)
+                                                   stage 3 notes          (LLM, 1 request, no transcript)
+                                                   evidence check         (code, every stage)
   report ──── GET /api/lectures/{id} <─────────── report_json
 ```
 
@@ -60,9 +61,13 @@ The live voice path (websocket, turns.py, barge-in, TTS) is **not touched**. Lec
 | `backend/vaani/lectures/store.py` | sqlite reads, and writes through the existing DbWriter |
 | `backend/vaani/lectures/audio.py` | decode any upload to 16 kHz mono PCM (PyAV, already installed with faster-whisper), split into chunks, loudness per segment |
 | `backend/vaani/lectures/transcribe.py` | background queue: one chunk at a time, offsets added, retry once, audio deleted after |
-| `backend/vaani/lectures/analyze.py` | the 6 analysis steps, report building, the evidence check |
-| `backend/vaani/lectures/prompts.py` | the two LLM prompts and their JSON schemas |
-| `backend/vaani/lectures/metrics.py` | the report's numbers, all computed in code: timing, topic minutes and status, coverage, dead time, raised voice |
+| `backend/vaani/lectures/analyze.py` | runs the three stages and the facts in order, builds report v2 |
+| `backend/vaani/lectures/model.py` | one analysis request: one retry, process-wide pacing, the per-lecture request count (feat/observe-analysis) |
+| `backend/vaani/lectures/prompts.py` | stage 1's prompt and JSON schema, and the helpers every prompt shares |
+| `backend/vaani/lectures/structure.py` | stage 1: one request or the windows, by size; merging; its evidence check (feat/observe-analysis) |
+| `backend/vaani/lectures/judge.py` | stage 2: one request per topic, its schema and prompt, the mismatch in code, its evidence check (feat/observe-analysis) |
+| `backend/vaani/lectures/notes.py` | stage 3: one request on the structured results, its schema and prompt, its evidence check (feat/observe-analysis) |
+| `backend/vaani/lectures/metrics.py` | the report's numbers, all computed in code: timing, timeline and pauses, topic minutes, share and status, coverage, dead time, raised voice |
 | `frontend/src/lecture/LecturePage.jsx` | the one route; the query string picks the screen (list, `?new=1`, `?id=`) |
 | `frontend/src/lecture/LectureList.jsx`, `LectureForm.jsx`, `LectureDetail.jsx` | list with delete, the plan form, one lecture by status (audio, polling, report) |
 | `frontend/src/lecture/UploadPanel.jsx`, `RecorderPanel.jsx`, `useLectureRecorder.js` | upload with progress; browser recording |
@@ -132,11 +137,13 @@ CREATE TABLE lecture_segments (
 
 Migration: `open_db` sees user_version 1, applies the v2 statements, then sets the version to 2. There's no raw audio in the database, ever.
 
+**v4 (feat/observe-analysis, `schema_v4.sql`):** `lectures` gains `purpose TEXT NOT NULL DEFAULT 'classroom'` and `expectations TEXT NOT NULL DEFAULT ''`. Lectures created before v4 get those defaults. `purpose` has no CHECK constraint: SQLite cannot change a CHECK without rebuilding the table, and `caregiving` is meant to come later. The API refuses any other value instead. (v3 is `turns.input`, text input.)
+
 ## 6. API (all require the session cookie; every lecture route checks owner_email)
 
 | method | path | body / result |
 |---|---|---|
-| POST | `/api/lectures` | `{title, subject, audience, scheduled_start, scheduled_end, topics:[{name, planned_minutes}]}` → `{id}` |
+| POST | `/api/lectures` | `{title, subject, purpose, audience, expectations, scheduled_start, scheduled_end, topics:[{name, planned_minutes}]}` → `{id}`. `purpose` is `"classroom"` only for now; `expectations` at most 1000 characters; at most 12 topics (both from `[lecture]`) |
 | POST | `/api/lectures/{id}/chunks?seq=&offset_ms=&recording_started_at=` | one chunk as the raw request body. Each chunk must be a complete, decodable file (a WAV, or a whole webm with its header) → 202 `{seq, duplicate}` |
 | POST | `/api/lectures/{id}/upload?recording_started_at=` | the whole recording as the raw request body (not multipart) → 202 `{chunks, duration_ms}`, split server-side |
 | POST | `/api/lectures/{id}/finish` | → 202, analysis starts once every chunk is done or failed |
@@ -155,20 +162,24 @@ Why a raw body and not multipart: the server writes the body to disk piece by pi
 
 **Queue:** one worker, at most `max_concurrent_chunks = 1` (the GPU is shared with the live agent), run through `asyncio.to_thread`, so the event loop is never blocked. A failed chunk is retried once, then marked failed. The report then shows the gap explicitly ("12:30–13:00 not transcribed").
 
-**Analysis (after finish and all chunks settled):**
+**Analysis (after finish and all chunks settled), three stages (feat/observe-analysis):**
 
-1. **Timing (code):** actual start = `recording_started_at` + the first segment with speech. Late start = actual − scheduled. Dead time = gaps between segments longer than `dead_time_s` (default 60).
-2. **Topic labelling (LLM, per window):** the transcript is split into `window_minutes` windows (default 10) so each call stays under free-tier token limits. Each window also repeats the segments of the previous window's last `window_overlap_minutes` (2), so a question at the end of one window and its answer at the start of the next are seen in one request. A segment labelled by two windows keeps the later label. Input: the planned topics plus the segments with their ids. Output JSON: `[{segment_id, topic_idx or -1 for off-topic}]`.
-3. **Minutes and coverage (code, never the LLM):** minutes per topic = the sum of its segments' durations. A topic is `found` if actual >= `coverage_ratio` × planned (default 0.6), `not_found_in_recording` below `missed_ratio` × planned (0.25), else `partly_found`. The words say what the recording shows, never a verdict on the teacher: a topic taught where the microphone heard nothing clearly is "not found in the recording", not "missed".
-4. **Questions (LLM, per window):** output `[{question_segment_ids, asked_by: "student"|"teacher"|"unknown", answer_segment_ids, outcome: "answered"|"deferred"|"not_answered"}]` (no quote: quotes come from our transcript). Since there's no diarization in v1, `asked_by` is the LLM's guess and is labelled as a guess in the UI. Code maps the model's outcome to the report's factual words: `answer_found`, `deferred`, `no_answer_found`. A question found by two overlapping windows (they share a question segment id) is kept once: the later window's finding, which heard what was said after it.
-5. **Open items (code):** deferred questions are stored in the report. When a new lecture is created for the same owner, subject and audience, earlier open items are shown on its report as "carried over". The topic step marks an item closed if a later lecture covers it (v1: the LLM is shown carried-over items in step 4 and returns which were addressed).
-6. **Evidence check (code):** every finding must reference segment ids that exist in this lecture. Invalid or missing ids mean the finding is dropped, and the drop count is logged. Quotes shown in the UI come from the segments, never from the LLM's text.
+Why three: one request that labels, judges and writes notes at once would have to do everything in one pass over the transcript, and a single bad reply would lose the whole report. Instead the model first finds the **structure** (stage 1), code measures the **facts** from it, the model **judges each topic** on its own (stage 2), and a last request writes **notes** from the checked results (stage 3). Each step's input is the previous step's checked output.
+
+1. **Stage 1, structure (LLM).** One request over the whole transcript when its estimated size (characters / 4) is under `stage1_max_tokens` (30,000: about two hours of English; the reason is in `config.toml`). Over that, it falls back to the overlapping windows: `window_minutes` (10) windows, each repeating the previous window's last `window_overlap_minutes` (2), one request each; a later label replaces an earlier one, and a question found by two windows is kept once (the later finding). Output (JSON, `prompts.Structure`): a `topic_idx` for every segment (-1 off topic), Q&A pairs `{question_segment_ids, answer_segment_ids, outcome: answered|deferred|no_answer, topic_idx}`, and which carried-over open items were addressed. No opinions. Code maps the outcome to the report's factual words: `answer_found`, `deferred`, `no_answer_found`. If stage 1 fails twice, stages 2 and 3 are skipped (they judge the structure it finds) and only the code-only facts are reported.
+2. **Facts (code, never the LLM).** Timing and late start; dead time (gaps over `dead_time_s`, 60); the **timeline**: speech blocks and pauses in order, a pause being a gap of at least `pause_s` (20), a block splitting at a pause or a change of topic; minutes per topic = the sum of its segments' durations; its share of the session; coverage status (`found` at >= `coverage_ratio` × planned, 0.6; `not_found_in_recording` below `missed_ratio` × planned, 0.25; else `partly_found`). The words say what the recording shows, never a verdict on the teacher. Off-topic minutes. Open items (deferred questions, carried to the next lecture of the same owner, subject and audience).
+3. **Stage 2, judge each topic (LLM, one request per topic that has segments).** Input: purpose, audience, expectations, the topic's name, planned and actual minutes, **only that topic's segments** (its labelled segments plus the segments of its Q&A pairs), and its Q&A pairs. Output (`judge.TopicJudgement`): difficulty for this audience, suggested minutes, depth 1-5 with a reason, covered points with segment ids, missing points (suggestions, no ids), a verdict per question (`correct|partly_correct|incorrect|deferred|not_answered`, an explanation, what a complete answer includes), and 2-3 tips. The **time mismatch is computed in code** (`judge.mismatch`): `too_short` when actual < (1 - `mismatch_ratio`) × suggested, `too_long` when > (1 + ratio) × suggested, `mismatch_ratio` 0.5. A topic with no segments gets no request and is reported as not found in the recording. Each request is independent: one that fails after its retry makes only that topic "assessment unavailable".
+4. **Stage 3, notes (LLM, one request).** Input: the structured results of stages 1, 2 and the facts, as JSON, **never the transcript**. Output (`notes.Notes`): key points per topic citing segment ids, 2-3 strengths and the top 3 improvements. Nothing about the answers: the notes' **Q&A list is built in code** (`notes.qa_list`), each question with its words and the teacher's answer copied from our transcript (the answer cut at a word before `answer_excerpt_chars`, 300, with "..."), and stage 2's verdict. Code also adds the topics not found (from the facts). If stage 3 fails, only the key points and the overall section are missing.
+5. **Evidence check (code, in every stage).** A label or pair citing a segment outside its request, a covered point citing a segment outside its topic's request, a verdict on a question stage 1 never found, a key point citing a segment that does not exist: each is dropped and counted (`dropped_findings`). Quotes shown in the UI come from the segments, never from the LLM's text.
+6. **Budget and pacing.** At most 2 + (topics with segments) requests per lecture when stage 1 is one request, plus at most one retry each (an invalid reply is retried with the error; a failed request is sent again). Requests run one at a time, and every analysis request in the process starts at least `analysis_min_interval_s` (6 s) after the previous one, like the Groq lecture pacing. The count is logged and stored in the report (`llm_calls`).
 
 **Raised voice (code):** loudness_db is RMS in dBFS per segment. A segment is flagged when it's more than `loud_db_over_median` (default 12 dB) above the lecture's median. It's labelled "raised voice", never "angry".
 
 **Evaluation:** `backend/scripts/lecture_eval.py` runs a recording through the real pipeline on a throwaway database and scores the report against a hand-written truth file (`docs/findings/lecture-mode/truth_example.txt`): minutes per topic within 20% or 2 min, no taught topic marked not found, 80% of questions found within 30 s, every deferral found, no finding without evidence.
 
-**LLM provider for analysis:** configurable `[lecture].analysis_provider`. The default should be whichever free tier allows the larger tokens-per-minute budget (verify the Groq and Gemini free-tier limits before choosing). The output must be JSON-schema validated, with one retry on invalid JSON, then fail the step with a clear error.
+**LLM provider for analysis:** configurable `[lecture].analysis_provider`, Gemini by default: its free tier allows far more tokens a minute than Groq's (learning doc 27). Every reply is JSON-schema validated (pydantic), with one retry, then the step fails with a clear error in `report.errors`.
+
+**Evaluation (feat/observe-analysis):** the scorecard adds two checks: every AI claim that cites segment ids cites ids in the transcript, and every deferred question's stage 2 verdict is `deferred`. A truth file may give `audience:` and `expectations:`.
 
 ## 8. Config (`[lecture]`)
 
@@ -194,33 +205,37 @@ window_minutes = 10
 window_overlap_minutes = 2
 analysis_provider = "gemini"   # its free tier allows far more tokens per minute than Groq's
 analysis_timeout_s = 60.0
+analysis_min_interval_s = 6.0  # analysis requests start at least this far apart, process-wide
+max_topics = 12
+max_expectations_chars = 1000
+pause_s = 20                   # a gap this long is a pause in the timeline
+stage1_max_tokens = 30000      # whole transcript in one stage 1 request below this (chars / 4)
+mismatch_ratio = 0.5           # time mismatch when actual is off the suggestion by more than this share
+answer_excerpt_chars = 300     # the notes' Q&A list cuts the teacher's answer here, at a word, with "..."
 audio_dir = "data/lectures"    # chunk audio waiting to be transcribed (gitignored)
 ```
 
 ## 9. Report JSON (what the UI renders)
 
-As built (LECTURE API v0.2; `docs/contracts.md` section 5 is the source of truth):
+Report **version 2** (LECTURE API v0.3, feat/observe-analysis). `docs/contracts.md` section 5 is the source of truth for every field; the shape in short:
 
 ```json
 {
+  "version": 2,
   "note": "only speech the microphone picked up clearly is analysed",
-  "timing": {"scheduled_start": "...", "actual_start": "...", "late_minutes": 12,
-             "scheduled_minutes": 60, "actual_minutes": 48, "dead_time": [{"start_ms":0,"end_ms":0}]},
-  "topics": [{"idx":0,"name":"Integration by parts","planned_minutes":30,"actual_minutes":9.5,
-              "status":"partly_found","segment_ids":[...]}],
-  "coverage": {"found":3,"total":5,"not_found":["..."]},
-  "off_topic_minutes": 6.0,
-  "questions": [{"outcome":"deferred","asked_by":"student","asked_by_is_guess":true,
-                 "question_segment_ids":[41],"answer_segment_ids":[42],"at_ms":1934000}],
-  "open_items": [{"from_lecture_id":"...","question_segment_ids":[...],"status":"open"}],
-  "raised_voice": [{"segment_id":88,"at_ms":2711000,"db_over_median":14.2}],
-  "gaps_not_transcribed": [{"start_ms":0,"end_ms":0}],
-  "dropped_findings": 2,
+  "measured": {"timing": {}, "timeline": [], "pauses": {}, "topics": [], "coverage": {},
+               "off_topic_minutes": 0.4, "questions": [], "open_items": [],
+               "raised_voice": [], "gaps_not_transcribed": []},
+  "ai_assessment": {"topics": [], "not_found_in_recording": [], "assessment_unavailable": [],
+                    "qa_verdicts": [], "overall": {}},
+  "notes": {"key_points": [], "topics_not_found": [], "qa": []},
+  "llm_calls": 5,
+  "dropped_findings": 0,
   "errors": {}
 }
 ```
 
-Topic `status`: `found` | `partly_found` | `not_found_in_recording`. Question `outcome`: `answer_found` | `deferred` | `no_answer_found`. Questions are in time order, one per question.
+`measured` is what code computed. `ai_assessment` and the notes' key points are the model's opinions: every object the model wrote carries `"ai_generated": true`, and the UI must show them as AI assessment, apart from the measured facts. The notes' Q&A entries carry `"ai_generated": false`: the question and the teacher's answer are the transcript's words. Question `asked_by` (a guess in report v1) is gone: stage 1 asks for no opinions, and who asked is one. The real synthetic run's full report: `docs/findings/lecture-mode/report_v2_20261205.json`.
 
 ## 10. Frontend (`/lecture`, signed-in only)
 
@@ -229,7 +244,7 @@ Topic `status`: `found` | `partly_found` | `not_found_in_recording`. Question `o
 3. **Audio, two ways:** **Upload a recording** (mp3, wav, m4a, webm; one request with a progress bar, then finish is called) or **Record in the browser**: a big timer, "Chunks sent x / y", "End lecture" (sends what is left, then calls finish), a retry queue kept in memory if the network drops, and a warning before the tab is closed.
 4. **Processing:** the page asks `GET /api/lectures/{id}` every 3 seconds until the status is ready or failed; failed shows the error text.
 5. **Report:**
-   - a header: on time or late by n minutes, actual against scheduled length, coverage as "3 / 5 topics found", and the report's `note` (LECTURE API v0.2)
+   - a header: on time or late by n minutes, actual against scheduled length, coverage as "3 / 5 topics found", and the report's `note` (LECTURE API v0.2; the page has not moved to v0.3's report v2 yet)
    - per-topic bars, planned vs actual, with the v0.2 status words (found, partly found, not found in the recording)
    - topics not found in the recording
    - questions with outcome chips (answer found, deferred, no answer found)
@@ -267,6 +282,7 @@ Mic capture: every 30 s (`LECTURE_CHUNK_MS` in `frontend/src/config.js`) a new M
 - chunk offsets add up correctly; idempotent re-upload of the same seq
 - minutes and coverage maths, done in code
 - evidence check drops a finding with a bad segment id
+- stage 1 one request or the windows, chosen by size; a failed stage 2 topic costs only that topic; a failed request retried once; the time mismatch computed in code; stage 3 never shown the transcript; every model object tagged `ai_generated`; pacing; purpose and limits validated; migration v3 → v4 (`tests/test_lecture_observe.py`)
 - loudness flag fires at the threshold, not below it
 - the dead-time detector
 - audio decode of webm and wav fixtures

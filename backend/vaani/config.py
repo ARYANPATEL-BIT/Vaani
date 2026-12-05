@@ -444,6 +444,26 @@ class LectureSettings(BaseModel):
     # Per-step HTTP timeout for analysis requests (they are larger than a
     # conversation turn's), in place of that provider's own timeout_s.
     analysis_timeout_s: float
+    # Analysis requests start at least this many seconds apart, process-wide
+    # (the same slot pacing as groq_min_interval_s), to stay under the
+    # provider's requests-a-minute limit.
+    analysis_min_interval_s: float
+    # Most planned topics a lecture may have (LECTURE_BAD_PLAN above it).
+    max_topics: int
+    # Longest "expectations" text accepted, in characters.
+    max_expectations_chars: int
+    # A gap between segments at least this long is a pause in the timeline.
+    pause_s: float
+    # Stage 1 (structure) sends the whole transcript in ONE request when its
+    # estimated size (characters / 4) is under this; otherwise it falls back
+    # to the overlapping windows above.
+    stage1_max_tokens: int
+    # A topic's time is flagged when the actual minutes differ from the
+    # model's suggested minutes by more than this share of the suggestion.
+    mismatch_ratio: float
+    # The notes' Q&A list shows the teacher's answer from the transcript,
+    # cut to about this many characters (at a word, then "...").
+    answer_excerpt_chars: int
     # Where chunk audio waits to be transcribed; relative to backend/.
     audio_dir: str
 

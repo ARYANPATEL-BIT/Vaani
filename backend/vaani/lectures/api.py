@@ -1,4 +1,4 @@
-"""The /api/lectures HTTP routes (LECTURE API v0.1, docs/contracts.md section 5).
+"""The /api/lectures HTTP routes (LECTURE API v0.3, docs/contracts.md section 5).
 
 Every route needs the vaani_session cookie (auth.py). POST and DELETE also
 need an allowed Origin, like /auth/logout: a page on another site could
@@ -18,6 +18,7 @@ import json
 import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -62,7 +63,14 @@ class TopicIn(BaseModel):
 class LectureIn(BaseModel):
     title: str = Field(min_length=1)
     subject: str = Field(min_length=1)
+    # An enum of one, so "caregiving" can be added later; any other value
+    # is refused with FastAPI's own 422.
+    purpose: Literal["classroom"]
+    # Who the session is for, in the owner's words ("class 10 cbse").
     audience: str = Field(min_length=1)
+    # What the audience should be able to do afterwards. Its length limit
+    # is [lecture].max_expectations_chars, checked in `create`.
+    expectations: str = Field(min_length=1)
     # ISO 8601. Without an offset, the time is read in [llm].timezone.
     scheduled_start: datetime
     scheduled_end: datetime
@@ -159,6 +167,15 @@ async def create(body: LectureIn, request: Request) -> dict:
         raise LectureError(
             422, "LECTURE_BAD_PLAN", "The scheduled end must be after the start."
         )
+    cfg = request.app.state.settings.lecture
+    if len(body.topics) > cfg.max_topics:
+        raise LectureError(422, "LECTURE_BAD_PLAN", f"At most {cfg.max_topics} topics.")
+    if len(body.expectations) > cfg.max_expectations_chars:
+        raise LectureError(
+            422,
+            "LECTURE_BAD_PLAN",
+            f"Expectations: at most {cfg.max_expectations_chars} characters.",
+        )
     lecture_id = uuid.uuid4().hex
     store, _ = _parts(request)
     await store.create(
@@ -167,7 +184,9 @@ async def create(body: LectureIn, request: Request) -> dict:
             "owner_email": owner,
             "title": body.title,
             "subject": body.subject,
+            "purpose": body.purpose,
             "audience": body.audience,
+            "expectations": body.expectations,
             "scheduled_start": start.isoformat(),
             "scheduled_end": end.isoformat(),
             "created_at": datetime.now(UTC).isoformat(),

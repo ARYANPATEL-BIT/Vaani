@@ -4,9 +4,11 @@ SegmentRecognizer: a recogniser whose transcribe_segments returns fixed
 segments (no model). ScriptedAnalysisLLM: a language model that returns
 fixed replies, in order, and records what it was asked. make_audio: a tone
 encoded with PyAV into any container, so no binary fixture is committed.
+structure / judgement / notes: valid replies for the three analysis stages.
 """
 
 import asyncio
+import json
 import threading
 from pathlib import Path
 
@@ -77,14 +79,16 @@ class ScriptedAnalysisLLM(LLMProvider):
 
 
 def lecture_settings(tmp_path: Path, **overrides) -> LectureSettings:
-    """The committed [lecture] values, with audio in tmp_path, no retry pause,
-    and FIXED cuts every chunk_seconds (max_chunk_seconds = chunk_seconds
-    leaves no stretch to search for a pause): these tests upload a tone, and
-    check offsets, not pauses. Pause cutting: tests/test_lecture_audio.py."""
+    """The committed [lecture] values, with audio in tmp_path, no retry or
+    analysis pacing pause, and FIXED cuts every chunk_seconds
+    (max_chunk_seconds = chunk_seconds leaves no stretch to search for a
+    pause): these tests upload a tone, and check offsets, not pauses. Pause
+    cutting: tests/test_lecture_audio.py."""
     base = Settings(_env_file=None).lecture.model_dump()
     base.update(
         audio_dir=str(tmp_path / "audio"),
         retry_delay_s=0.0,
+        analysis_min_interval_s=0.0,
         max_chunk_seconds=base["chunk_seconds"],
     )
     base.update(overrides)
@@ -119,7 +123,9 @@ def headers(email: str = OWNER) -> dict:
 PLAN = {
     "title": "Newton's laws",
     "subject": "Physics",
+    "purpose": "classroom",
     "audience": "Class 9 A",
+    "expectations": "explain and apply Newton's first two laws",
     "scheduled_start": "2026-12-03T10:00:00+05:30",
     "scheduled_end": "2026-12-03T10:05:00+05:30",
     "topics": [
@@ -176,3 +182,66 @@ def _as_format(planar: np.ndarray, fmt: str) -> np.ndarray:
     if not fmt.endswith("p"):  # packed: channels interleaved in one row
         data = data.T.reshape(1, -1)
     return data
+
+
+# --- valid model replies for the three analysis stages ------------------------
+
+
+def structure(labels: dict[int, int], pairs: list[dict] = ()) -> str:
+    """Stage 1: {segment id: topic idx}, and Q&A pairs as given."""
+    return json.dumps(
+        {
+            "labels": [{"segment_id": k, "topic_idx": v} for k, v in labels.items()],
+            "qa_pairs": list(pairs),
+            "addressed_open_items": [],
+        }
+    )
+
+
+def pair(question: list[int], answer: list[int], outcome: str, topic: int) -> dict:
+    return {
+        "question_segment_ids": question,
+        "answer_segment_ids": answer,
+        "outcome": outcome,
+        "topic_idx": topic,
+    }
+
+
+def judgement(
+    suggested: float = 1.0,
+    points: list[tuple[str, list[int]]] = (),
+    verdicts: list[tuple[list[int], str]] = (),
+) -> str:
+    """Stage 2 for one topic: covered points and verdicts as given."""
+    return json.dumps(
+        {
+            "difficulty_for_audience": "medium",
+            "suggested_minutes": suggested,
+            "depth": {"score": 3, "reason": "explained once, no example"},
+            "covered_points": [{"point": p, "segment_ids": ids} for p, ids in points],
+            "missing_points": ["a worked example"],
+            "qa_verdicts": [
+                {
+                    "question_segment_ids": ids,
+                    "verdict": verdict,
+                    "explanation": "the teacher said so",
+                    "complete_answer_should_include": "the reason",
+                }
+                for ids, verdict in verdicts
+            ],
+            "improvement_tips": ["tip one", "tip two"],
+        }
+    )
+
+
+def notes(points: list[tuple[int, str, list[int]]] = ()) -> str:
+    """Stage 3: key points (topic, point, ids), strengths, improvements."""
+    return json.dumps(
+        {
+            "key_points": [
+                {"topic_idx": t, "point": p, "segment_ids": ids} for t, p, ids in points
+            ],
+            "strengths": ["clear start", "good pace"],
+            "improvements": ["add an example"],
+        }
+    )

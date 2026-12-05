@@ -7,7 +7,6 @@ lifespan: that is what starts and stops the lecture worker.
 """
 
 import io
-import json
 import time
 import wave
 
@@ -20,41 +19,25 @@ from tests.lecture_fakes import (
     SegmentRecognizer,
     create_lecture,
     headers,
+    judgement,
     make_app,
+    notes,
+    pair,
+    structure,
     tone,
 )
 
-LABELS = json.dumps(
-    {
-        "labels": [
-            {"segment_id": 0, "topic_idx": 0},
-            {"segment_id": 1, "topic_idx": 0},
-            {"segment_id": 1000, "topic_idx": 1},
-            {"segment_id": 1001, "topic_idx": -1},
-            {"segment_id": 2000, "topic_idx": 1},
-            {"segment_id": 2001, "topic_idx": 9},  # no topic 9: dropped
-        ]
-    }
+# Stage 1: one request (the transcript is small). Label for topic 9 and the
+# pair citing segment 5555 do not exist: both dropped by the evidence check.
+STRUCTURE = structure(
+    {0: 0, 1: 0, 1000: 1, 1001: -1, 2000: 1, 2001: 9},
+    [pair([1000], [1001], "deferred", 1), pair([5555], [], "no_answer", 1)],
 )
-QUESTIONS = json.dumps(
-    {
-        "questions": [
-            {
-                "question_segment_ids": [1000],
-                "asked_by": "student",
-                "answer_segment_ids": [1001],
-                "outcome": "deferred",
-            },
-            {  # segment 5555 does not exist: dropped by the evidence check
-                "question_segment_ids": [5555],
-                "asked_by": "student",
-                "answer_segment_ids": [],
-                "outcome": "not_answered",
-            },
-        ],
-        "addressed_open_items": [],
-    }
-)
+# Stage 2, topic 0 then topic 1. Topic 1's point cites segment 0, which is
+# not one of topic 1's segments: dropped.
+JUDGE_0 = judgement(points=[("what inertia is", [0, 1])])
+JUDGE_1 = judgement(points=[("F = ma", [0])], verdicts=[([1000], "deferred")])
+NOTES = notes([(0, "inertia", [0])])
 
 
 def wav_bytes(seconds: float) -> bytes:
@@ -89,7 +72,7 @@ def upload(client, lecture_id, seconds=65.0, **params):
 
 
 def test_upload_finish_and_the_report(tmp_path) -> None:
-    llm = ScriptedAnalysisLLM([LABELS, QUESTIONS])
+    llm = ScriptedAnalysisLLM([STRUCTURE, JUDGE_0, JUDGE_1, NOTES])
     with TestClient(make_app(tmp_path, llm=llm)) as client:
         lecture_id = create_lecture(client)
         response = upload(
@@ -106,6 +89,8 @@ def test_upload_finish_and_the_report(tmp_path) -> None:
         ).json()
 
     assert body["status"] == "ready", body["error"]
+    assert body["purpose"] == "classroom"
+    assert body["expectations"] == "explain and apply Newton's first two laws"
     assert body["chunks"] == {"queued": 0, "done": 3, "failed": 0}
     # Chunk offsets (0, 30 s, 60 s) added to each chunk's own segment times.
     assert [(s["id"], s["start_ms"]) for s in transcript] == [
@@ -115,29 +100,48 @@ def test_upload_finish_and_the_report(tmp_path) -> None:
     # Clamped to the chunk: it ends where the audio does, at 65 s.
     assert transcript[-1]["end_ms"] == 65000
     report = body["report"]
+    assert report["version"] == 2
     assert report["errors"] == {}
     assert report["note"] == "only speech the microphone picked up clearly is analysed"
-    assert len(llm.calls) == 2  # one window: one topic and one question request
-    assert [t["segment_ids"] for t in report["topics"]] == [[0, 1], [1000, 2000]]
+    # 1 structure + 2 topics + 1 notes: the 2 + topics budget, no retries.
+    assert len(llm.calls) == report["llm_calls"] == 4
+    measured = report["measured"]
+    assert [t["segment_ids"] for t in measured["topics"]] == [[0, 1], [1000, 2000]]
     # 0.1 min of 2 planned: under missed_ratio, worded as what the audio shows.
-    assert {t["status"] for t in report["topics"]} == {"not_found_in_recording"}
-    assert report["coverage"]["not_found"] == ["First law", "Second law"]
-    assert report["off_topic_minutes"] == 0.1  # 1001 (-1) and 2001 (dropped)
-    assert report["dropped_findings"] == 2  # label for topic 9, question 5555
-    assert report["questions"] == [
+    assert {t["status"] for t in measured["topics"]} == {"not_found_in_recording"}
+    assert measured["coverage"]["not_found"] == ["First law", "Second law"]
+    assert measured["off_topic_minutes"] == 0.1  # 1001 (-1) and 2001 (dropped)
+    # Label for topic 9, pair 5555, topic 1's point citing segment 0.
+    assert report["dropped_findings"] == 3
+    assert measured["questions"] == [
         {
             "outcome": "deferred",
-            "asked_by": "student",
-            "asked_by_is_guess": True,
+            "topic_idx": 1,
             "question_segment_ids": [1000],
             "answer_segment_ids": [1001],
             "at_ms": 31000,
         }
     ]
     # The open item quotes OUR transcript, not the model.
-    assert report["open_items"][0]["text"] == "call 2 part one"
+    assert measured["open_items"][0]["text"] == "call 2 part one"
+    ai = report["ai_assessment"]
+    assert [t["name"] for t in ai["topics"]] == ["First law", "Second law"]
+    assert ai["topics"][1]["covered_points"] == []
+    assert [v["verdict"] for v in ai["qa_verdicts"]] == ["deferred"]
+    assert ai["overall"]["strengths"] == ["clear start", "good pace"]
+    # The Q&A list is our transcript, not model text: question AND answer.
+    assert report["notes"]["qa"] == [
+        {
+            "question_segment_ids": [1000],
+            "question": "call 2 part one",
+            "answer_segment_ids": [1001],
+            "answer": "call 2 part two",
+            "verdict": "deferred",  # stage 2's, copied in code
+            "ai_generated": False,
+        }
+    ]
     # Recording began 10:03 (+05:30 from [llm].timezone), speech 1 s later.
-    assert report["timing"]["late_minutes"] == 3.0
+    assert measured["timing"]["late_minutes"] == 3.0
     # Audio is gone once transcribed (keep_audio = false).
     assert not any((tmp_path / "audio" / lecture_id).glob("*.audio"))
 
@@ -231,20 +235,24 @@ def test_bad_audio_too_long_and_state_errors(tmp_path) -> None:
         assert response.json()["code"] == "LECTURE_CONFLICT"
 
 
-def test_an_invalid_reply_is_retried_once_then_the_section_fails(tmp_path) -> None:
-    # Topics: invalid, then valid. Questions: invalid twice.
-    llm = ScriptedAnalysisLLM(["not json", LABELS, '{"questions": 3}', "{}"])
+def test_an_invalid_structure_is_retried_once_then_the_model_stages_stop(
+    tmp_path,
+) -> None:
+    llm = ScriptedAnalysisLLM(["not json", '{"labels": 3}'])
     with TestClient(make_app(tmp_path, llm=llm)) as client:
         lecture_id = create_lecture(client)
         upload(client, lecture_id, seconds=5)
         client.post(f"/api/lectures/{lecture_id}/finish", headers=headers())
         body = wait_for(client, lecture_id, "ready", "failed")
     report = body["report"]
-    assert len(llm.calls) == 4
+    assert len(llm.calls) == report["llm_calls"] == 2
     assert "Your previous reply was not valid" in llm.calls[1][-1].content
-    assert report["topics"] is not None
-    assert report["questions"] is None
-    assert "invalid twice" in report["errors"]["questions"]
+    assert "invalid twice" in report["errors"]["structure"]
+    # No structure: nothing to judge, but the code-only facts are still there.
+    assert report["ai_assessment"] is None and report["notes"] is None
+    assert report["measured"]["topics"] is None
+    assert [e["kind"] for e in report["measured"]["timeline"]] == ["speech"]
+    assert report["measured"]["timeline"][0]["topic_idx"] is None
 
 
 def test_a_chunk_is_retried_once_then_shown_as_a_gap(tmp_path) -> None:
@@ -257,10 +265,10 @@ def test_a_chunk_is_retried_once_then_shown_as_a_gap(tmp_path) -> None:
         body = wait_for(client, lecture_id, "ready", "failed")
     assert body["chunks"] == {"queued": 0, "done": 1, "failed": 1}
     # Chunk 1 is the upload's last 5 s: its length is known from the split.
-    assert body["report"]["gaps_not_transcribed"] == [
+    assert body["report"]["measured"]["gaps_not_transcribed"] == [
         {"start_ms": 30_000, "end_ms": 35_000}
     ]
-    assert body["report"]["errors"]["topics"].startswith("no language model")
+    assert body["report"]["errors"]["structure"].startswith("no language model")
 
 
 def test_delete_removes_rows_and_audio(tmp_path) -> None:
@@ -286,7 +294,9 @@ def test_a_bad_plan_is_refused_and_sign_in_off_means_owner_local(tmp_path) -> No
     plan = {
         "title": "t",
         "subject": "s",
+        "purpose": "classroom",
         "audience": "a",
+        "expectations": "e",
         "scheduled_start": "2026-12-03T10:00:00",
         "scheduled_end": "2026-12-03T09:00:00",  # before the start
         "topics": [{"name": "x", "planned_minutes": 1}],
@@ -312,7 +322,7 @@ def test_a_real_recording_end_to_end(tmp_path) -> None:
     """
     from tests.test_asr_whisper import FIXTURE, real_recognizer
 
-    llm = ScriptedAnalysisLLM(['{"labels": []}', QUESTIONS])
+    llm = ScriptedAnalysisLLM([structure({}), NOTES])  # no topics: no judge
     app = make_app(tmp_path, recognizer=real_recognizer(), llm=llm)
     with TestClient(app) as client:
         lecture_id = create_lecture(client)

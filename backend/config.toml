@@ -525,6 +525,34 @@ analysis_provider = "gemini"
 # Per-step HTTP timeout for analysis calls; replaces that provider's own
 # timeout_s, which is sized for short conversation turns.
 analysis_timeout_s = 60.0
+# Analysis requests start at least this far apart, across every lecture
+# being analysed. 6 s = at most 10 a minute, the low end of the third-party
+# figures for Gemini's free tier (10 to 15 a minute, learning doc 27). A
+# report makes at most 2 + one per topic requests (learning doc 30).
+analysis_min_interval_s = 6.0
+# Vaani Observe setup limits (POST /api/lectures).
+max_topics = 12
+max_expectations_chars = 1000
+# Gaps between segments of at least this many seconds are shown as pauses in
+# the report's timeline. Long silences (dead_time_s above) are listed
+# separately, as before.
+pause_s = 20
+# Stage 1 sends the whole transcript in one request when its estimated size
+# (characters / 4) is under this many tokens, else the windows above.
+# 30,000: about two hours of English speech, and the whole of the input
+# limit even if a Devanagari transcript really costs 3x the estimate stays
+# under 100,000, well below the 250,000 tokens a minute reported for
+# Gemini's free tier (third-party figure, learning doc 27). The reply, one
+# label per segment, is the other cost: about 1,500 labels for two hours.
+stage1_max_tokens = 30000
+# A topic's time is flagged when actual minutes differ from the model's
+# suggested minutes by more than this share of the suggestion (0.5: under
+# half or over one and a half times the suggestion). Computed in code.
+mismatch_ratio = 0.5
+# The report's notes list each question with the teacher's answer copied
+# from the transcript (never a model summary), cut at the last word before
+# this many characters, with "..." after it.
+answer_excerpt_chars = 300
 # Chunk audio waiting to be transcribed, relative to backend/ (gitignored
 # under data/). Emptied as chunks finish when keep_audio is false.
 audio_dir = "data/lectures"

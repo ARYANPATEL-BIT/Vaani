@@ -1,11 +1,13 @@
 """Lecture mode evaluation: one recording, its hand-written truth, a scorecard.
 
-    uv run python scripts/lecture_eval.py <truth file>
+    uv run python scripts/lecture_eval.py <truth file> [<report.json>]
 
 The truth file is plain text (example and format:
 docs/findings/lecture-mode/truth_example.txt):
 
     lecture: <audio file, relative to the truth file>
+    audience: <who the session is for>          (optional)
+    expectations: <what they should be able to do>   (optional)
     plan:
       <topic> | <planned minutes>
     truth:
@@ -24,13 +26,18 @@ then scored against the truth:
   questions        80% or more found: a report question within 30 s
   deferrals        every deferred question found, with outcome "deferred"
   evidence         every finding cites segments that exist in the transcript
+  ai evidence      every AI claim that cites segment ids cites ids that exist
+  deferred verdict every deferred question's stage 2 verdict is "deferred"
 
 Prints the scorecard (ASCII only) and writes it, UTF-8, to
 docs/findings/lecture-mode/eval_<name>_<yyyymmdd>.txt, where <name> is the
-truth file's name without "truth_". Spends real requests: one recogniser
-request per chunk (Groq) and two model requests per 10-minute window.
+truth file's name without "truth_". With a second argument, the full
+report is also written there (JSON, UTF-8). Spends real requests: one
+recogniser request per chunk (Groq), and at most 2 + one per topic analysis
+requests (more when the transcript needs stage 1's windows).
 """
 
+import json
 import sys
 import tempfile
 from datetime import date, datetime, timedelta
@@ -47,7 +54,14 @@ OUTCOMES = {"answered", "deferred", "not answered"}
 def parse_truth(path: Path) -> dict:
     """The truth file as {lecture, plan, truth, questions}; ValueError, naming
     the line, on anything it cannot read. Blank lines and # comments skip."""
-    out: dict = {"lecture": None, "plan": [], "truth": {}, "questions": []}
+    out: dict = {
+        "lecture": None,
+        "audience": path.stem,  # its own class: no open items carried in
+        "expectations": "(not given)",
+        "plan": [],
+        "truth": {},
+        "questions": [],
+    }
     section = None
     for number, raw in enumerate(path.read_text("utf-8").splitlines(), 1):
         line = raw.strip()
@@ -56,6 +70,9 @@ def parse_truth(path: Path) -> dict:
         try:
             if line.startswith("lecture:"):
                 out["lecture"] = (path.parent / line[8:].strip()).resolve()
+            elif line.startswith(("audience:", "expectations:")):
+                key, value = line.split(":", 1)
+                out[key] = value.strip()
             elif line in ("plan:", "truth:", "questions:"):
                 section = line[:-1]
             elif section == "plan":
@@ -88,11 +105,12 @@ def parse_truth(path: Path) -> dict:
 def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
     """Scorecard lines: (passed, text). passed None = information only."""
     lines: list[tuple] = []
-    topics = {t["name"]: t for t in report.get("topics") or []}
+    measured = report["measured"]
+    topics = {t["name"]: t for t in measured["topics"] or []}
     for name, minutes in truth["truth"].items():
         row = topics.get(name)
         if row is None:
-            errors = report["errors"].get("topics", "no row")
+            errors = report["errors"].get("structure", "no row")
             lines.append((False, f"topic {name}: missing from report ({errors})"))
             continue
         allowed = max(2.0, 0.2 * minutes)
@@ -113,7 +131,8 @@ def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
                 )
             )
     found = 0
-    unused = list(report.get("questions") or [])
+    unused = list(measured["questions"] or [])
+    verdicts = (report["ai_assessment"] or {}).get("qa_verdicts") or []
     for at_ms, text, outcome in truth["questions"]:
         near = [q for q in unused if abs(q["at_ms"] - at_ms) <= MATCH_MS]
         match = min(near, key=lambda q: abs(q["at_ms"] - at_ms), default=None)
@@ -128,6 +147,10 @@ def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
         if outcome == "deferred":
             ok = match is not None and match["outcome"] == "deferred"
             lines.append((ok, f"deferral       {where}: {'found' if ok else 'MISSED'}"))
+            said = verdict_of(match, verdicts) if match else None
+            lines.append(
+                (said == "deferred", f"verdict        {where}: stage 2 says {said}")
+            )
     asked = len(truth["questions"])
     if asked:
         lines.append(
@@ -139,17 +162,44 @@ def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
     for q in unused:
         extra = f"{clock(q['at_ms'])} ({q['outcome']})"
         lines.append((None, f"extra          report question {extra}: not in truth"))
-    bad = unevidenced(report, {s["id"] for s in transcript})
+    ids = {s["id"] for s in transcript}
+    bad = unevidenced(measured, ids)
     lines.append((not bad, f"evidence       {bad} findings without valid evidence"))
+    claims, bad = ai_claims(report, ids)
+    lines.append(
+        (not bad, f"ai evidence    {bad} of {claims} AI claims cite unknown segments")
+    )
     dropped = report["dropped_findings"]
     lines.append((None, f"dropped        {dropped} model findings the check removed"))
+    lines.append((None, f"model calls    {report['llm_calls']} for this report"))
     for section, why in report["errors"].items():
         lines.append((False, f"section        {section} failed: {why}"))
     return lines
 
 
+def verdict_of(question: dict, verdicts: list[dict]) -> str | None:
+    """Stage 2's verdict on a report question: the one sharing its ids."""
+    ids = set(question["question_segment_ids"])
+    found = [v for v in verdicts if ids & set(v["question_segment_ids"])]
+    return found[0]["verdict"] if found else None
+
+
+def ai_claims(report: dict, ids: set[int]) -> tuple[int, int]:
+    """(AI claims citing segment ids, how many cite none or an unknown one):
+    covered points, Q&A verdicts and notes' key points. The notes' Q&A list
+    is copied from the transcript in code, so it is not counted."""
+    ai = report["ai_assessment"] or {}
+    cited = [
+        p["segment_ids"] for t in ai.get("topics", []) for p in t["covered_points"]
+    ]
+    cited += [v["question_segment_ids"] for v in ai.get("qa_verdicts", [])]
+    notes = report["notes"] or {}
+    cited += [p["segment_ids"] for p in notes.get("key_points") or []]
+    return len(cited), sum(not c or not set(c) <= ids for c in cited)
+
+
 def unevidenced(report: dict, ids: set[int]) -> int:
-    """Findings in the report whose cited segments are missing or unknown."""
+    """Measured findings whose cited segments are missing or unknown."""
     bad = 0
     for t in report.get("topics") or []:
         bad += t["actual_minutes"] > 0 and not set(t["segment_ids"]) <= ids
@@ -174,7 +224,7 @@ def clock(ms: int) -> str:
     return f"{ms // 60_000:02d}:{ms // 1000 % 60:02d}"
 
 
-def main(truth_file: str) -> int:
+def main(truth_file: str, report_file: str | None = None) -> int:
     path = Path(truth_file).resolve()
     truth = parse_truth(path)
     start = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0)
@@ -182,7 +232,9 @@ def main(truth_file: str) -> int:
     plan = {
         "title": f"eval {path.stem}",
         "subject": "eval",
-        "audience": path.stem,  # its own class: no open items carried in
+        "purpose": "classroom",
+        "audience": truth["audience"],
+        "expectations": truth["expectations"],
         "scheduled_start": start.isoformat(),
         "scheduled_end": (start + timedelta(minutes=total)).isoformat(),
         "topics": [{"name": n, "planned_minutes": m} for n, m in truth["plan"]],
@@ -194,6 +246,13 @@ def main(truth_file: str) -> int:
     if body["status"] != "ready":
         print(f"FAILED: lecture status {body['status']}: {body['error']}")
         return 1
+    if report_file:
+        Path(report_file).write_text(
+            json.dumps(body["report"], indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        print(f"wrote {report_file}")
     lines = score(truth, body["report"], transcript)
     gated = [ok for ok, _ in lines if ok is not None]
     name = path.stem.removeprefix("truth_")
@@ -220,4 +279,4 @@ def main(truth_file: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:3]))
