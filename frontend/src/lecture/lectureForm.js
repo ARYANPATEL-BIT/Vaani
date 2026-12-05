@@ -26,7 +26,7 @@
 import { formatMinutes } from './timeFormat.js';
 
 export const CONSENT_TEXT =
-  'The class has been told this lecture is recorded and analysed.';
+  'The class has been told it is recorded and analysed.';
 
 const pad = (n) => String(n).padStart(2, '0');
 /** A Date -> "2026-12-04T10:05", in the browser's own time (what

@@ -20,7 +20,7 @@
  */
 
 import { Fragment, useMemo, useState } from 'react';
-import { LECTURE_MAX_SPAN_MIN, LECTURE_TAPE_JOIN_MS } from '../config.js';
+import { LECTURE_MAX_SPAN_MIN, LECTURE_TAPE_JOIN_MS, OBSERVE_PATH } from '../config.js';
 import LectureHeader from './LectureHeader.jsx';
 import ReportFeedback from './ReportFeedback.jsx';
 import ReportSummary from './ReportSummary.jsx';
@@ -74,7 +74,7 @@ export function Expectations({ e }) {
 
 export function Downloads({ id }) {
   // A new tab: the print view has its own page, and printing it leaves this one as it is.
-  const openPrint = () => window.open(`/lecture?id=${encodeURIComponent(id)}&print=1`, '_blank', 'noopener');
+  const openPrint = () => window.open(`${OBSERVE_PATH}?id=${encodeURIComponent(id)}&print=1`, '_blank', 'noopener');
   return (
     <div className="lc-downloads">
       <a className="tk-mono tk-ghost lc-btn" href={summaryUrl(id)} download>Download (Markdown)</a>
@@ -97,7 +97,7 @@ export default function ReportScreen({ lecture, segments, error }) {
           {view.outdated ? (
             <p className="lc-alert" role="alert">
               This report was made by an earlier version of Vaani Observe and cannot be shown here.
-              Make a new lecture and upload the recording again for the new report.
+              Make a new observation and upload the recording again for the new report.
             </p>
           ) : (
             <>
@@ -125,7 +125,7 @@ export default function ReportScreen({ lecture, segments, error }) {
               <ReportFeedback feedback={view.feedback} onJump={jump} />
               {view.carried.length > 0 && (
                 <section aria-label="Open items" className="lc-section">
-                  <SectionHead title="Carried from earlier lectures" aside="Same subject and class" />
+                  <SectionHead title="Carried from earlier observations" aside="Same subject and class" />
                   {view.carried.map((o) => (
                     <div key={o.text} className="lc-item lc-open-row">
                       <span className="lc-quote">“{o.text}”</span>

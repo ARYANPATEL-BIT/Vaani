@@ -1,4 +1,4 @@
-# 29. Vaani Observe: the plan form and the report page for report v3
+# 30. Vaani Observe: the plan form and the report page for report v3
 
 Branch: `feat/observe-ui` (uncommitted). Reads LECTURE API v0.4, report version 3
 (`docs/contracts.md` section 5; the server side is backend-learning/31).
@@ -55,7 +55,7 @@ different on paper (white background, no buttons, a page break with `break-befor
    is a `Jump` button that scrolls the transcript to that line.
 4. **Downloads.** Markdown is a plain link to `/api/lectures/{id}/summary.md` (`lectureApi.js`
    `summaryUrl`); the server's `Content-Disposition: attachment` makes the browser save it. PDF opens
-   `/lecture?id=<id>&print=1` in a new tab. `LecturePage.jsx` sends that address to
+   `/observe?id=<id>&print=1` in a new tab. `LecturePage.jsx` sends that address to
    `PrintReport.jsx`: no shell or transcript, the same three section components with no `onJump`
    (so rows are text, not buttons), the light palette forced on its root, and `window.print()`
    once the report has drawn. `lecturePrint.css` holds the print rules.

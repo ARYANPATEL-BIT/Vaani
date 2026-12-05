@@ -77,7 +77,7 @@ The live voice path (websocket, turns.py, barge-in, TTS) is **not touched**. Lec
 | `frontend/src/lecture/LectureList.jsx`, `LectureForm.jsx`, `LectureDetail.jsx` | list with delete, the plan form, one lecture by status (audio, polling, report) |
 | `frontend/src/lecture/UploadPanel.jsx`, `RecorderPanel.jsx`, `useLectureRecorder.js` | upload with progress; browser recording |
 | `frontend/src/lecture/ReportScreen.jsx`, `ReportTopics.jsx`, `ReportSummary.jsx`, `ReportFeedback.jsx`, `TranscriptView.jsx` | the report (measured, class summary, feedback for the educator, downloads) and the transcript, with click-to-highlight |
-| `frontend/src/lecture/PrintReport.jsx`, `lecturePrint.css` | `/lecture?id=&print=1`: the report as a plain document for "Download (PDF)" (feat/observe-ui) |
+| `frontend/src/lecture/PrintReport.jsx`, `lecturePrint.css` | `/observe?id=&print=1`: the report as a plain document for "Download (PDF)" (feat/observe-ui) |
 | `frontend/src/lecture/lectureApi.js`, `lectureForm.js`, `chunkQueue.js`, `reportView.js`, `timeFormat.js` | plain JS: the calls, form checks, retry queue, report-to-view mapping, time text. Tested by `lecture.test.js` and `lectureReport.test.js` (report v3 view, concept chips, the needs-more-time rule, tape strip) |
 | `docs/learning/backend-learning/27-lecture-mode.md` | the learning doc |
 

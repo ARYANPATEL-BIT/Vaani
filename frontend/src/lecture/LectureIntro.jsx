@@ -1,5 +1,5 @@
 /**
- * LectureIntro -- the 4.5 s first-visit intro on /lecture: a tape deck flies
+ * LectureIntro -- the 4.5 s first-visit intro on /observe: a tape deck flies
  * out of the visible Lecture icon (the rail's, or the phone bar's), records while PLAN -> TAPE
  * -> REPORT appears, and flies back in. Spec: docs/design/lecture-intro.md.
  * The deck is the same Deck.jsx the lecture screens use, in its "intro"
@@ -18,7 +18,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CassetteTape } from 'lucide-react';
-import { LECTURE_INTRO_MS } from '../config.js';
+import { LECTURE_INTRO_MS, OBSERVE_PATH } from '../config.js';
 import deckUrl from '../assets/lecture/deck.webp';
 import reelUrl from '../assets/lecture/reel.webp';
 import Deck from './Deck.jsx';
@@ -37,7 +37,7 @@ import './lectureIntro.css';
 function measure() {
   const w = document.documentElement.clientWidth; // the stage's width (no scrollbar)
   const h = window.innerHeight;
-  const icons = document.querySelectorAll('.tk-rail a[href="/lecture"] svg, .tk-phonenav a[href="/lecture"] svg');
+  const icons = document.querySelectorAll(`.tk-rail a[href="${OBSERVE_PATH}"] svg, .tk-phonenav a[href="${OBSERVE_PATH}"] svg`);
   const r = [...icons].map((el) => el.getBoundingClientRect()).find((b) => b.width > 0 && b.height > 0) ?? null;
   const onScreen = r && r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < w && r.top < h;
   const ix = onScreen ? r.left + r.width / 2 : w / 2;

@@ -29,7 +29,7 @@
 }
 .lc .lc-stats > div { padding: 14px 14px 12px; }
 .lc .lc-stats > div + div { border-left: 1.5px solid var(--tk-line); }
-.lc .lc-stats dt { font-size: 9px; color: var(--tk-muted); }
+.lc .lc-stats dt { font-size: 11px; color: var(--tk-muted); }
 .lc .lc-stats dd { margin: 6px 0 0; font-size: 40px; line-height: 0.9; }
 .lc .lc-stats dd span { font-size: 20px; color: var(--tk-muted); }
 /* Length: "52 min" or "2 h 10 min", then "/ 2 h 10 min" on its own line. */
@@ -68,7 +68,7 @@
 .lc .lc-block-silence { background: rgba(0, 0, 0, 0.55); outline: 1px dashed var(--tk-tape-vaani); outline-offset: -4px; border-right: 0; }
 .lc .lc-block-gap { background: repeating-linear-gradient(45deg, var(--tk-red) 0 3px, var(--tk-tapeBg) 3px 6px); border-right: 0; }
 .lc .lc-strip-ruler span {
-  position: absolute; top: 0; height: 100%; padding-left: 5px; font-size: 9px;
+  position: absolute; top: 0; height: 100%; padding-left: 5px; font-size: 11px;
   color: var(--tk-tape-vaani); border-left: 1px solid var(--tk-tape-rule);
 }
 /* The playhead. At rest it sits just past the end of the band, which clips
@@ -87,14 +87,14 @@
 .lc .lc-row-name { font-size: 17px; line-height: 1.25; }
 .lc .lc-bars { display: flex; flex-direction: column; gap: 5px; }
 .lc .lc-bar-act { height: 14px; min-width: 2px; border-radius: 3px; background: var(--tk-text); }
-.lc .lc-row-min { font-size: 10px; line-height: 1.6; white-space: nowrap; }
+.lc .lc-row-min { font-size: 11px; line-height: 1.6; white-space: nowrap; }
 .lc .lc-row-min b { font-weight: 500; }
 
 /* ── Downloads, AI label, report v3 chips ───────────────────────────── */
 .lc .lc-downloads { display: flex; gap: 8px; flex-wrap: wrap; }
 .lc .lc-downloads .lc-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .lc .lc-chip-ai { border-style: dashed; color: var(--tk-redText); border-color: var(--tk-red); }
-.lc .lc-chip-discovered { font-size: 8.5px; padding: 2px 7px; vertical-align: middle; border-style: dashed; }
+.lc .lc-chip-discovered { font-size: 11px; padding: 2px 7px; vertical-align: middle; border-style: dashed; }
 /* Concepts and verdicts: solid ink = done well, red = missing or wrong,
    dashed = later or partly, muted = not backed or not answered. */
 .lc .lc-chip-covered, .lc .lc-chip-correct { background: var(--tk-text); color: var(--tk-bg); }
@@ -117,7 +117,7 @@
 /* ── Q&A and feedback rows ───────────────────────────────────────────── */
 .lc .lc-qa-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
 .lc .lc-answer { display: block; margin-top: 8px; font-size: 15px; line-height: 1.45; }
-.lc .lc-answer .lc-label, .lc .lc-fb-why .lc-label { display: block; margin-bottom: 2px; font-size: 9px; color: var(--tk-muted); }
+.lc .lc-answer .lc-label, .lc .lc-fb-why .lc-label { display: block; margin-bottom: 2px; font-size: 11px; color: var(--tk-muted); }
 .lc .lc-qa-chips { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .lc .lc-fb-part { display: flex; flex-direction: column; }
 .lc .lc-fb-row { display: flex; flex-direction: column; gap: 4px; }
@@ -127,12 +127,12 @@
 .lc .lc-card-red { background: var(--tk-red); color: var(--tk-onRed); border-radius: 16px; padding: 18px 20px; }
 .lc .lc-card-red p { margin: 0; }
 .lc .lc-card-red .tk-cd { font-size: 40px; line-height: 0.9; }
-.lc .lc-card-red .tk-mono { margin-top: 10px; font-size: 10px; line-height: 1.7; }
+.lc .lc-card-red .tk-mono { margin-top: 10px; font-size: 12px; line-height: 1.7; }
 
 .lc .lc-quote { display: block; font-size: 17px; line-height: 1.35; }
 .lc .lc-open-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; }
 .lc .lc-notes { border: 1.5px dashed var(--tk-red); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-.lc .lc-notes p { margin: 0; font-size: 10px; line-height: 1.7; }
+.lc .lc-notes p { margin: 0; font-size: 12px; line-height: 1.7; }
 
 /* ── Transcript column ──────────────────────────────────────────────── */
 .lc .lc-transcript { width: 420px; gap: 0; padding: 26px 26px 18px; }
@@ -140,7 +140,7 @@
 .lc .lc-segs { list-style: none; margin: 0; padding: 0; flex: 1; }
 .lc .lc-seg {
   display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 11px 8px;
-  border-top: 1px solid var(--tk-rule); border-radius: 6px; font-size: 15px; line-height: 1.45;
+  border-top: 1px solid var(--tk-rule); border-radius: 6px; font-size: 16px; line-height: 1.45;
 }
 .lc .lc-seg-on { box-shadow: inset 4px 0 0 var(--tk-red); background: var(--tk-wash); }
 @keyframes lcFlash { 0% { background: rgba(255, 59, 28, 0.35); } 100% { background: var(--tk-wash); } }

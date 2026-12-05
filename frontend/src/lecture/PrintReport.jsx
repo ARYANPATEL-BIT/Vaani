@@ -1,5 +1,5 @@
 /**
- * PrintReport (/lecture?id=<id>&print=1) -- the report as a plain document,
+ * PrintReport (/observe?id=<id>&print=1) -- the report as a plain document,
  * for "Download (PDF)": the browser's print dialog saves it as a PDF.
  *
  * The same content as the report page and summary.md, drawn by the SAME
@@ -39,7 +39,7 @@ export default function PrintReport({ id }) {
     getLecture(id).then((res) => {
       if (stop) return;
       if (res.error) setError(res.error);
-      else if (!res.body.report) setError('This lecture has no report yet.');
+      else if (!res.body.report) setError('This observation has no report yet.');
       else setLecture(res.body);
     });
     return () => { stop = true; };

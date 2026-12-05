@@ -112,7 +112,7 @@ export const TEXT = {
     nav: 'App',
     home: 'Vaani home',
     talk: 'Talk',
-    lecture: 'Lecture',
+    lecture: 'Observe', // lecture mode's name on screen (the route is /observe)
     history: 'History (coming soon)',
     historyShort: 'History', // the phone bar's visible word; history is its label
     ink: 'Ink mode',
