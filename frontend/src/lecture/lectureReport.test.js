@@ -86,7 +86,7 @@ assert('verdict without a known start falls back to coverage',
 assert('stats: length, coverage, questions and deferred',
   v.stats.actual === '6 min' && v.stats.scheduled === '5 min' && v.stats.found === 1 && v.stats.questions === 1 && v.stats.deferred === 1);
 assert('topic numbers count from 01', v.topics[0].no === '01' && v.topics[1].no === '02');
-assert('own open item says where it was deferred', own.openItems[0].from === 'Deferred in this lecture, 01:10');
+assert('own open item says where it was deferred', own.openItems[0].from === 'Deferred in this observation, 01:10');
 
 // --- tape strip ---
 const JOIN = { joinGapMs: 5000 };

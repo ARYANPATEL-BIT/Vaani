@@ -1,6 +1,7 @@
 /*
  * login.css -- the /login page (LoginPage.jsx), design in
- * docs/design/login-studio-door/. Every selector starts with .lg, so
+ * docs/design/login-studio-door/; the right side, header and footer are
+ * "Sign in v4" (docs/design/login-v2/README.md). Every selector starts with .lg, so
  * nothing here reaches another page. Colours are the --lg-* variables
  * LoginPage.jsx sets from loginContent.js (PAPER, or INK in dark mode).
  *
@@ -41,17 +42,26 @@
   padding: 14px 28px; border-bottom: 1.5px solid var(--lg-text);
 }
 .lg .lg-brand { display: flex; align-items: center; gap: 14px; min-height: 44px; justify-self: start; }
-.lg .lg-file { font-size: 10px; color: var(--lg-muted); }
-.lg .lg-header-end { justify-self: end; display: flex; gap: 22px; align-items: center; font-size: 10px; color: var(--lg-muted); }
+.lg .lg-file { font-size: 11px; color: var(--lg-muted); }
+.lg .lg-header-end { justify-self: end; display: flex; gap: 18px; align-items: center; font-size: 11px; color: var(--lg-muted); }
 .lg .lg-back { min-height: 44px; display: flex; align-items: center; color: var(--lg-text); }
+/* The ink toggle: a 44 px round target (the design's circle is 38 px; the
+   extra 6 px is what a finger needs). */
+.lg .lg-ink {
+  width: 44px; height: 44px; flex: none; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 1.5px solid var(--lg-text); background: transparent; color: var(--lg-text);
+  display: inline-flex; align-items: center; justify-content: center;
+}
 .lg .lg-footer {
   flex: none; display: flex; justify-content: space-between; gap: 16px;
-  padding: 12px 28px; border-top: 1.5px solid var(--lg-text); font-size: 9px; color: var(--lg-faint);
+  padding: 12px 28px; border-top: 1.5px solid var(--lg-text); font-size: 11px; color: var(--lg-muted);
 }
 
 /* ── Layout ─────────────────────────────────────────────────────────── */
+/* flex: 1 0 auto: fills the window, and grows (the page scrolls) when a
+   state's words are taller, instead of being squeezed under the footer. */
 .lg .lg-main {
-  flex: 1; min-height: 640px; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  flex: 1 0 auto; min-height: 640px; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
   gap: 28px; padding: 28px;
 }
 
@@ -117,43 +127,61 @@
 .lg .lg-door-onair .lg-bar { background: var(--lg-red); }
 
 /* ── The panel (LoginPanel.jsx) ─────────────────────────────────────── */
-.lg .lg-panel { display: flex; flex-direction: column; justify-content: space-between; gap: 28px; padding: 8px 12px 0 20px; min-width: 0; }
-.lg .lg-panel-top { display: flex; flex-direction: column; gap: 26px; }
-.lg .lg-step { font-size: 10px; color: var(--lg-muted); }
-.lg .lg-title { margin: 0; font-size: clamp(64px, 7.8vw, 112px); line-height: 0.86; letter-spacing: -0.005em; }
+.lg .lg-panel { display: flex; flex-direction: column; padding: 14px 12px 16px 20px; min-width: 0; }
+.lg .lg-step { font-size: 12px; color: var(--lg-muted); }
+/* 138 px at 1440 (9.6vw), never wider than the column lets "to take" fit. */
+.lg .lg-title { margin: 16px 0 0; font-size: clamp(64px, 9.6vw, 138px); line-height: 0.83; letter-spacing: -0.005em; }
 .lg .lg-outline { color: transparent; -webkit-text-stroke: 1.6px var(--lg-text); }
 .lg .lg-title-lit { color: var(--lg-red); }
-.lg .lg-action { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
-.lg .lg-intro { margin: 0; font-size: 17px; line-height: 1.5; max-width: 440px; color: var(--lg-body); }
+.lg .lg-action { margin-top: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
+.lg .lg-intro { margin: 0; font-size: 20px; line-height: 1.45; max-width: 520px; color: var(--lg-body); }
 .lg .lg-intro b { color: var(--lg-text); }
 
 .lg .lg-alert {
   border: 1.5px solid var(--lg-text); border-left: 8px solid var(--lg-text); border-radius: 14px;
-  padding: 18px 20px; max-width: 460px; background: var(--lg-card);
+  padding: 18px 20px; max-width: 452px; box-sizing: border-box; background: var(--lg-card);
 }
 .lg .lg-alert-refused { border-left-color: var(--lg-red); }
-.lg .lg-alert-tag { font-size: 10px; color: var(--lg-muted); }
+.lg .lg-alert-tag { font-size: 11px; color: var(--lg-muted); }
 .lg .lg-alert-refused .lg-alert-tag { color: var(--lg-red-text); }
 .lg .lg-alert-title { margin: 6px 0; font-size: 40px; line-height: 0.95; }
-.lg .lg-alert-text { margin: 0; font-size: 15px; line-height: 1.5; color: var(--lg-body); }
+.lg .lg-alert-text { margin: 0; font-size: 16px; line-height: 1.5; color: var(--lg-body); }
 
-.lg .lg-signin { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-/* Google draws its button (40 px tall, pill) inside this box. */
-.lg .lg-gsi { width: 300px; min-height: 44px; display: flex; align-items: center; }
+/* The studio pass. The wrap leaves room above the card for the lanyard. */
+.lg .lg-pass-wrap { position: relative; margin-top: 14px; padding-top: 26px; width: 452px; max-width: 100%; }
+.lg .lg-lanyard { position: absolute; left: 50%; top: -12px; transform: translateX(-50%); }
+.lg .lg-pass {
+  position: relative; box-sizing: border-box; width: 100%;
+  border: 1.5px solid var(--lg-text); border-radius: 22px; background: var(--lg-pass);
+  padding: 30px 24px 24px; display: flex; flex-direction: column; gap: 18px;
+  box-shadow: 0 14px 0 -6px var(--lg-pass-under); /* the soft second edge */
+}
+.lg .lg-pass-slot {
+  position: absolute; left: 50%; top: 12px; width: 56px; height: 9px; transform: translateX(-50%);
+  border-radius: 999px; background: var(--lg-bg); border: 1.5px solid var(--lg-text);
+}
+.lg .lg-pass-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.lg .lg-pass-name { font-size: 38px; line-height: 1; }
+.lg .lg-pass-room { font-size: 11px; color: var(--lg-muted); }
+
+/* Google draws its button (40 px tall, pill) inside this box, up to 400 px.
+   color-scheme: light on THIS box only: Google's frame is a light page, and
+   a cross-site frame whose scheme differs from its parent's gets an opaque
+   white backdrop in Chrome (the white box in ink mode). Nowhere else. */
+.lg .lg-gsi { width: 400px; max-width: 100%; min-height: 44px; display: flex; align-items: center; color-scheme: light; }
 /* The locked "Checking your pass" pill, and the DEV preview's look-alike. */
 .lg .lg-locked, .lg .lg-standin {
-  box-sizing: border-box; height: 52px; min-width: 300px; padding: 0 22px;
+  box-sizing: border-box; height: 44px; width: 400px; max-width: 100%; padding: 0 22px;
   border: 1.5px solid var(--lg-text); border-radius: 999px; background: var(--lg-pill); color: var(--lg-text);
   font: 600 16px 'Vaani Archivo', system-ui, sans-serif;
-  display: inline-flex; align-items: center; justify-content: center; gap: 12px; box-shadow: 0 4px 0 var(--lg-line);
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px;
 }
 .lg .lg-locked { opacity: 0.55; cursor: wait; }
 .lg .lg-standin-g {
   width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--lg-muted);
   display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
 }
-.lg .lg-hint { font-size: 9px; color: var(--lg-faint); }
-.lg .lg-note { margin: 0; max-width: 440px; font-size: 14px; color: var(--lg-red-text); }
+.lg .lg-note { margin: 0; font-size: 15px; color: var(--lg-red-text); }
 
 .lg .lg-go {
   height: 52px; padding: 0 28px; border-radius: 999px; background: var(--lg-red); color: var(--lg-on-red);
@@ -161,12 +189,6 @@
   box-shadow: 0 4px 0 var(--lg-line);
 }
 .lg .lg-go-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--lg-on-red); }
-
-.lg .lg-facts {
-  list-style: none; margin: 0; padding: 16px 0 0; border-top: 1.5px solid var(--lg-text);
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; font-size: 10px; color: var(--lg-muted); line-height: 1.6;
-}
-.lg .lg-fact-n { color: var(--lg-text); }
 
 /* ── Wide / phone switches ──────────────────────────────────────────── */
 .lg .lg-phone-only { display: none; }
@@ -177,13 +199,14 @@
   .lg .lg-header { display: flex; justify-content: space-between; padding: 12px 18px; }
   .lg .lg-main { display: block; min-height: 0; padding: 16px 18px 0; }
   .lg .lg-door { height: 274px; }
-  .lg .lg-panel { padding: 22px 0; gap: 18px; }
-  .lg .lg-panel-top { gap: 18px; }
-  .lg .lg-title { font-size: 72px; }
-  .lg .lg-intro { font-size: 15px; }
+  .lg .lg-header-end { gap: 12px; }
+  .lg .lg-panel { padding: 22px 0 28px; }
+  .lg .lg-title { font-size: clamp(56px, 17vw, 96px); }
+  .lg .lg-action { margin-top: 18px; }
+  .lg .lg-intro { font-size: 17px; }
   .lg .lg-alert-title { font-size: 32px; }
-  .lg .lg-signin, .lg .lg-signin > div, .lg .lg-gsi, .lg .lg-locked, .lg .lg-standin { width: 100%; min-width: 0; }
-  .lg .lg-facts { display: none; }
+  .lg .lg-pass-name { font-size: 32px; }
+  .lg .lg-pass { padding: 28px 18px 20px; }
 }
 
 /* ── Motion: none of it under reduced motion ────────────────────────── */

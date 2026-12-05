@@ -12,7 +12,9 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { CURSOR_HOTSPOT, HERO, IMAGES, PALETTE, PRELOADER, TAPE } from './landingContent.js';
+import { PRELOADER } from './landingContent.js';
+import { landingVars } from './landingVars.js';
+import useInkMode from '../talk/useInkMode.js';
 import useReducedMotion from './useReducedMotion.js';
 import Preloader from './Preloader.jsx';
 import SiteNav from './SiteNav.jsx';
@@ -29,19 +31,6 @@ import Footer from './Footer.jsx';
 import './landing.css';
 import './tape.css';
 import './sections.css';
-
-// PALETTE.paperDeep -> --lp-paper-deep, and so on. The stylesheets use only
-// these variables, so every colour still comes from landingContent.js.
-const kebab = (s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-const PAGE_VARS = {
-  ...Object.fromEntries(Object.entries(PALETTE).map(([k, v]) => [`--lp-${kebab(k)}`, v])),
-  // The scissors cursor over the tape: image, hotspot, then a fallback.
-  '--lp-cursor': `url("${IMAGES.cursor}") ${CURSOR_HOTSPOT.x} ${CURSOR_HOTSPOT.y}, crosshair`,
-  '--lp-letter-step': `${HERO.letterStepS}s`,
-  '--lp-tape-h': `${TAPE.heightPx}px`,
-  '--lp-pre-delay': `${PRELOADER.liftStartS}s`,
-  '--lp-pre-lift': `${PRELOADER.liftS}s`,
-};
 
 // sessionStorage can throw (private windows, blocked site data); then we
 // cannot remember, and the loader simply plays again.
@@ -64,6 +53,9 @@ export default function LandingPage() {
   // stops the signal chain's running dot (.lp-paused in sections.css).
   const [paused, setPaused] = useState(false);
   const togglePause = useCallback(() => setPaused((p) => !p), []);
+  // Paper / Ink: the same switch and saved setting as /talk. Its --tk-*
+  // style is not used: the landing has its own palettes (landingVars.js).
+  const { ink, toggleInk } = useInkMode();
 
   useEffect(() => {
     if (!playPreloader) return;
@@ -81,7 +73,7 @@ export default function LandingPage() {
   return (
     // .lp is its own scroll container: the app's global CSS sets
     // body { overflow: hidden }, so the page cannot scroll the body.
-    <div className={paused ? 'lp lp-paused' : 'lp'} style={{ ...PAGE_VARS, '--lp-lead': `${leadS}s` }}>
+    <div className={paused ? 'lp lp-paused' : 'lp'} style={{ ...landingVars(ink), '--lp-lead': `${leadS}s` }}>
       {/* Paper grain over everything. Decorative, and pointer-events: none
           in CSS so it never blocks a click. */}
       <svg className="lp-grain" aria-hidden="true">
@@ -96,7 +88,8 @@ export default function LandingPage() {
           scrolls .lp to this element, and a scroll container never scrolls
           to reveal itself. */}
       <div id="top" inert={showPreloader}>
-        <Hero reducedMotion={reducedMotion} leadS={leadS} paused={paused} onTogglePause={togglePause} />
+        <Hero reducedMotion={reducedMotion} leadS={leadS} paused={paused} onTogglePause={togglePause}
+          ink={ink} onToggleInk={toggleInk} />
         <main>
           <CutBand />
           <Ticker />

@@ -64,6 +64,10 @@
 .lp button { font: inherit; color: inherit; }
 .lp img { display: block; max-width: 100%; }
 .lp .lp-on-ink { background: var(--lp-ink); color: var(--lp-paper); --lp-focus: var(--lp-red); }
+/* The always-dark pieces keep their light-on-dark pair in ink mode too.
+   --lp-paper / --lp-ink are reset to --lp-band-*: on paper those equal
+   paper and ink (no change); in ink mode the page swaps, these do not. */
+.lp :is(.lp-on-ink, .lp-tape, .lp-nav, .lp-pre, .lp-dial) { --lp-paper: var(--lp-band-paper); --lp-ink: var(--lp-band-ink); }
 
 /* Visible keyboard focus on every link and button: ink on paper, red on
    ink, so the ring always has at least 3:1 contrast with what is behind it. */
@@ -158,6 +162,11 @@
 }
 .lp .lp-brand { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .lp .lp-header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.lp .lp-theme {
+  width: 44px; height: 44px; flex: none; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--lp-ink); background: transparent; color: var(--lp-ink);
+  display: inline-flex; align-items: center; justify-content: center;
+}
 .lp .lp-onair { font-size: 11px; color: var(--lp-muted); white-space: nowrap; }
 .lp .lp-onair .lp-dot { margin-right: 8px; }
 

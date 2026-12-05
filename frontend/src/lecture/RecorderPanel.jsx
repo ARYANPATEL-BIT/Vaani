@@ -120,7 +120,7 @@ export default function RecorderPanel({ lecture, source, onSource, onFinished })
                     {' · '}{T.waiting(stats.waiting)}
                     {/* aria-hidden: the line is read out when it changes, and a
                         number ticking every second would be read out each time.
-                        Left out while ending: "End lecture" then sends on its
+                        Left out while ending: "End observation" then sends on its
                         own pauses, not on the retry timer. */}
                     {state !== 'ending' && retryIn !== null && <span aria-hidden="true">, {T.retryIn(retryIn)}</span>}
                   </span>

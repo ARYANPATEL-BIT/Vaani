@@ -1,6 +1,7 @@
 /**
  * loginContent.js -- every word and colour on the /login page, from the
- * design in docs/design/login-studio-door/. Components only read from here.
+ * design in docs/design/login-studio-door/ (right side: docs/design/login-v2/,
+ * "Sign in v4"). Components only read from here.
  *
  * Two palettes, like the Studio (/talk): PAPER (light) and INK (the app's
  * dark theme, data-theme="dark" on <html>). LoginPage.jsx picks one. The
@@ -31,6 +32,8 @@ export const PAPER = {
   '--lg-line': '#141312',     // the hard shadow under the pills
   '--lg-pill': '#FFFFFF',     // the locked pill and the DEV stand-in for Google's button
   '--lg-door-edge': '#141312', // the door's outline: invisible on paper
+  '--lg-pass': '#FBF8F2',     // the studio pass card
+  '--lg-pass-under': '#CFC6B6', // the pass's soft second edge
   '--lg-grain': '0.08',
 };
 
@@ -49,6 +52,8 @@ export const INK = {
   '--lg-on-red': STUDIO_INK.onRed,
   '--lg-line': STUDIO_INK.line,
   '--lg-pill': STUDIO_INK.bg, // looks like Google's filled_black button
+  '--lg-pass': '#1F1D1A',     // the pass: a shade above the page, like the alert
+  '--lg-pass-under': STUDIO_INK.line,
   '--lg-grain': STUDIO_INK.grain,
 };
 
@@ -56,18 +61,21 @@ export const TEXT = {
   file: 'File 000 — sign in',
   back: '← Back to the landing page',
   backShort: '← Home',
-  clock: 'IST',
+  ink: 'Ink mode',            // the header toggle's label names what a click does
+  paper: 'Paper mode',
   room: 'Room 01 · Vaani',
   timecode: '00:00.00',
-  title: ['Sign in', 'to go', 'on air.'],
-  intro: 'Vaani is invite-only while we build it. Use the Google account that is on the guest list. The mic stays off until you are in.',
+  // The last line is outlined ("the mic"); the full stop after it is red.
+  title: ['Sign in', 'to take', 'the mic', '.'],
+  intro: 'Vaani is invite-only while we build it. Use the Google account on the guest list. The mic stays off until you are in.',
   introShort: 'Invite-only while we build it. Use the Google account on the guest list.',
   checking: 'Google said yes. Now checking your name against the guest list',
   checkingButton: 'Checking your pass',
   onAir: ["You're in, ", '. Opening the studio'],
   goToStudio: 'Go to the studio →',
-  facts: ['Invite-only guest list', 'Stays signed in for 7 days', 'Sign out from the rail any time'],
-  footer: ['Signed by Google · session cookie, httpOnly', 'Vaani · CPU-first voice agent'],
+  pass: 'Studio pass',
+  passRoom: 'Room 01',
+  footer: ['Signed by Google · session cookie, HttpOnly · sign out from the rail any time', 'Vaani · CPU-first voice agent'],
   noClientId: 'Sign-in is not set up in this copy of the app: VITE_GOOGLE_CLIENT_ID is empty in frontend/.env.local.',
   googleFailed: "Google's sign-in button did not load. Check your connection and reload the page.",
   doorLabel: 'Studio door',
@@ -75,12 +83,13 @@ export const TEXT = {
   lampOn: 'On-air lamp, lit',
 };
 
-/** Per view: the door's status, the mic line, the step and the button hint. */
+/** Per view: the door's status, the mic line and the step. (v4 dropped the
+ *  hint under Google's button: the pass holds only its name and the button.) */
 export const VIEWS = {
-  off: { door: 'standby', mic: '01 You · mic off until you sign in', step: 'Studio access · step 1 of 2', hint: "Google's own button, rendered by Google", hintShort: "Google's own button · stays signed in 7 days" },
-  checking: { door: 'checking pass', mic: '01 You · mic off · checking', step: 'Studio access · step 2 of 2', hint: 'Button locked so you cannot sign in twice' },
-  refused: { door: 'refused', mic: '01 You · mic stays off', step: 'Studio access · step 1 of 2', hint: "Opens Google's account picker" },
-  error: { door: 'no line', mic: '01 You · mic stays off', step: 'Studio access · step 1 of 2', hint: "Google's own button, rendered by Google" },
+  off: { door: 'standby', mic: '01 You · mic off until you sign in', step: 'Studio access · step 1 of 2' },
+  checking: { door: 'checking pass', mic: '01 You · mic off · checking', step: 'Studio access · step 2 of 2' },
+  refused: { door: 'refused', mic: '01 You · mic stays off', step: 'Studio access · step 1 of 2' },
+  error: { door: 'no line', mic: '01 You · mic stays off', step: 'Studio access · step 1 of 2' },
   onair: { door: 'on air', mic: '01 You · mic ready', step: 'Studio access · step 2 of 2' },
 };
 
