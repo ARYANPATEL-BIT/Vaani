@@ -32,7 +32,9 @@ from vaani.config import DbSettings, Settings  # noqa: E402
 PLAN = {
     "title": "Newton's laws (synthetic test lecture)",
     "subject": "Physics",
-    "audience": "Class 9 A",
+    "purpose": "classroom",
+    "audience": "class 9 physics",
+    "expectations": "students can explain and apply all three of newton's laws",
     "scheduled_start": "2026-12-03T10:00:00",
     "scheduled_end": "2026-12-03T10:03:00",
     "topics": [

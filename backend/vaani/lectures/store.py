@@ -65,10 +65,11 @@ class LectureStore:
     async def create(self, lecture: dict, topics: list[dict]) -> None:
         statements: list[Statement] = [
             (
-                "INSERT INTO lectures (id, owner_email, title, subject, audience, "
-                "scheduled_start, scheduled_end, status, created_at) VALUES "
-                "(:id, :owner_email, :title, :subject, :audience, "
-                ":scheduled_start, :scheduled_end, 'recording', :created_at)",
+                "INSERT INTO lectures (id, owner_email, title, subject, purpose, "
+                "audience, expectations, scheduled_start, scheduled_end, status, "
+                "created_at) VALUES (:id, :owner_email, :title, :subject, :purpose, "
+                ":audience, :expectations, :scheduled_start, :scheduled_end, "
+                "'recording', :created_at)",
                 lecture,
             )
         ]
@@ -88,7 +89,7 @@ class LectureStore:
 
     async def list_for(self, owner: str) -> list[dict]:
         return await self._read(
-            "SELECT id, title, subject, audience, status, scheduled_start, "
+            "SELECT id, title, subject, purpose, audience, status, scheduled_start, "
             "created_at FROM lectures WHERE owner_email = :owner "
             "ORDER BY created_at DESC",
             owner=owner,

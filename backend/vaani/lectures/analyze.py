@@ -1,50 +1,57 @@
-"""Lecture analysis: the transcript and the plan in, the report out.
+"""Vaani Observe analysis: the transcript and the plan in, the report out.
 
 Runs once per lecture, after `finish` and after every chunk is done or
-failed (transcribe.py starts it). The six steps of the design (LLD section 7):
+failed (transcribe.py starts it). Three model stages around one code stage
+(LLD section 7, learning doc 30):
 
-  1 timing and dead time         code     metrics.timing
-  2 topic of each segment        model    one request per window
-  3 minutes and coverage         code     metrics.topic_minutes
-  4 questions and their outcome  model    one request per window
-  5 open items                   code     deferred questions, plus those
-                                          carried from earlier lectures
-  6 evidence check               code     metrics.check_labels / check_question
+  stage 1  structure   model, 1 request    structure.py  topic per segment,
+                       (or one per window)               Q&A pairs
+  facts                code only           metrics.py    minutes, shares,
+                                                         coverage, timeline,
+                                                         pauses, late start
+  stage 2  judge       model, 1 request    judge.py      per topic: depth,
+                       per topic with                    points, Q&A verdicts,
+                       segments                          tips; mismatch in code
+  stage 3  notes       model, 1 request    notes.py      key points per topic,
+                                                         strengths, improvements
 
-plus raised voice (code, metrics.raised_voice) and untranscribed gaps.
+So a report costs at most 2 + (topics with segments) requests when the
+transcript fits in one stage 1 request, plus at most one retry each
+(model.py). Requests run one at a time, paced process-wide.
 
-A model reply is parsed and validated against its pydantic shape
-(prompts.py). An invalid reply gets ONE retry with the error attached; a
-second failure fails that step only: the report says which section is
-missing (report["errors"]) and every other section is still filled in.
+Failure isolation: a failed stage 1 leaves the facts that need no model
+(timing, timeline, pauses, raised voice) and skips stages 2 and 3, because
+they judge the structure stage 1 finds. A failed stage 2 request costs only
+its topic ("assessment_unavailable"). A failed stage 3 costs only the key
+points and the overall section: the notes' Q&A list is built in code from
+the transcript and stage 2's verdicts, with no request of its own.
+report["errors"] names each failure.
+
+The report (version 2, docs/contracts.md section 5) has three sections:
+measured (computed in code from the transcript and stage 1's labels),
+ai_assessment (model opinions) and notes (the model's key points, and the
+Q&A list from our transcript). Every object the model wrote carries
+"ai_generated": true; the Q&A list's entries carry false.
 """
 
 import asyncio
 import json
 import logging
-from contextlib import aclosing
 from time import perf_counter
 
-from pydantic import BaseModel, ValidationError
-
 from vaani.config import LectureSettings, Settings
-from vaani.lectures import metrics, prompts
+from vaani.lectures import judge, metrics, notes, structure
+from vaani.lectures.model import Cancelled, ModelCaller, Pacer, StepFailed
 from vaani.lectures.store import LectureStore
-from vaani.providers.base import LLMProvider, Message, ProviderError
+from vaani.providers.base import LLMProvider
 from vaani.providers.chain import build_chain
-from vaani.spend import RequestCap, SpendCapExceededError
+from vaani.spend import RequestCap
 
 log = logging.getLogger("vaani.lectures.analyze")
 
+REPORT_VERSION = 2
 # Shown with every report: what the transcript, and so the report, can see.
 NOTE = "only speech the microphone picked up clearly is analysed"
-# The model answers in its own words (prompts.Question.outcome); the report
-# says only what was found in the recording.
-OUTCOME_WORDS = {
-    "answered": "answer_found",
-    "deferred": "deferred",
-    "not_answered": "no_answer_found",
-}
 
 
 def build_analysis_llm(settings: Settings, cap: RequestCap) -> LLMProvider:
@@ -62,22 +69,16 @@ def build_analysis_llm(settings: Settings, cap: RequestCap) -> LLMProvider:
     return build_chain(settings.model_copy(update={"llm": llm}), cap)
 
 
-class StepFailed(Exception):
-    """A model step could not produce a valid answer. Message is for the
-    report: it names what failed, never a key or the transcript."""
-
-
-class Cancelled(Exception):
-    """The lecture was deleted, or the server is stopping."""
-
-
 class Analyzer:
     def __init__(
         self, store: LectureStore, cfg: LectureSettings, llm: LLMProvider | None
     ) -> None:
         self._store = store
         self._cfg = cfg
-        self._llm = llm  # None: [llm].enabled is false; model steps then fail
+        self._llm = llm  # None: [llm].enabled is false; model stages then fail
+        # One pacer for the process: two lectures analysed at once still
+        # share the provider's requests-a-minute limit.
+        self._pacer = Pacer(cfg.analysis_min_interval_s)
 
     async def run(self, lecture_id: str, cancel: asyncio.Event) -> None:
         """Analyse one lecture and store its report (status ready), or mark
@@ -98,9 +99,11 @@ class Analyzer:
             lecture_id, "ready", report_json=json.dumps(report)
         )
         log.info(
-            "lecture %s: report ready in %.0f ms (%d section errors, %d dropped)",
+            "lecture %s: report ready in %.0f ms, %d model requests "
+            "(%d section errors, %d dropped)",
             lecture_id,
             (perf_counter() - started) * 1000,
+            report["llm_calls"],
             len(report["errors"]),
             report["dropped_findings"],
         )
@@ -113,81 +116,83 @@ class Analyzer:
         segments = await self._store.segments(lecture_id)
         chunks = await self._store.chunks(lecture_id)
         cfg = self._cfg
+        caller = ModelCaller(self._llm, self._pacer)  # counts THIS lecture's
         errors: dict[str, str] = {}
         dropped = 0
+        carried = await self._carried_items(lecture)
 
-        # 1. Timing and dead time.
-        report: dict = {
-            "note": NOTE,
-            "timing": metrics.timing(lecture, segments, cfg),
-        }
-        groups = metrics.windows(
-            segments, cfg.window_minutes, cfg.window_overlap_minutes
-        )
-
-        # 2 + 3. Topic labels per window (model), minutes and coverage (code).
-        # A segment in an overlap is labelled by two windows: the later
-        # label replaces the earlier one (dict.update).
-        labels: dict[int, int] = {}
+        # Stage 1: structure (model).
+        found: structure.Found | None = None
         try:
-            for group in groups:
-                answer = await self._ask(
-                    prompts.topic_messages(topics, group),
-                    prompts.TopicLabels,
-                    cancel,
-                )
-                kept, lost = metrics.check_labels(
-                    [(x.segment_id, x.topic_idx) for x in answer.labels],
-                    {s["id"] for s in group},
-                    len(topics),
-                )
-                labels.update(kept)
-                dropped += lost
+            found = await structure.run(caller, topics, segments, carried, cfg, cancel)
+            dropped += found.dropped
+        except StepFailed as exc:
+            errors["structure"] = str(exc)
+
+        # Facts (code only). Without stage 1 there are no labels: the
+        # timeline has no topics, and the per-topic facts are null.
+        line = metrics.timeline(segments, found.labels if found else None, cfg.pause_s)
+        measured: dict = {
+            "timing": metrics.timing(lecture, segments, cfg),
+            "timeline": line,
+            "pauses": metrics.pauses(line, cfg.pause_s),
+            "topics": None,
+            "coverage": None,
+            "off_topic_minutes": None,
+            "questions": None,
+            "open_items": None,
+            "raised_voice": metrics.raised_voice(segments, cfg.loud_db_over_median),
+            "gaps_not_transcribed": metrics.gaps(chunks, cfg.chunk_seconds),
+        }
+        report: dict = {
+            "version": REPORT_VERSION,
+            "note": NOTE,
+            "measured": measured,
+            "ai_assessment": None,
+            "notes": None,
+        }
+        if found is not None:
             rows, coverage, off_topic = metrics.topic_minutes(
-                topics, labels, segments, cfg
+                topics, found.labels, segments, cfg
             )
-            report |= {
+            measured |= {
                 "topics": rows,
                 "coverage": coverage,
                 "off_topic_minutes": off_topic,
+                "questions": found.questions,
+                "open_items": metrics.open_items(
+                    lecture_id, found.questions, carried, found.addressed, segments
+                ),
             }
-        except StepFailed as exc:
-            errors["topics"] = str(exc)
-            report |= {"topics": None, "coverage": None, "off_topic_minutes": None}
-
-        # 4 + 5. Questions per window (model); open items (code).
-        carried = await self._carried_items(lecture)
-        questions: list[dict] = []
-        addressed: set[int] = set()
-        try:
-            texts = [item["text"] for item in carried]
-            for group in groups:
-                answer = await self._ask(
-                    prompts.question_messages(group, texts), prompts.Questions, cancel
-                )
-                window_ids = {s["id"] for s in group}
-                for q in answer.questions:
-                    if not metrics.check_question(q, window_ids):  # 6. evidence
-                        dropped += 1
-                        continue
-                    questions = metrics.merge_question(
-                        questions, _question_row(q, group)
-                    )
-                for i in answer.addressed_open_items:
-                    if 0 <= i < len(carried):
-                        addressed.add(i)
-                    else:
-                        dropped += 1
-            report["questions"] = sorted(questions, key=lambda q: q["at_ms"])
-            report["open_items"] = metrics.open_items(
-                lecture_id, questions, carried, addressed, segments
+            # Stage 2: judge each topic (model, one request per topic).
+            assessment, lost, failed = await judge.judge_all(
+                caller, lecture, rows, found.questions, segments, cfg, cancel
             )
-        except StepFailed as exc:
-            errors["questions"] = str(exc)
-            report |= {"questions": None, "open_items": None}
+            dropped += lost
+            errors |= failed
+            # Stage 3: key points and overall (model), from the results above
+            # only. The Q&A list is code: it stays even if stage 3 fails.
+            try:
+                points, overall, lost = await notes.write_notes(
+                    caller, lecture, measured, assessment, segments, cancel
+                )
+                dropped += lost
+            except StepFailed as exc:
+                errors["notes"] = str(exc)
+                points, overall = None, None
+            report["ai_assessment"] = assessment | {"overall": overall}
+            report["notes"] = {
+                "key_points": points,
+                "topics_not_found": coverage["not_found"],
+                "qa": notes.qa_list(
+                    found.questions,
+                    assessment["qa_verdicts"],
+                    segments,
+                    cfg.answer_excerpt_chars,
+                ),
+            }
 
-        report["raised_voice"] = metrics.raised_voice(segments, cfg.loud_db_over_median)
-        report["gaps_not_transcribed"] = metrics.gaps(chunks, cfg.chunk_seconds)
+        report["llm_calls"] = caller.calls
         report["dropped_findings"] = dropped
         report["errors"] = errors
         if dropped:
@@ -208,75 +213,9 @@ class Analyzer:
             lecture["audience"],
             lecture["created_at"],
         ):
-            for item in json.loads(row["report_json"]).get("open_items") or []:
+            report = json.loads(row["report_json"])
+            # Report v2 keeps them under "measured"; v1 at the top level.
+            for item in (report.get("measured") or report).get("open_items") or []:
                 key = (item["from_lecture_id"], tuple(item["question_segment_ids"]))
                 latest[key] = item
         return [item for item in latest.values() if item["status"] == "open"]
-
-    async def _ask(
-        self, messages: list[Message], shape: type[BaseModel], cancel: asyncio.Event
-    ):
-        """One model request, parsed into `shape`; one retry if invalid."""
-        if self._llm is None:
-            raise StepFailed("no language model: [llm].enabled is false")
-        reply = await self._complete(messages, cancel)
-        try:
-            return shape.model_validate_json(_json_part(reply))
-        except ValidationError as exc:
-            log.warning("invalid %s reply, retrying once", shape.__name__)
-            first_error = _short(exc)
-        retry = [
-            *messages,
-            Message("assistant", reply),
-            prompts.retry_message(first_error),
-        ]
-        reply = await self._complete(retry, cancel)
-        try:
-            return shape.model_validate_json(_json_part(reply))
-        except ValidationError as exc:
-            raise StepFailed(
-                f"the model's {shape.__name__} reply was invalid twice: {_short(exc)}"
-            ) from exc
-
-    async def _complete(self, messages: list[Message], cancel: asyncio.Event) -> str:
-        """The whole streamed reply as one string."""
-        started = perf_counter()
-        parts: list[str] = []
-        try:
-            async with aclosing(self._llm.stream(messages, cancel)) as chunks:
-                async for chunk in chunks:
-                    parts.append(chunk.text)
-        except (ProviderError, SpendCapExceededError) as exc:
-            raise StepFailed(f"language model request failed: {exc}") from exc
-        if cancel.is_set():
-            raise Cancelled  # a cancelled stream simply ends early
-        log.info(
-            "analysis request answered in %.0f ms", (perf_counter() - started) * 1000
-        )
-        return "".join(parts)
-
-
-def _json_part(reply: str) -> str:
-    """The reply from its first { to its last }: drops a ```json fence or a
-    sentence around the object, which models add despite being told not to."""
-    start, end = reply.find("{"), reply.rfind("}")
-    return reply[start : end + 1] if 0 <= start < end else reply
-
-
-def _short(exc: ValidationError) -> str:
-    """The first problem pydantic found, without echoing the reply's text."""
-    first = exc.errors(include_input=False)[0]
-    where = ".".join(str(p) for p in first["loc"]) or "reply"
-    return f"{where}: {first['msg']}"
-
-
-def _question_row(q: prompts.Question, group: list[dict]) -> dict:
-    by_id = {s["id"]: s for s in group}
-    return {
-        "outcome": OUTCOME_WORDS[q.outcome],
-        "asked_by": q.asked_by,
-        "asked_by_is_guess": True,  # no diarization in v1: the model's guess
-        "question_segment_ids": q.question_segment_ids,
-        "answer_segment_ids": q.answer_segment_ids,
-        "at_ms": by_id[q.question_segment_ids[0]]["start_ms"],
-    }

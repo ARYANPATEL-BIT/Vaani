@@ -1,7 +1,7 @@
 # Vaani: the whole system, as it is on `dev`
 
 This file describes the code on `dev` as it is today (after
-`feat/database`, `fix/frontend-demo`, `fix/cut-turn-race`, `feat/guardrails`, `feat/reply-language`, `feat/google-auth`, `feat/frontend-auth`, `feat/render-deploy`, `feat/lecture-mode-core` and `feat/lecture-quality`). It is built from the code, not from older learning
+`feat/database`, `fix/frontend-demo`, `fix/cut-turn-race`, `feat/guardrails`, `feat/reply-language`, `feat/google-auth`, `feat/frontend-auth`, `feat/render-deploy`, `feat/lecture-mode-core`, `feat/lecture-quality` and `feat/observe-analysis`). It is built from the code, not from older learning
 documents. If this file and the code disagree, the code is right and this file
 needs fixing. Every PR that changes the flow, the stack or the database updates
 this file in the same PR.
@@ -13,7 +13,7 @@ this file in the same PR.
 3. The server detects speech, decides when you have finished, transcribes it, asks a hosted language model for a reply and speaks the reply with a local voice.
 4. You can interrupt it (barge-in): once 200 ms of your speech is heard over it, it goes silent and listens to you. In push-to-talk mode (section d2) you press "speak" and "stop" instead, and a press interrupts it.
 5. Every session and turn is recorded in a SQLite file (section f), for latency statistics; nothing reads it back into a conversation. Phase 2's voice studio is built (section d3): you enrol your own voice and get a typed script back as audio in it, from a second server process; the lip-synced video is not built.
-6. Lecture mode's backend is built (section d4): upload a lecture recording, and the server transcribes it with timestamps and reports, against the lecture's plan, minutes per topic, topics not found in the recording, questions and how each was handled, dead time and raised voice. The agent never speaks in it. Its browser page is built too (`/lecture`, section d4).
+6. Lecture mode, called **Vaani Observe** in docs and user-facing text (the code keeps the `lectures` names), is built (section d4): upload a lecture recording, and the server transcribes it with timestamps and reports, against the lecture's plan, audience and expectations, what code measured (minutes per topic, topics not found in the recording, a timeline of speech and pauses, questions and how each was handled, dead time and raised voice) and, apart from that and marked as AI, a per-topic assessment and notes from three model stages. The agent never speaks in it. Its browser page is built too (`/lecture`, section d4).
 
 ## b. The stack
 
@@ -55,7 +55,7 @@ From the user's voice in the mic to the agent's voice in the speaker. "Turn"
 means one user utterance; its `turn_id` is made when speech starts, and the
 transcript, the reply text and the reply audio all carry it.
 
-0. **Server start.** File: `backend/vaani/app.py`. What: loads the Silero model (checks its sha256), loads and warms up Whisper (or, with `[asr].engine = "groq"`, never imports faster-whisper and only checks that `VAANI_GROQ_API_KEY` is set and partials are off, `asr/__init__.py`), builds the provider chain (refuses to start if a listed provider has no API key) loads every persona's two Piper voices, and opens the SQLite database (`db.py`): a file that cannot be opened stops the server, naming `[db].enabled = false`; then starts the one database writer thread. When: once, when the server starts; every session shares these. Database query (`db.py`, `open_db`): `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`, `PRAGMA user_version` (must be 0, 1 or 2), then every migration script above the file's version (feat/lecture-mode-core): `vaani/schema.sql` for a new file (`CREATE TABLE IF NOT EXISTS sessions (...)`, `CREATE TABLE IF NOT EXISTS turns (...)`, `CREATE INDEX IF NOT EXISTS turns_by_session ON turns(session_id)`, `PRAGMA user_version = 1`), then `vaani/schema_v2.sql` (section f), which ends `PRAGMA user_version = 2`. With `[lecture].enabled` and `[db].enabled` the lecture router is mounted, and at startup the lecture worker re-queues every chunk still `queued` (section d4). Before all of that, with `[auth] enabled = true`, `check_settings` (`auth.py`) refuses to start if `VAANI_AUTH__GOOGLE_CLIENT_ID` or `VAANI_AUTH__SESSION_SECRET` is missing (or the secret is under 32 characters), or the allowlist or origin list is empty, naming the variable, never its value.
+0. **Server start.** File: `backend/vaani/app.py`. What: loads the Silero model (checks its sha256), loads and warms up Whisper (or, with `[asr].engine = "groq"`, never imports faster-whisper and only checks that `VAANI_GROQ_API_KEY` is set and partials are off, `asr/__init__.py`), builds the provider chain (refuses to start if a listed provider has no API key) loads every persona's two Piper voices, and opens the SQLite database (`db.py`): a file that cannot be opened stops the server, naming `[db].enabled = false`; then starts the one database writer thread. When: once, when the server starts; every session shares these. Database query (`db.py`, `open_db`): `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`, `PRAGMA user_version` (must be 0 to 4), then every migration script above the file's version (feat/lecture-mode-core): `vaani/schema.sql` for a new file (`CREATE TABLE IF NOT EXISTS sessions (...)`, `CREATE TABLE IF NOT EXISTS turns (...)`, `CREATE INDEX IF NOT EXISTS turns_by_session ON turns(session_id)`, `PRAGMA user_version = 1`), then `vaani/schema_v2.sql` (section f), which ends `PRAGMA user_version = 2`. With `[lecture].enabled` and `[db].enabled` the lecture router is mounted, and at startup the lecture worker re-queues every chunk still `queued` (section d4). Before all of that, with `[auth] enabled = true`, `check_settings` (`auth.py`) refuses to start if `VAANI_AUTH__GOOGLE_CLIENT_ID` or `VAANI_AUTH__SESSION_SECRET` is missing (or the secret is under 32 characters), or the allowlist or origin list is empty, naming the variable, never its value.
 0b. **Sign in.** Files: `backend/vaani/auth.py` (`google_sign_in`, `verify_google`, `sign_cookie`), `app.py` (CORS). What: the browser posts the ID token Google's button gave it to `POST /auth/google`. The route refuses an `Origin` not in `[auth] allowed_origins` (`AUTH_BAD_ORIGIN`); checks the token with google-auth on a worker thread (`asyncio.to_thread`: google-auth downloads Google's certificates on every call, with our 5 s timeout), giving `AUTH_INVALID_TOKEN` (401) or `AUTH_UNAVAILABLE` (503); requires `email_verified` (`AUTH_EMAIL_UNVERIFIED`) and the lowercased email in `[auth] allowed_emails` (`AUTH_NOT_ALLOWED`); then sets the `vaani_session` cookie: `sub|email|expiry|name`, base64url, plus an HMAC-SHA256 under the session secret. `GET /auth/me` returns `{email, name}` or 401 `AUTH_REQUIRED`; `POST /auth/logout` clears the cookie. Browser side (feat/login-page): `/login` (`frontend/src/login/LoginPage.jsx`) first asks `GET /auth/me` and goes on to `/talk` if already in (or if auth is off: `{email: null}`); otherwise it shows Google's button (`GoogleButton.jsx`), posts the token it gets, and turns the answer into a view (`loginState.js`: onair, refused or error). On air, it opens `/talk` after 1.5 s (`LOGIN_ONAIR_HOLD_MS`). Before `/talk` or any sidebar page is drawn, the gate (`frontend/src/login/requireSignIn.js`, a React Router loader wired in `src/router.jsx`) asks `GET /auth/me`: 401 sends the visitor to `/login`; a user, or nulls when auth is off, is handed to the page; no answer within 5 s (`AUTH_CHECK_TIMEOUT_MS`), or a 5xx, lets the visitor in as nobody. The sidebar, the `/talk` rail and the phone sheet show that user's name and initial ("Operator" when auth is off) and a Sign out that posts `/auth/logout`, then opens `/login`; with auth off there is no Sign out. The public landing page's header (`frontend/src/landing/HeaderAuth.jsx`, from `Hero.jsx`'s own `GET /auth/me`) shows the first name and a Log out button when signed in (Log out posts `/auth/logout`, asks `/auth/me` again and stays on `/`), nothing when auth is off, and a Sign in link for anything else, a 401, a 5xx, the dev proxy's 502 or no answer within 5 s (fix/language-and-login; before, only a 401 showed it). If the `/ws/session` handshake fails before the socket opens, `useAudioCapture.js` asks `/auth/me`: 401 opens `/login`, anything else shows the usual connection error. When: before the first session, then about once every `cookie_days` (7). Database query: none.
 1. **Connect.** File: `frontend/src/hooks/useAudioCapture.js`, called from `src/pages/ConversationPage.jsx`. What: asks for the mic with echo cancellation, noise suppression and auto gain on, opens an `AudioContext` at 16 kHz, loads the worklet, opens the WebSocket to `/ws/session` and sends `session.start` with the persona, the input mode chosen in the page's mode picker (`vad` or `ptt`), the reply language chosen in its "Reply" picker (`any`, `en` or `hi`, protocol v0.10; the message is built by `buildSessionStart` in `src/turnState/turnContracts.js`) and the audio format. The UI then follows the mode and the reply language `session.started` confirms. The mic part (permission, `AudioContext`, worklet) is built and taken apart by `src/hooks/micGraph.js` (feat/sign-and-text-input), so a session can also open without it: see section d5 step 0a. When: the user clicks Talk on the conversation page (`/talk`; the landing page at `/` links there). Database query: none.
 2. **Session start.** File: `backend/vaani/gateway.py`. What: before accepting the socket, `handshake_refusal` (`auth.py`) checks the `Origin` header is in `[auth] allowed_origins` and the `vaani_session` cookie is signed, unexpired and for an email still on the allowlist; if not, the gateway closes before `accept()`, uvicorn answers HTTP 403 and no socket opens (protocol v0.11; 0.017 ms p50, `docs/findings/google-auth/handshake_20261116.txt`). Then it checks the audio format matches `config.toml`, the persona is a key of `[personas]`, and it is one this server serves (`served_personas`; otherwise `PERSONA_NOT_SERVED`, protocol v0.12, and no session starts) (an unknown `mode` or `reply_language` already failed validation in `protocol.py`: `BAD_MESSAGE`), then creates the `Session` (`session.py`, which keeps the mode and the reply language for the whole session), its `Telemetry` and its `TurnPipeline` (`turns.py`) with the persona's voices and its `TurnLog` (`turn_log.py`), and replies `session.started`, which echoes the mode and the reply language. A second `session.start` gets the same `session.started` and changes nothing. When: once per connection. Database query (queued by `TurnLog.__init__`, `turn_log.py`; run by the writer thread): `INSERT INTO sessions (id, started_at, persona, mode) VALUES (:id, :started_at, :persona, :mode)`.
@@ -144,7 +144,7 @@ in `studio/`). The voice agent never calls it and is not changed by it. Routes:
    embedding, consent, generated audio) and any pending phrase. `provenance.jsonl` keeps its
    lines: they hold no voice data, and the daily cap is counted from them.
 
-## d4. Lecture mode (LECTURE API v0.2)
+## d4. Lecture mode, Vaani Observe (LECTURE API v0.3)
 
 Listen only: the agent never speaks. HTTP routes, not the WebSocket: the live voice path
 (`gateway.py`, `turns.py`, barge-in, TTS) is not touched. Routes:
@@ -154,7 +154,9 @@ browser page `/lecture` is build step 2 (item 6; `feat/lecture-mode-ui`, learnin
 
 1. **Create.** `POST /api/lectures` (`lectures/api.py`). A router dependency checks the cookie
    (and, for anything but GET, the Origin) before the body is read. The plan is stored with the
-   owner's email. Database query: `INSERT INTO lectures (...)` and one `INSERT INTO lecture_topics`
+   owner's email, the purpose (`classroom` only, a pydantic `Literal`), the audience and the
+   expectations (at most `[lecture].max_expectations_chars`, 1000; at most `max_topics`, 12, topics;
+   feat/observe-analysis). Database query: `INSERT INTO lectures (...)` and one `INSERT INTO lecture_topics`
    per topic, one transaction, through the writer thread; the route waits for the commit
    (`DbWriter.submit`, `lectures/store.py`).
 2. **Audio in.** `POST /api/lectures/{id}/upload`: the raw body is streamed to
@@ -176,15 +178,26 @@ browser page `/lecture` is build step 2 (item 6; `feat/lecture-mode-ui`, learnin
    (`keep_audio = false`). A failure is retried once after `retry_delay_s`, then the chunk is
    `failed` and the report shows its stretch as a gap.
 4. **Finish.** `POST .../finish` sets `processing`. When no chunk is `queued`, the worker starts
-   `lectures/analyze.py`: timing and dead time (code, `metrics.py`); per 10-minute window (each
-   also repeating the previous window's last `window_overlap_minutes`, 2), a topic
-   label for every segment (model); minutes and coverage (code); per window, the questions and
-   their outcome, and which carried-over open questions were addressed (model), one finding per
-   question when two windows both found it (the later one, `metrics.merge_question`); open items (code);
-   the evidence check drops any label or question citing a segment outside that window (code);
-   raised voice, 12 dB over the median (code). Model replies are validated with pydantic, one
-   retry, then that section is `null` with the reason in `errors`. Database query:
-   `UPDATE lectures SET status = 'ready', report_json = ...`.
+   `lectures/analyze.py` (feat/observe-analysis, learning doc 30), which runs, one request at a time,
+   each paced at least `analysis_min_interval_s` (6 s) after the last across the process
+   (`lectures/model.py`, which also gives every request one retry and counts them):
+   **stage 1, structure** (`lectures/structure.py`): the whole transcript in one model request when
+   its size (characters / 4) is under `stage1_max_tokens` (30,000), else one per 10-minute window
+   with a 2-minute overlap (one finding per question, `metrics.merge_question`); the model gives a
+   topic for every segment and the Q&A pairs (outcome, topic), and which carried-over open questions
+   were addressed. **Facts** (code, `metrics.py`): timing and late start, dead time, the timeline of
+   speech blocks and pauses (`pause_s`, 20), minutes, share and coverage per topic, off-topic minutes,
+   open items, raised voice. **Stage 2, judge** (`lectures/judge.py`): one request per topic that has
+   segments, with only that topic's lines, its Q&A pairs, the audience and the expectations; code
+   computes the time mismatch from the model's suggested minutes (`mismatch_ratio`, 0.5).
+   **Stage 3, notes** (`lectures/notes.py`): one request on the results above, never the transcript,
+   for key points per topic, strengths and improvements; the notes' Q&A list is built in code, the
+   teacher's answer copied from the transcript (cut at `answer_excerpt_chars`, 300).
+   Every stage's evidence check drops a claim citing a segment it was not given. A failed stage 1
+   skips stages 2 and 3; a failed topic is `assessment_unavailable`; a failed stage 3 leaves no
+   key points. At most 2 + (topics with segments) requests plus one retry each; the count is logged
+   and stored as `llm_calls`. Database query: `UPDATE lectures SET status = 'ready', report_json = ...`
+   (report version 2: `measured`, `ai_assessment`, `notes`).
 5. **Read and delete.** `GET /api/lectures`, `GET .../{id}` (plan, chunk counts, report),
    `GET .../{id}/transcript`. Someone else's id answers `LECTURE_NOT_FOUND`. `DELETE` cancels the
    lecture's work, deletes its rows from all four tables and its audio folder.
@@ -285,8 +298,9 @@ a phone).
 
 SQLite, one file: `[db].path` in `config.toml` (`backend/data/vaani.db`, gitignored).
 WAL mode (a write is appended to a side file, so a reader can read while the server
-writes). Schema in `backend/vaani/schema.sql` (v1), `schema_v2.sql` (v2, lecture mode) and
-`schema_v3.sql` (v3, `turns.input`), version 3 in `PRAGMA user_version`; `db.py`'s `MIGRATIONS` runs each script once, in order.
+writes). Schema in `backend/vaani/schema.sql` (v1), `schema_v2.sql` (v2, lecture mode),
+`schema_v3.sql` (v3, `turns.input`) and `schema_v4.sql` (v4, `lectures.purpose` and
+`expectations`), version 4 in `PRAGMA user_version`; `db.py`'s `MIGRATIONS` runs each script once, in order.
 Every write runs on ONE writer thread (`DbWriter`, `db.py`), in the order queued; the
 event loop only queues. A failed write logs a warning (statement and error, never the
 row's text) and the writer goes on. `[db].enabled = false` runs without it.
@@ -295,7 +309,7 @@ Tables: `sessions` (id, started_at, ended_at, persona, mode, end_reason) and `tu
 (id, session_id, turn_index, outcome, user_text, user_script, reply_script,
 reply_generated, reply_heard, llm_provider, llm_model, error_code, and five timings in
 ms: end_to_asr_ms, asr_ms, llm_first_token_ms, tts_first_chunk_ms,
-end_to_first_audio_ms; since v3 `input`, `'voice'` or `'text'`). Since v2: `lectures` (id, owner_email, title, subject, audience,
+end_to_first_audio_ms; since v3 `input`, `'voice'` or `'text'`). Since v2: `lectures` (id, owner_email, title, subject, audience, since v4 purpose and expectations,
 scheduled_start, scheduled_end, recording_started_at, status, error, report_json,
 created_at), `lecture_topics`, `lecture_chunks` and `lecture_segments` (text, times,
 language and loudness; never audio). Column meanings are in the comments of `schema.sql`
@@ -309,6 +323,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 | sessions, turns | `schema.sql`: `CREATE TABLE IF NOT EXISTS ...`, `CREATE INDEX IF NOT EXISTS turns_by_session ...`, `PRAGMA user_version = 1` | `db.py` `open_db` | Server start, version 0 only | Creates a new file's v1 tables |
 | lectures, lecture_topics, lecture_chunks, lecture_segments | `schema_v2.sql`: `BEGIN; CREATE TABLE ...; CREATE INDEX lectures_by_owner ...; PRAGMA user_version = 2; COMMIT;` | `db.py` `open_db` | Server start, version 1 only | One transaction: a crash halfway leaves v1, and the next start runs it again |
 | turns | `schema_v3.sql`: `BEGIN; ALTER TABLE turns ADD COLUMN input TEXT NOT NULL DEFAULT 'voice' CHECK (input IN ('voice', 'text')); PRAGMA user_version = 3; COMMIT;` | `db.py` `open_db` | Server start, version 2 only | `ALTER TABLE ADD COLUMN` keeps every row; the default marks the old ones `voice`, which they all were |
+| lectures | `schema_v4.sql`: `BEGIN; ALTER TABLE lectures ADD COLUMN purpose TEXT NOT NULL DEFAULT 'classroom'; ALTER TABLE lectures ADD COLUMN expectations TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 4; COMMIT;` | `db.py` `open_db` | Server start, version 3 only | No CHECK on `purpose`: SQLite cannot change a CHECK without rebuilding the table, and `caregiving` is to come; the API refuses other values |
 | lectures, lecture_topics | `INSERT INTO lectures ...`; `INSERT INTO lecture_topics ...` per topic | `lectures/store.py` `create` | `POST /api/lectures` | One transaction, so a plan is never half stored |
 | lecture_chunks | `INSERT OR IGNORE INTO lecture_chunks ... 'queued'` | `store.py` `add_chunks` | Upload or chunk | `OR IGNORE` makes a re-sent `seq` a no-op (idempotent) |
 | lecture_segments, lecture_chunks | `INSERT OR REPLACE INTO lecture_segments ... SELECT ... WHERE EXISTS (the chunk)` per segment; `UPDATE lecture_chunks SET status = 'done' ...` | `store.py` `finish_chunk` | A chunk is transcribed | One transaction; `WHERE EXISTS` leaves no orphan rows when the lecture was deleted mid-chunk |
@@ -356,5 +371,5 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - On Render the SQLite file (`backend/data/vaani.db`) is on a disk that is wiped whenever the instance stops: on every redeploy, restart, and spin-down after about 15 minutes idle. The server starts with an empty database each time (`open_db` creates the schema), so nothing breaks, but every recorded session and turn is lost.
 - Spend caps reset on every cold start: `RequestCap` counts per process (200 LLM and 200 Groq speech-to-text requests for live turns, and a separate 2,000 for lecture chunks since feat/lecture-quality), and a Render free instance is a new process after each spin-down. The real ceiling there is Groq's own free-tier rate limit on the shared key (HTTP 429), not our cap.
 - The browser still offers all three personas: its list is hardcoded in `frontend/src/talk/talkContent.js`. On Render only `default` is served, so picking tutor or support gets `PERSONA_NOT_SERVED` (protocol v0.12) shown in the error banner with the server's message. The frontend's `ERROR_CODES` list (`src/turnState/turnContracts.js`) does not have the new code yet; the banner falls back to the server's message.
-- Lecture mode (`backend-learning/27-lecture-mode.md`, `28-lecture-quality.md`) has been run only on a 169 s synthetic English lecture (Windows SAPI voices) on large-v3 on the GPU: `scripts/lecture_eval.py` passes 10 of 10 checks on it (`docs/findings/lecture-mode/eval_synthetic_20261203.txt`). Never on a real classroom, on Hindi or Hinglish speech, or on a lecture longer than one 10-minute analysis window. With `[asr].engine = "groq"` lectures were never sent to the real API; Groq's daily audio limit allows at most 8 lecture-hours a day, shared with live turns (doc 27). There are no browser pages yet.
+- Lecture mode (`backend-learning/27-lecture-mode.md`, `28-lecture-quality.md`, `30-observe-analysis.md`) has been run only on a 169 s synthetic English lecture (Windows SAPI voices) on large-v3 on the GPU: `scripts/lecture_eval.py` passes 12 of 12 checks on it with the three-stage analysis, 5 model requests (`docs/findings/lecture-mode/eval_synthetic_20261205.txt`, `report_v2_20261205.json`). The browser page still reads report v1 and does not send `purpose` or `expectations`, so creating a lecture from it fails until the frontend follows. Never on a real classroom, on Hindi or Hinglish speech, or on a lecture longer than one 10-minute analysis window. With `[asr].engine = "groq"` lectures were never sent to the real API; Groq's daily audio limit allows at most 8 lecture-hours a day, shared with live turns (doc 27). There are no browser pages yet.
 - When a local `frontend/dist` exists (it is gitignored, and left over from any `npm run build`), the local backend on :8000 also serves that build at `/`, possibly stale. Vite on :5173 is unaffected.

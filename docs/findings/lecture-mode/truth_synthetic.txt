@@ -4,6 +4,8 @@
 # answer (74.9-91.7 s), about 1.1 min of audio; second law 93.2-145.5 s, about
 # 0.8 min. The third law is only named in the deferral, never taught.
 lecture: ../../../backend/tests/fixtures/synthetic_lecture.webm
+audience: class 9 physics
+expectations: students can explain and apply all three of newton's laws
 plan:
   Newton's first law | 1
   Newton's second law | 1

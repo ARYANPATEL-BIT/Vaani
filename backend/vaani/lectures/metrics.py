@@ -13,7 +13,7 @@ import statistics
 from datetime import datetime, timedelta
 
 from vaani.config import LectureSettings
-from vaani.lectures.prompts import Question
+from vaani.lectures.prompts import QaPair
 
 MS_PER_MINUTE = 60_000
 
@@ -91,8 +91,10 @@ def topic_minutes(
     `labels` maps segment id -> topic idx (-1 off-topic). A segment the
     model left unlabelled counts as off-topic. A topic's minutes are the sum
     of its segments' durations (speech time, not wall-clock time between
-    them).
+    them). Its share of the session is those minutes over the session's
+    length, first speech to last (timing's actual_minutes), as a percentage.
     """
+    session_ms = segments[-1]["end_ms"] - segments[0]["start_ms"] if segments else 0
     spent = {t["idx"]: 0 for t in topics}
     ids: dict[int, list[int]] = {t["idx"]: [] for t in topics}
     off_topic_ms = 0
@@ -123,6 +125,9 @@ def topic_minutes(
                 "name": t["name"],
                 "planned_minutes": planned,
                 "actual_minutes": actual,
+                "share_of_session_pct": (
+                    round(100 * spent[t["idx"]] / session_ms, 1) if session_ms else 0.0
+                ),
                 "status": status,
                 "segment_ids": ids[t["idx"]],
             }
@@ -135,6 +140,52 @@ def topic_minutes(
         ],
     }
     return rows, coverage, minutes(off_topic_ms)
+
+
+def timeline(
+    segments: list[dict], labels: dict[int, int] | None, pause_s: float
+) -> list[dict]:
+    """The whole session in order: speech blocks and the pauses between them.
+
+    A pause is a gap of at least pause_s between two segments. A speech block
+    is a run of segments with no pause inside it and, once stage 1 has
+    labelled them (`labels` not None), the same topic: a change of topic
+    starts a new block. Without labels every block's topic_idx is None.
+    """
+    pause_ms = pause_s * 1000
+    out: list[dict] = []
+    block: dict | None = None
+    for s in segments:
+        topic = None if labels is None else labels.get(s["id"], -1)
+        if block is not None and s["start_ms"] - block["end_ms"] >= pause_ms:
+            out.append(block)
+            out.append(
+                {"kind": "pause", "start_ms": block["end_ms"], "end_ms": s["start_ms"]}
+            )
+            block = None
+        elif block is not None and block["topic_idx"] != topic:
+            out.append(block)
+            block = None
+        if block is None:
+            block = {
+                "kind": "speech",
+                "start_ms": s["start_ms"],
+                "end_ms": s["end_ms"],
+                "topic_idx": topic,
+                "segment_ids": [],
+            }
+        block["end_ms"] = max(block["end_ms"], s["end_ms"])
+        block["segment_ids"].append(s["id"])
+    if block is not None:
+        out.append(block)
+    return out
+
+
+def pauses(line: list[dict], pause_s: float) -> dict:
+    """How many pauses the timeline holds, and how long they add up to."""
+    found = [e for e in line if e["kind"] == "pause"]
+    total = sum(e["end_ms"] - e["start_ms"] for e in found)
+    return {"min_s": pause_s, "count": len(found), "total_minutes": minutes(total)}
 
 
 def raised_voice(segments: list[dict], db_over_median: float) -> list[dict]:
@@ -185,12 +236,13 @@ def check_labels(
     return kept, len(raw) - len(kept)
 
 
-def check_question(q: Question, window_ids: set[int]) -> bool:
-    """Evidence check for one question: it must point at segments of this
-    window, and an answered or deferred one must point at its answer."""
-    if not q.question_segment_ids:
+def check_question(q: QaPair, window_ids: set[int], topic_count: int) -> bool:
+    """Evidence check for one Q&A pair: it must point at segments of this
+    window, an answered or deferred one must point at its answer, and its
+    topic must be a planned one or -1."""
+    if not q.question_segment_ids or not -1 <= q.topic_idx < topic_count:
         return False
-    if q.outcome != "not_answered" and not q.answer_segment_ids:
+    if q.outcome != "no_answer" and not q.answer_segment_ids:
         return False
     cited = q.question_segment_ids + q.answer_segment_ids
     return all(sid in window_ids for sid in cited)
