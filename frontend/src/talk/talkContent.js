@@ -89,6 +89,8 @@ export const TEXT = {
   script: 'Script',
   turns: (n) => `${String(n).padStart(2, '0')} turns`,
   you: 'You',
+  youTyped: 'You · typed',   // a user.text turn from the Write in box
+  youSigned: 'You · signed', // a user.text turn from the Sign caption
   vaani: 'Vaani',
   cutTag: 'Cut',
   liveTag: 'Live',
@@ -126,6 +128,25 @@ export const TEXT = {
   },
 };
 
+// The Write in box under the Script (WriteIn.jsx). Its refusal notes are
+// in writeIn.js, beside the checks, so the Node test reads the same words.
+export const WRITE_IN = {
+  label: 'Write in',
+  counter: (n, max) => `${n} / ${max}`,
+  placeholder: 'Type to Vaani…',
+  aria: 'Message to Vaani',
+  send: 'Send ↵',
+  sending: 'Sending…',
+};
+
+// The footer's Sign button (StudioDock.jsx) and the honest note shown in
+// the footer corner while the Sign panel is open.
+export const SIGN_BUTTON = {
+  off: 'Sign',
+  on: 'Sign · on',
+  note: 'Recognises the signs you taught, for you; not full sign language yet.',
+};
+
 // Personas of backend/config.toml [personas]. dialPct: where each sits on
 // the station dial, in % of its width.
 export const PERSONAS = [
@@ -155,6 +176,8 @@ export const VIEWS = {
   tuning: { word: 'Tuning', hint: 'Connecting to the studio…', lamp: 'Connecting', tape: 'Tuning' },
   offair: { word: 'Off air', hint: 'The studio is not reachable. See the message above.', lamp: 'Off air', tape: 'Off air' },
   ready: { word: 'Ready', hint: 'Just start speaking · Hindi, English, Hinglish', lamp: 'On air', tape: 'Standby' },
+  // Ready with the Sign panel open: the session has no mic (signSession.js).
+  signing: { word: 'Signing', hint: 'Sign, then press Send sentence · or write in', lamp: 'On air · signing', tape: 'Standby' },
   listening: { word: 'Listening', hint: 'Outlined words are still being heard and may change', lamp: 'On air · listening', tape: 'Recording you' },
   thinking: { word: 'Thinking', hint: 'Writing the reply · the first sound is on its way', lamp: 'On air · thinking', tape: 'Thinking' },
   speaking: { word: 'Speaking', hint: 'Talk over Vaani at any time to cut in', lamp: 'On air · Vaani speaking', tape: 'Vaani is speaking' },

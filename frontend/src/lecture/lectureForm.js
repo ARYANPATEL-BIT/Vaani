@@ -95,6 +95,19 @@ export function validateLecture(form, { maxSpanMin }) {
   return { valid: Object.keys(errors).length === 0, errors };
 }
 
+/**
+ * A WARNING (never an error: the form still submits) for a topic name of
+ * fewer than `minWords` words. "Inertia" alone gives the report little to
+ * match against what was said; "Newton's first law" gives it more.
+ * Empty names get the error from validateLecture instead, so no warning.
+ * @returns {string|null}
+ */
+export function topicNameWarning(name, minWords) {
+  const words = name.trim().split(/\s+/).filter(Boolean).length;
+  if (words === 0 || words >= minWords) return null;
+  return `Under ${minWords} words. Name it the way you would say it in class.`;
+}
+
 /** The request body. Times have no offset: the server reads them in its own
  *  time zone ([llm] timezone), which is what the teacher typed them in. */
 export function toPayload(form) {

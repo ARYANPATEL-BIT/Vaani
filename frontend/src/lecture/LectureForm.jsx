@@ -15,13 +15,13 @@
  */
 
 import { useState } from 'react';
-import { LECTURE_MAX_SPAN_MIN } from '../config.js';
+import { LECTURE_MAX_SPAN_MIN, LECTURE_TOPIC_MIN_WORDS } from '../config.js';
 import cassetteUrl from '../assets/lecture/cassette.webp';
 import LectureHeader from './LectureHeader.jsx';
 import { createLecture } from './lectureApi.js';
 import { LAMP, TEXT } from './lectureContent.js';
 import {
-  CONSENT_TEXT, emptyForm, errorSummary, planDateNote, plannedMinutes, toPayload, validateLecture,
+  CONSENT_TEXT, emptyForm, errorSummary, planDateNote, plannedMinutes, toPayload, topicNameWarning, validateLecture,
 } from './lectureForm.js';
 
 const T = TEXT.form;
@@ -99,6 +99,7 @@ export default function LectureForm({ onCreated, onCancel }) {
   }
 
   const rowErrors = errors.rows ?? [];
+  const warnings = form.topics.map((t) => topicNameWarning(t.name, LECTURE_TOPIC_MIN_WORDS));
   const bad = (msg) => (msg ? ' lc-bad' : '');
   const input = (field, type = 'text') => (
     <Field label={T.fields[field]} error={errors[field]}>
@@ -133,6 +134,7 @@ export default function LectureForm({ onCreated, onCancel }) {
               <span className="tk-mono lc-count">{T.topics(form.topics.length)}</span>
             </div>
             {errors.topics && <p className="tk-mono lc-err" role="alert">{errors.topics}</p>}
+            <p className="tk-mono lc-note">{T.topicExample}</p>
             <ol className="lc-order">
               {form.topics.map((t, i) => (
                 // The row's position is its identity: rows are only added or removed, never reordered.
@@ -142,6 +144,8 @@ export default function LectureForm({ onCreated, onCancel }) {
                     <input className={`lc-input${bad(rowErrors[i]?.name)}`} aria-label={T.topicName(i + 1)}
                       value={t.name} onChange={setRow(i, 'name')} />
                     {rowErrors[i]?.name && <span className="tk-mono lc-err" role="alert">{rowErrors[i].name}</span>}
+                    {/* A warning, not an error: muted, not role=alert, and the form still submits. */}
+                    {warnings[i] && <span className="tk-mono lc-note">{warnings[i]}</span>}
                   </div>
                   <div className="lc-field">
                     <input className={`lc-input lc-input-mono${bad(rowErrors[i]?.minutes)}`} aria-label={T.topicMinutes(i + 1)}

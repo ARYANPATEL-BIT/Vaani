@@ -100,3 +100,40 @@ export const LECTURE_UPLOAD_ACCEPT = '.mp3,.wav,.m4a,.webm,audio/*';
  *  asks for reduced motion. Every keyframe % is of LECTURE_INTRO_MS. */
 export const LECTURE_INTRO_MS = 4_500;
 export const LECTURE_INTRO_FADE_MS = 300;
+
+// --- Sign input (src/sign/, docs/design/sign-on-air/README.md) ---
+
+/** The installed @mediapipe/tasks-vision version. The wasm URL below is pinned
+ *  to it: the JS in node_modules and the wasm it loads must be the same build.
+ *  Change both together with package.json, never "latest". */
+export const MEDIAPIPE_VERSION = '1.3.0';
+/** Where the MediaPipe wasm files are fetched from (the official CDN path). */
+export const MEDIAPIPE_WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
+/** The hand landmark model (about 7.8 MB, Google's official model store). */
+export const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+/** Where the hand model runs: 'CPU' (the project default) or 'GPU'. */
+export const HAND_DELEGATE = 'CPU';
+/** k of k-nearest neighbours: how many stored snapshots vote on a guess. */
+export const SIGN_K = 5;
+/** The farthest the nearest snapshot may be (in normalised hand sizes) for a
+ *  guess to count. A GUESS: not yet tuned with a camera. The dev build shows
+ *  the live distance in the lower third so it can be tuned here. */
+export const SIGN_MAX_DISTANCE = 0.35;
+/** How long the same word must win, without a break, to be accepted. */
+export const SIGN_HOLD_MS = 1_000;
+/** Snapshots taken per Capture, and the time they are spread over. Frames
+ *  with no hand are skipped, so a capture can take longer than this. */
+export const SIGN_SNAPSHOTS = 30;
+export const SIGN_CAPTURE_MS = 1_500;
+/** The zoom from the TV's screen to the full camera box, and its curve. */
+export const SIGN_ZOOM_MS = 700;
+export const SIGN_ZOOM_EASE = 'cubic-bezier(.6,0,.2,1)';
+/** The camera size asked for (the browser may give another). */
+export const SIGN_CAMERA_WIDTH = 1280;
+export const SIGN_CAMERA_HEIGHT = 720;
+/** The longest word that can be taught (the word box stops there). */
+export const SIGN_WORD_MAX_CHARS = 40;
+
+/** A topic name shorter than this many words gets a warning (not an error)
+ *  on the lecture form: short names match the transcript poorly. */
+export const LECTURE_TOPIC_MIN_WORDS = 3;

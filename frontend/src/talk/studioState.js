@@ -4,7 +4,8 @@
  * (studioState.test.js).
  *
  * Views: standby (no session), tuning (connecting), offair (mic or
- * connection failure), ready, listening, thinking, speaking, cut.
+ * connection failure), ready, signing (ready, with the Sign panel open),
+ * listening, thinking, speaking, cut.
  */
 
 /**
@@ -13,14 +14,15 @@
  * @param {string} s.turnState  useTurnState: idle|listening|thinking|speaking|cancelling
  * @param {boolean} s.fatal     mic denied, connection dropped or socket error
  * @param {boolean} s.cutLatched the page saw a barge-in and no new reply yet
+ * @param {boolean} [s.signing] the Sign panel is open (not closing)
  * @returns {string} a key of VIEWS in talkContent.js
  */
-export function viewFor({ wsStatus, turnState, fatal, cutLatched }) {
+export function viewFor({ wsStatus, turnState, fatal, cutLatched, signing = false }) {
   if (wsStatus === 'connecting' || wsStatus === 'connected') return 'tuning';
   if (wsStatus !== 'ready') return fatal || wsStatus === 'error' ? 'offair' : 'standby';
   if (turnState === 'cancelling' || cutLatched) return 'cut';
   if (turnState === 'listening' || turnState === 'thinking' || turnState === 'speaking') return turnState;
-  return 'ready';
+  return signing ? 'signing' : 'ready';
 }
 
 /**

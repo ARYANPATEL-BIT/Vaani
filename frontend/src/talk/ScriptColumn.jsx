@@ -17,12 +17,15 @@ import { timecode } from './studioState.js';
 
 const num = (n) => String(n).padStart(2, '0');
 
-function Turn({ n, who, time, children, live, cut }) {
+// The tag over a user turn: spoken, or sent as user.text (useWriteIn.js).
+const youTag = (source) => (source === 'typed' ? TEXT.youTyped : source === 'signed' ? TEXT.youSigned : TEXT.you);
+
+function Turn({ n, who, source, time, children, live, cut }) {
   return (
     <li className={live ? 'tk-turn tk-turn-live' : 'tk-turn'}>
       <span className="tk-cd tk-turn-n" aria-hidden="true">{num(n)}</span>
       <span className={`tk-mono tk-turn-tag${who === 'you' ? ' tk-turn-you' : ''}`}>
-        {who === 'you' ? TEXT.you : TEXT.vaani}
+        {who === 'you' ? youTag(source) : TEXT.vaani}
         {time && <span className="tk-turn-time">{time}</span>}
       </span>
       <p className="tk-turn-text">
@@ -61,7 +64,7 @@ function ScriptColumn({ entries, partialUser, agentPartial, thinking, startWall,
         <div role="log" aria-live="polite" aria-label={TEXT.script}>
           <ol className="tk-turns" start={first + 1}>
             {shown.map((e, i) => (
-              <Turn key={e.id} n={first + i + 1} who={e.role === 'user' ? 'you' : 'vaani'}
+              <Turn key={e.id} n={first + i + 1} who={e.role === 'user' ? 'you' : 'vaani'} source={e.source}
                 time={at(e.timestamp)} cut={e.interrupted}>
                 {e.text}
               </Turn>
