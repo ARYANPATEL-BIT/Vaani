@@ -2,9 +2,9 @@
  * RailNav -- the Studio's 72 px icon rail (desktop and tablet; hidden on a
  * phone, where the Ink toggle lives in the settings sheet instead).
  *
- * Shared by /talk and /lecture (OnAirShell.jsx). Every item of the old
+ * Shared by /talk and /observe (OnAirShell.jsx). Every item of the old
  * sidebar that is visible today is here: Talk (was "Conversation"),
- * Lecture, History (disabled), the theme toggle (here "Ink
+ * Observe (lecture mode), History (disabled), the theme toggle (here "Ink
  * mode") and the operator avatar. Sign out (feat/login-page) posts
  * /auth/logout and opens /login (src/login/useSignOut.js).
  */
@@ -14,6 +14,7 @@ import { CassetteTape, History, LogOut, Mic, Moon, Sun } from 'lucide-react';
 import useSignOut from '../login/useSignOut.js';
 import { operatorFor } from '../login/loginState.js';
 import { TEXT } from './talkContent.js';
+import { OBSERVE_PATH } from '../config.js';
 import { VaaniIcon } from '../components/brand/VaaniLogo.jsx';
 
 const ICON = 20; // px, lucide takes a number
@@ -34,7 +35,7 @@ export default function RailNav({ ink, onToggleInk }) {
           <Mic size={ICON} strokeWidth={1.8} aria-hidden="true" />
         </NavLink>
         {/* The lecture intro (LectureIntro.jsx) flies out of this icon. */}
-        <NavLink to="/lecture" className="tk-rail-btn" aria-label={TEXT.rail.lecture} title={TEXT.rail.lecture}>
+        <NavLink to={OBSERVE_PATH} className="tk-rail-btn" aria-label={TEXT.rail.lecture} title={TEXT.rail.lecture}>
           <CassetteTape size={ICON} strokeWidth={1.8} aria-hidden="true" />
         </NavLink>
         {/* aria-disabled, not disabled: it stays focusable, so a keyboard

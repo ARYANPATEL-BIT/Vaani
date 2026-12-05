@@ -36,7 +36,7 @@ function Questions({ questions, onJump }) {
 function OpenItems({ items, onJump }) {
   return (
     <section aria-label="Open items" className="lc-section">
-      <SectionHead title="Open items" aside="Same subject and class, earlier lectures included" />
+      <SectionHead title="Open items" aside="Same subject and class, earlier observations included" />
       {items.map((o, i) => (
         <Jump key={i} target={o.target} onJump={onJump} className="lc-open-row"
           label={`${o.text}. ${o.from}. ${o.status}`}>
@@ -73,7 +73,7 @@ export default function ReportSections({ view, onJump }) {
         </section>
         <section aria-label="Louder moments" className="lc-section">
           <SectionHead title="Louder" />
-          <p className="tk-mono lc-meta">Loudness only, against this lecture&apos;s usual level. Not a reading of mood.</p>
+          <p className="tk-mono lc-meta">Loudness only, against this recording&apos;s usual level. Not a reading of mood.</p>
           {view.raisedVoice.length === 0 && <p className="tk-mono lc-meta">None.</p>}
           {view.raisedVoice.map((r) => (
             <Jump key={r.time} target={r.target} onJump={onJump} className="tk-mono lc-loud-row"

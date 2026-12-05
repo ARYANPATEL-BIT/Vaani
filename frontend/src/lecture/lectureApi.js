@@ -13,7 +13,7 @@
  * the user and are used as they are. fetchFn: tests pass a fake fetch.
  */
 
-export const OFFLINE = 'The lecture service did not answer. Is the backend running?';
+export const OFFLINE = 'The Observe service did not answer. Is the backend running?';
 
 export function describe(status, body) {
   if (body?.message) return body.message;

@@ -1,11 +1,11 @@
 /**
- * LecturePage (/lecture) -- lecture mode in the "On Air" design: the same
+ * LecturePage (/observe) -- lecture mode, called "Observe" on screen, in the "On Air" design: the same
  * shell as /talk (OnAirShell.jsx: icon rail, paper or ink, grain), with the
  * lecture screens inside. ONE route; which screen shows is decided by the
  * address bar's query string, so a reload keeps you where you were:
- *   /lecture          my lectures (LectureList.jsx)
- *   /lecture?new=1    the plan form (LectureForm.jsx)
- *   /lecture?id=<id>  one lecture: audio, processing, failed or report
+ *   /observe          my lectures (LectureList.jsx)
+ *   /observe?new=1    the plan form (LectureForm.jsx)
+ *   /observe?id=<id>  one lecture: audio, processing, failed or report
  *                     (LectureDetail.jsx)
  * Each screen draws its own header (LectureHeader.jsx), body and footer.
  * The API is docs/contracts.md section 5.

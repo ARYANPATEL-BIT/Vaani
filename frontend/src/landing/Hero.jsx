@@ -1,6 +1,6 @@
 /**
  * Hero -- the header ("On air" clock, Sign in or the signed-in name, Open
- * the app), the headline "TALK OVER IT." whose letters rise one by one, the
+ * the app, the Paper / Ink toggle), the headline "TALK OVER IT." whose letters rise one by one, the
  * description, the Start talking pill, the live tape and the spec strip.
  */
 
@@ -12,6 +12,7 @@ import { AUTH_CHECK_TIMEOUT_MS } from '../config.js';
 import { fetchMe, logout } from '../api/authApi.js';
 import { landingAuthFor, logOutFromLanding } from '../login/loginState.js';
 import HeaderAuth from './HeaderAuth.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
 import useIstClock from './useIstClock.js';
 import LiveTape from './LiveTape.jsx';
 import Arrow from './Arrow.jsx';
@@ -25,7 +26,7 @@ const HEADLINE = HERO.headline.map((word) => ({
   letters: [...word].map((ch) => ({ ch, i: letterCount++, red: HERO.redChars.includes(ch) })),
 }));
 
-export default function Hero({ reducedMotion, leadS, paused, onTogglePause }) {
+export default function Hero({ reducedMotion, leadS, paused, onTogglePause, ink, onToggleInk }) {
   const clock = useIstClock();
   // Starts as "nothing extra", so the header draws at once, exactly as it
   // did before sign-in existed. The landing page is public and never waits
@@ -69,6 +70,7 @@ export default function Hero({ reducedMotion, leadS, paused, onTogglePause }) {
           </span>
           <HeaderAuth auth={auth} onLogOut={onLogOut} />
           <Link to={APP_PATH} className="lp-mono lp-outline-pill">{HERO.openApp}</Link>
+          <ThemeToggle ink={ink} onToggle={onToggleInk} />
         </div>
       </header>
 

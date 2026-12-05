@@ -74,6 +74,12 @@ export const PTT_END_FALLBACK_MS = 300;
 
 // --- Lecture mode (docs/contracts.md section 5) ---
 
+/** Lecture mode's page. On screen the mode is called "Observe"; the code,
+ *  the folder (src/lecture/) and the API (/api/lectures) keep "lecture".
+ *  The old path redirects to the new one (lecture/observeRedirect.js). */
+export const OBSERVE_PATH = '/observe';
+export const OLD_LECTURE_PATH = '/lecture';
+
 /** A recording is cut into a complete audio file this often (the backend
  *  needs each chunk to be a whole file). */
 export const LECTURE_CHUNK_MS = 30_000;
@@ -95,7 +101,7 @@ export const LECTURE_TAPE_JOIN_MS = 5_000;
  *  saying "Late by N min" (it was then recorded on another day or time). */
 export const LECTURE_MAX_SPAN_MIN = 180;
 export const LECTURE_UPLOAD_ACCEPT = '.mp3,.wav,.m4a,.webm,audio/*';
-/** The first-visit intro on /lecture (docs/design/lecture-intro.md): the
+/** The first-visit intro on /observe (docs/design/lecture-intro.md): the
  *  whole animation, and the plain fade that replaces it when the visitor
  *  asks for reduced motion. Every keyframe % is of LECTURE_INTRO_MS. */
 export const LECTURE_INTRO_MS = 4_500;

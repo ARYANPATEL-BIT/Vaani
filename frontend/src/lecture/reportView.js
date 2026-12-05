@@ -158,8 +158,8 @@ export function buildReportView(report, segments, lectureId, { maxOffMin }) {
       const carried = Boolean(o.from_lecture_id) && o.from_lecture_id !== lectureId;
       const id = o.question_segment_ids[0] ?? null;
       const seg = segments.find((s) => s.id === id);
-      let from = 'Carried from an earlier lecture';
-      if (!carried) from = seg ? `Deferred in this lecture, ${formatTimestamp(seg.start_ms)}` : 'Deferred in this lecture';
+      let from = 'Carried from an earlier observation';
+      if (!carried) from = seg ? `Deferred in this observation, ${formatTimestamp(seg.start_ms)}` : 'Deferred in this observation';
       // A carried item's segment is in the earlier lecture's transcript, not
       // this one: no target, so it is drawn as a plain row, not a dead button.
       const target = !carried && seg ? id : null;

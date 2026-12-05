@@ -1,5 +1,6 @@
 /**
- * LoginPage -- /login, the "studio door" (docs/design/login-studio-door/).
+ * LoginPage -- /login, the "studio door" (docs/design/login-studio-door/;
+ * the right side, header and footer are "Sign in v4", docs/design/login-v2/).
  *
  * The flow:
  *   1. On load, GET /auth/me. Already signed in, or auth off on the server:
@@ -19,8 +20,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Moon, Sun } from 'lucide-react';
 import { LOGIN_ONAIR_HOLD_MS } from '../config.js';
-import useIstClock from '../landing/useIstClock.js';
+import useInkMode from '../talk/useInkMode.js';
 import { fetchMe, signInWithGoogle } from '../api/authApi.js';
 import { meResult, signInResult } from './loginState.js';
 import { previewFor } from './loginPreview.js';
@@ -37,10 +39,11 @@ export default function LoginPage() {
   const preview = import.meta.env.DEV ? previewFor(params.get('preview')) : null;
   const [state, setState] = useState({ view: 'off' });
   const shown = preview ?? state;
-  const time = useIstClock();
-  // The app's theme, set on <html> before React loaded (index.html). /login
-  // has no theme toggle, so reading it once per render is enough.
-  const dark = document.documentElement.dataset.theme === 'dark';
+  // The same Paper / Ink switch and saved setting as /talk (useInkMode.js,
+  // theme/theme.js). Its --tk-* style is not used here: /login has its own
+  // palettes (loginContent.js), so only `ink` and the toggle are taken.
+  const { ink, toggleInk } = useInkMode();
+  const inkLabel = ink ? TEXT.paper : TEXT.ink;
 
   // 1. Already in? `alive` stops a late answer from navigating after the
   // user has left the page.
@@ -72,7 +75,7 @@ export default function LoginPage() {
   }, [preview, state.view, navigate]);
 
   return (
-    <div className="lg" style={dark ? INK : PAPER}>
+    <div className="lg" style={ink ? INK : PAPER}>
       <svg className="lg-grain" aria-hidden="true">
         <filter id="lg-grain-f"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" /></filter>
         <rect width="100%" height="100%" filter="url(#lg-grain-f)" />
@@ -87,13 +90,16 @@ export default function LoginPage() {
             <span className="lg-wide-only">{TEXT.back}</span>
             <span className="lg-phone-only">{TEXT.backShort}</span>
           </Link>
-          <span className="lg-wide-only">{TEXT.clock} {time}</span>
+          {/* The label names what a click does, like the rail's toggle on /talk. */}
+          <button type="button" className="lg-ink" aria-label={inkLabel} title={inkLabel} onClick={toggleInk}>
+            {ink ? <Sun size={18} strokeWidth={1.8} aria-hidden="true" /> : <Moon size={18} strokeWidth={1.8} aria-hidden="true" />}
+          </button>
         </div>
       </header>
       <main className="lg-main">
         <StudioDoor view={shown.view} doorStatus={ALERTS[shown.reason]?.door} />
         <LoginPanel view={shown.view} reason={shown.reason} name={shown.name}
-          onCredential={onCredential} preview={Boolean(preview)} />
+          onCredential={onCredential} preview={Boolean(preview)} ink={ink} />
       </main>
       <footer className="lg-mono lg-footer lg-wide-only">
         <span>{TEXT.footer[0]}</span>

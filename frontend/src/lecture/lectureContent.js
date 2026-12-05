@@ -1,5 +1,6 @@
 /**
- * lectureContent.js -- the words of the /lecture "On Air" screens
+ * lectureContent.js -- the words of the /observe "On Air" screens (lecture
+ * mode, called "Observe" on screen; one recorded class is "an observation")
  * (docs/design/lecture-on-air/). Components read them from here, like
  * talkContent.js for /talk. Report words follow LECTURE API v0.2 and live
  * in reportView.js (STATUS_LABEL, OUTCOME_LABEL).
@@ -21,22 +22,22 @@ export const LAMP = {
 };
 
 export const TEXT = {
-  file: 'File 003 — lecture',
-  title: 'Lecture',
-  steps: 'Lecture steps',
+  file: 'File 003 — observe',
+  title: 'Observe',
+  steps: 'Observe steps',
   stepsLabel: 'Steps',
   list: {
-    title: 'Lectures',
-    newButton: '＋ New lecture',
+    title: 'Observe',
+    newButton: '＋ New observation',
     lede: 'Record or upload a class. Vaani only listens here — it never speaks — and reports against your plan.',
     archive: 'Tape archive',
     cols: ['No.', 'Tape', 'Title', 'Scheduled', 'Status'],
-    empty: 'No tapes yet. Make a new lecture to start.',
+    empty: 'No tapes yet. Make a new observation to start.',
     open: 'Open →',
     del: 'Delete',
     confirm: 'Delete it? Transcript and report go too.',
     keep: 'Keep',
-    footLeft: (n) => `${String(n).padStart(2, '0')} tapes · newest first · only you can see your lectures`,
+    footLeft: (n) => `${String(n).padStart(2, '0')} tapes · newest first · only you can see your observations`,
     footRight: (s) => `Processing tapes check in every ${s} s`,
   },
   chip: {
@@ -62,17 +63,17 @@ export const TEXT = {
     untitled: 'Untitled tape',
     labelHint: 'The label writes itself as you type the title.',
     cancel: 'Cancel',
-    create: 'Create lecture →',
+    create: 'Create observation →',
     creating: 'Creating…',
   },
   source: { group: 'Audio source', record: '● Record here', upload: '↥ Upload a file' },
   aside: {
     order: 'Running order',
     min: (m) => formatMinutes(m),
-    record: 'Topics are matched after the lecture, from the transcript. Nothing is judged while you teach.',
-    upload: 'A recording can be sent once per lecture. To try again with another file, make a new lecture.',
+    record: 'Topics are matched after the class, from the transcript. Nothing is judged while you teach.',
+    upload: 'A recording can be sent once per observation. To try again with another file, make a new observation.',
     processing: 'Two phases: every chunk is transcribed (or marked failed), then one analysis pass builds the report.',
-    failed: 'The plan is kept until you delete the lecture.',
+    failed: 'The plan is kept until you delete the observation.',
   },
   rec: {
     for: 'Recording for',
@@ -85,7 +86,7 @@ export const TEXT = {
     legend: ['■ sent', '■ waiting', '▥ recording now'],
     counter: 'Tape counter',
     start: '● Start recording',
-    end: '■ End lecture',
+    end: '■ End observation',
     ending: 'Sending the last chunks…',
     retry: 'Try again',
     keepOpen: 'Keep this tab open. Closing it loses chunks still waiting — you will be warned.',
@@ -118,10 +119,10 @@ export const TEXT = {
     title: 'Failed',
     said: 'What the server said',
     none: 'The server gave no reason.',
-    explain: "The text above is the lecture's own error, word for word. A failed lecture cannot be restarted: delete it, or make a new lecture and upload the file again.",
-    back: '← Back to lectures',
-    del: 'Delete this lecture',
-    newOne: '＋ New lecture',
+    explain: "The text above is the observation's own error, word for word. A failed observation cannot be restarted: delete it, or make a new observation and upload the file again.",
+    back: '← Back to Observe',
+    del: 'Delete this observation',
+    newOne: '＋ New observation',
   },
   report: {
     noSpeech: 'No speech was transcribed.',
@@ -129,6 +130,6 @@ export const TEXT = {
     lines: (n) => `${n} lines`,
     quotes: 'Quotes in the report are copied from here, never written by the model.',
   },
-  back: '← Back to lectures',
+  back: '← Back to Observe',
   loading: 'Loading the tape…',
 };

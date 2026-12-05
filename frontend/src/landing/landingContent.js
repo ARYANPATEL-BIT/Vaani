@@ -39,7 +39,15 @@ export const PALETTE = {
   footerMark: '#2A2724',
   dial: '#EEE3D0',       // the radio's dial panel (ink and redText sit on it)
   pulse: 'rgba(255, 59, 28, 0.55)', // the grille's pulse ring (red, see-through)
+  // The always-dark pieces (ink bands, tape, monitor, nav, loader, dial)
+  // reset --lp-paper / --lp-ink to these two (landing.css). On paper they
+  // are just paper and ink, so the reset changes nothing.
+  bandPaper: '#EEE9DF',
+  bandInk: '#141312',
 };
+
+/** The header's Paper / Ink switch: its label names what a click does. */
+export const THEME_TOGGLE = { ink: 'Ink mode', paper: 'Paper mode', iconPx: 18 };
 
 export const IMAGES = {
   portrait: img('portrait.webp'),
