@@ -75,8 +75,8 @@ class LectureStore:
         ]
         statements += [
             (
-                "INSERT INTO lecture_topics (lecture_id, idx, name, planned_minutes) "
-                "VALUES (:lecture_id, :idx, :name, :planned_minutes)",
+                "INSERT INTO lecture_topics (lecture_id, idx, name, scope_note) "
+                "VALUES (:lecture_id, :idx, :name, :scope_note)",
                 {"lecture_id": lecture["id"], "idx": i, **topic},
             )
             for i, topic in enumerate(topics)
@@ -97,7 +97,7 @@ class LectureStore:
 
     async def topics(self, lecture_id: str) -> list[dict]:
         return await self._read(
-            "SELECT idx, name, planned_minutes FROM lecture_topics "
+            "SELECT idx, name, scope_note FROM lecture_topics "
             "WHERE lecture_id = :id ORDER BY idx",
             id=lecture_id,
         )

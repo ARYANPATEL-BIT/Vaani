@@ -1,4 +1,4 @@
-"""The /api/lectures HTTP routes (LECTURE API v0.3, docs/contracts.md section 5).
+"""The /api/lectures HTTP routes (LECTURE API v0.4, docs/contracts.md section 5).
 
 Every route needs the vaani_session cookie (auth.py). POST and DELETE also
 need an allowed Origin, like /auth/logout: a page on another site could
@@ -22,11 +22,11 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from vaani.auth import COOKIE_NAME, origin_allowed, read_cookie
-from vaani.lectures import audio
+from vaani.lectures import audio, summary
 from vaani.lectures.store import LectureStore
 from vaani.lectures.transcribe import LectureWorker
 
@@ -57,7 +57,9 @@ def _not_found() -> LectureError:
 
 class TopicIn(BaseModel):
     name: str = Field(min_length=1)
-    planned_minutes: int = Field(gt=0)
+    # Optional: the part of the topic this session covers ("only the
+    # introduction today"). Its limit is [lecture].max_scope_note_chars.
+    scope_note: str = ""
 
 
 class LectureIn(BaseModel):
@@ -68,9 +70,10 @@ class LectureIn(BaseModel):
     purpose: Literal["classroom"]
     # Who the session is for, in the owner's words ("class 10 cbse").
     audience: str = Field(min_length=1)
-    # What the audience should be able to do afterwards. Its length limit
-    # is [lecture].max_expectations_chars, checked in `create`.
-    expectations: str = Field(min_length=1)
+    # What the audience should be able to do afterwards. Optional: empty,
+    # the analysis infers one bar from the plan (lectures/expectations.py).
+    # Its length limit is [lecture].max_expectations_chars, checked in `create`.
+    expectations: str = ""
     # ISO 8601. Without an offset, the time is read in [llm].timezone.
     scheduled_start: datetime
     scheduled_end: datetime
@@ -175,6 +178,12 @@ async def create(body: LectureIn, request: Request) -> dict:
             422,
             "LECTURE_BAD_PLAN",
             f"Expectations: at most {cfg.max_expectations_chars} characters.",
+        )
+    if any(len(t.scope_note) > cfg.max_scope_note_chars for t in body.topics):
+        raise LectureError(
+            422,
+            "LECTURE_BAD_PLAN",
+            f"Today's scope: at most {cfg.max_scope_note_chars} characters a topic.",
         )
     lecture_id = uuid.uuid4().hex
     store, _ = _parts(request)
@@ -320,6 +329,24 @@ async def transcript(lecture_id: str, request: Request) -> list[dict]:
     await _own_lecture(request, lecture_id)
     store, _ = _parts(request)
     return await store.segments(lecture_id)
+
+
+@router.get("/{lecture_id}/summary.md")
+async def summary_markdown(lecture_id: str, request: Request) -> Response:
+    """The whole report as Markdown, built in code (summary.py): no model."""
+    lecture = await _own_lecture(request, lecture_id)
+    report = json.loads(lecture["report_json"] or "null")
+    if report is None or report.get("version") != summary.REPORT_VERSION:
+        raise LectureError(
+            409, "LECTURE_NOT_READY", "No report in this version to download yet."
+        )
+    return Response(
+        summary.markdown(lecture, report),
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{summary.filename(lecture)}"'
+        },
+    )
 
 
 @router.delete("/{lecture_id}")

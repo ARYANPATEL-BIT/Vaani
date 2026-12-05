@@ -1,18 +1,19 @@
 /**
- * ReportTopics -- "Planned vs actual" (one row per planned topic: its
- * planned and actual bars, the minutes, and the status chip) and "Not
- * found in the recording" (the topics the transcript did not show, and the
- * ones only partly found).
+ * ReportTopics -- "Minutes per topic", the measured part of the report: one
+ * row per topic with a bar of the time it actually took (all bars on one
+ * scale), its share of the session, and "Taught, not in the plan" for a
+ * topic the analysis found outside the plan. No planned minutes: a plan
+ * names topics, not how long each should take. Then off-topic time.
  *
- * Words are LECTURE API v0.2's (reportView.js STATUS_LABEL): found, partly
- * found, not found in the recording. They describe the recording, not the
- * teacher. Also `Jump`, the clickable row used by every report section.
+ * Also the two pieces every report section uses: `Jump`, a row that scrolls
+ * the transcript to its line, and `SectionHead`.
  */
 
 /** A report item: a button that jumps the transcript to `target`, or a
- *  plain row when there is no line to jump to. */
+ *  plain row when there is no line to jump to, or no transcript to jump in
+ *  (the print view passes no onJump). */
 export function Jump({ target, onJump, className = '', label, children }) {
-  if (target == null) return <div className={`lc-item ${className}`}>{children}</div>;
+  if (target == null || !onJump) return <div className={`lc-item ${className}`}>{children}</div>;
   return (
     <button type="button" className={`lc-item lc-hit ${className}`} aria-label={label} onClick={() => onJump(target)}>
       {children}
@@ -20,63 +21,37 @@ export function Jump({ target, onJump, className = '', label, children }) {
   );
 }
 
-export function SectionHead({ title, aside }) {
+export function SectionHead({ title, aside, ai = false }) {
   return (
     <div className="lc-section-head">
       <h2 className="tk-cd lc-h2">{title}</h2>
+      {ai && <span className="tk-mono lc-chip lc-chip-ai">AI assessment</span>}
       {aside && <span className="tk-mono lc-meta">{aside}</span>}
     </div>
   );
 }
 
-export default function ReportTopics({ view, onJump }) {
-  if (!view.topics) return null; // the topic step failed: sectionErrors says why
-  return (
-    <section aria-label="Planned vs actual" className="lc-section">
-      <SectionHead title="Planned vs actual" aside="▭ planned · ▬ actual · minutes" />
-      {view.topics.map((t, i) => (
-        <Jump key={t.idx} target={t.target} onJump={onJump} className="lc-topic-row"
-          label={`${t.no} ${t.name}: planned ${t.planned}, actual ${t.actual}, ${t.statusLabel}`}>
-          <span className="tk-cd lc-row-no">{t.no}</span>
-          <span className="lc-row-name">{t.name}</span>
-          <span className="lc-bars" aria-hidden="true">
-            <span className="lc-bar-plan" style={{ width: `${t.plannedPct}%` }} />
-            <span className="lc-bar-act lc-grow" style={{ width: `${t.actualPct}%`, animationDelay: `${300 + i * 120}ms` }} />
-          </span>
-          <span className="tk-mono lc-row-min">{t.planned} → <b>{t.actual}</b></span>
-          <span className={`tk-mono lc-chip lc-chip-${t.status}`}>{t.statusLabel}</span>
-        </Jump>
-      ))}
-      {view.offTopic && <p className="tk-mono lc-meta">Off the plan: {view.offTopic}.</p>}
-    </section>
-  );
+export function DiscoveredMark() {
+  return <span className="tk-mono lc-chip lc-chip-discovered">Taught, not in the plan</span>;
 }
 
-/** "Not found in the recording": a red card per topic not found, a dashed
- *  one per topic partly found. null when there is neither. ReportSections
- *  puts it beside the questions, as in the design. */
-export function NotFound({ view, onJump }) {
-  if (!view.topics) return null;
-  const notFound = view.topics.filter((t) => t.status === 'not_found_in_recording');
-  const partly = view.topics.filter((t) => t.status === 'partly_found');
-  if (notFound.length === 0 && partly.length === 0) return null;
+export default function ReportTopics({ measured, onJump }) {
+  if (!measured.topics) return null; // stage 1 failed: sectionErrors says why
   return (
-    <section aria-label="Not found in the recording" className="lc-section lc-notfound">
-      <SectionHead title="Not found in the recording" />
-      <div className="lc-notfound-cards">
-        {notFound.map((t) => (
-          <div key={t.idx} className="lc-card-red">
-            <p className="tk-cd">{t.no} {t.name}</p>
-            <p className="tk-mono">Planned {t.planned} · found {t.actual}.</p>
-          </div>
-        ))}
-        {partly.map((t) => (
-          <Jump key={t.idx} target={t.target} onJump={onJump} className="lc-card-dashed tk-mono"
-            label={`Partly found: ${t.no} ${t.name}, ${t.actual} of ${t.planned}`}>
-            Partly found: {t.no} {t.name}, {t.actual} of {t.planned}.
-          </Jump>
-        ))}
-      </div>
+    <section aria-label="Minutes per topic" className="lc-section">
+      <SectionHead title="Minutes per topic" aside="Measured · speech time · share of the session" />
+      {measured.topics.map((t, i) => (
+        <Jump key={t.idx} target={t.target} onJump={onJump} className="lc-topic-row"
+          label={`${t.no} ${t.name}: ${t.minutes}, ${t.share} of the session`}>
+          <span className="tk-cd lc-row-no">{t.no}</span>
+          <span className="lc-row-name">{t.name}{t.discovered && <> <DiscoveredMark /></>}</span>
+          <span className="lc-bars" aria-hidden="true">
+            <span className="lc-bar-act lc-grow" style={{ width: `${t.pct}%`, animationDelay: `${300 + i * 120}ms` }} />
+          </span>
+          <span className="tk-mono lc-row-min"><b>{t.minutes}</b> · {t.share}</span>
+        </Jump>
+      ))}
+      {measured.offTopic && <p className="tk-mono lc-meta">Off topic: {measured.offTopic}.</p>}
     </section>
   );
 }

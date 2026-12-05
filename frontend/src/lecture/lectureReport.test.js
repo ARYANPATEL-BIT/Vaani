@@ -4,12 +4,15 @@
  * modules. No server, no browser. Run with:
  *   node frontend/src/lecture/lectureReport.test.js
  *
- * Covers: the report-to-view mapping (verdict, stats, topics, questions,
- * open items, silences, notes, a report with failed sections) and the tape
- * strip. Form, time, queue and API tests are in lecture.test.js.
+ * Covers: report v3 to view (measured, class summary, feedback, an older
+ * report, failed sections), the concept chips, the needs-more-time display
+ * rule, and the tape strip (fed report.measured). Form, time, queue and API
+ * tests are in lecture.test.js.
  */
 
-import { OFF_SCHEDULE, OUTCOME_LABEL, buildReportView, segmentAt } from './reportView.js';
+import {
+  CONCEPT_LABEL, OFF_SCHEDULE, VERDICT_LABEL, buildReportView, conceptChip, expectationsOf, moreTimeOf, segmentAt,
+} from './reportView.js';
 import { buildTapeStrip } from './tapeStrip.js';
 
 let passed = 0;
@@ -21,80 +24,161 @@ function assert(description, condition) {
 
 // The app passes config.js LECTURE_MAX_SPAN_MIN (180); the tests pass the same.
 const MAX = 180;
-const view = (report, segs, id) => buildReportView(report, segs, id, { maxOffMin: MAX });
+const view = (report, id = 'this') => buildReportView(report, id, { maxOffMin: MAX });
 
-// --- report to view ---
+// --- report v3 to view ---
 const segments = [
   { id: 1, start_ms: 1000, end_ms: 4000, text: 'Newton first law.' },
   { id: 2, start_ms: 70000, end_ms: 80000, text: 'What is inertia?' },
   { id: 3, start_ms: 90000, end_ms: 99000, text: 'Later.' },
 ];
+const concept = (c, status, ids = []) => ({ concept: c, status, segment_ids: ids, ai_generated: true });
+const topic = (idx, name, extra) => ({
+  idx, name, discovered: false, scope_note: '', actual_minutes: 4, needs_more_time: false, concepts: [], ai_generated: true, ...extra,
+});
+const qa = {
+  question_segment_ids: [2], at_ms: 70000, topic_idx: 0, outcome: 'answer_found', question: 'What is inertia?',
+  answer_segment_ids: [3], answer: 'Later.', verdict: 'partly_correct', ai_generated: false,
+};
 const report = {
-  timing: { scheduled_minutes: 5, actual_minutes: 6.04, late_minutes: 2.4,
-    dead_time: [{ start_ms: 10000, end_ms: 65000 }] },
-  topics: [
-    { idx: 0, name: 'First law', planned_minutes: 2, actual_minutes: 4, status: 'found', segment_ids: [1] },
-    { idx: 1, name: 'Third law', planned_minutes: 2, actual_minutes: 0, status: 'not_found_in_recording', segment_ids: [] },
-  ],
-  coverage: { found: 1, total: 2, not_found: ['Third law'] },
+  version: 3,
   note: 'only speech the microphone picked up clearly is analysed',
-  off_topic_minutes: 0.4,
-  questions: [{ outcome: 'deferred', asked_by: 'student', asked_by_is_guess: true,
-    question_segment_ids: [2], answer_segment_ids: [], at_ms: 70000 }],
-  open_items: [{ from_lecture_id: 'old', question_segment_ids: [], text: 'Why?', status: 'open' }],
-  raised_voice: [{ segment_id: 3, at_ms: 90000, db_over_median: 13.2 }],
-  gaps_not_transcribed: [{ start_ms: 100000, end_ms: 130000 }],
+  expectations: { text: 'state and apply the first law', source: 'ai_inferred', ai_generated: true },
+  measured: {
+    timing: { scheduled_minutes: 5, actual_minutes: 6.04, late_minutes: 2.4, dead_time: [{ start_ms: 10000, end_ms: 65000 }] },
+    timeline: [],
+    pauses: { min_s: 20, count: 1, total_minutes: 0.9 },
+    topics: [
+      { idx: 0, name: 'First law', discovered: false, scope_note: '', actual_minutes: 4, share_of_session_pct: 66.2, segment_ids: [1] },
+      { idx: 1, name: 'Third law', discovered: false, scope_note: 'only name it today', actual_minutes: 0, share_of_session_pct: 0, segment_ids: [] },
+      { idx: 2, name: 'Friction', discovered: true, scope_note: '', actual_minutes: 2, share_of_session_pct: 33.1, segment_ids: [3] },
+    ],
+    off_topic_minutes: 0.4,
+    questions: [{ outcome: 'answer_found', topic_idx: 0, question_segment_ids: [2], answer_segment_ids: [3], at_ms: 70000 }],
+    open_items: [
+      { from_lecture_id: 'old', question_segment_ids: [9], text: 'Why?', status: 'open' },
+      { from_lecture_id: 'this', question_segment_ids: [2], text: 'Own', status: 'open' },
+    ],
+    raised_voice: [{ segment_id: 3, at_ms: 90000, db_over_median: 13.2 }],
+    gaps_not_transcribed: [{ start_ms: 100000, end_ms: 130000 }],
+  },
+  class_summary: {
+    topics: [
+      topic(0, 'First law', {
+        needs_more_time: true,
+        concepts: [concept('inertia', 'covered', [1]), concept('mass', 'not_covered'), concept('units', 'unverified')],
+      }),
+      topic(2, 'Friction', { discovered: true, actual_minutes: 2, concepts: [concept('what friction is', 'covered', [3])] }),
+    ],
+    topics_not_found: ['Third law'],
+    assessment_unavailable: [],
+    key_points: [{ topic_idx: 0, topic: 'First law', point: 'objects keep moving', segment_ids: [1], ai_generated: true }],
+    qa: [qa],
+  },
+  educator_feedback: {
+    needs_more_time: [{ idx: 0, name: 'First law', not_covered: ['mass'], ai_generated: true }],
+    answers_to_improve: [{
+      question_segment_ids: [2], at_ms: 70000, question: 'What is inertia?', answer_segment_ids: [3], answer: 'Later.',
+      verdict: 'partly_correct', explanation: 'half of it', complete_answer_should_include: 'resistance to change', ai_generated: true,
+    }],
+    deferred_questions: [],
+    improvement_tips: [{ topic_idx: 0, topic: 'First law', tip: 'give a bus example', ai_generated: true }],
+    overall: { strengths: ['clear', 'calm'], top_improvements: ['more examples'], ai_generated: true },
+  },
+  llm_calls: 5,
   dropped_findings: 2,
+  unverified_concepts: 1,
   errors: {},
 };
-const v = view(report, segments, 'this');
-assert('late by 2 min', v.headline.punctuality === 'Late by 2 min');
-assert('length line', v.headline.length === '6 min of 5 min scheduled');
-assert('coverage line', v.headline.coverage === '1 / 2 topics found');
-assert('longest bar is 100 percent, planned 50', v.topics[0].actualPct === 100 && v.topics[0].plannedPct === 50);
-assert('a topic not found has no click target', v.topics[1].target === null && v.topics[1].statusLabel === 'Not found in the recording');
-assert('topics not found are listed', v.notFound[0] === 'Third law');
+const v = view(report);
+const m = v.measured;
+assert('late by 2 min, and the big verdict', m.punctuality === 'Late by 2 min' && m.verdict.lead === 'Late by' && m.verdict.accent === '2 min.');
+assert('length in whole minutes of the scheduled', m.actual === '6 min' && m.scheduled === '5 min');
+assert('topics taught / planned: discovered topics are not "planned"', m.taught === 2 && m.planned === 2);
+assert('pauses: count, total and the threshold', m.pauses.count === 1 && m.pauses.total === '0.9 min' && m.pauses.minS === 20);
+assert('bars are actual time on one scale: the longest is 100 percent', m.topics[0].pct === 100 && m.topics[2].pct === 50);
+assert('no planned bar or status in a measured row', !('plannedPct' in m.topics[0]) && !('status' in m.topics[0]));
+assert('share of the session is rounded', m.topics[0].share === '66%');
+assert('a discovered topic is numbered "+" and marked', m.topics[2].no === '+' && m.topics[2].discovered === true);
+assert('a topic with no segments has no click target', m.topics[1].target === null && m.topics[0].target === 1);
+assert('off topic minutes', m.offTopic === '0.4 min');
 assert('the report note is passed through', v.note === 'only speech the microphone picked up clearly is analysed');
-assert('question text comes from the transcript', v.questions[0].text === 'What is inertia?' && v.questions[0].target === 2);
-assert('v0.2 outcome words', OUTCOME_LABEL.answer_found === 'Answer found' && OUTCOME_LABEL.no_answer_found === 'No answer found');
-assert('asked_by is shown as a guess', v.questions[0].askedBy === 'student (guess)');
-assert('open item from another lecture is marked carried', v.openItems[0].carried === true);
-assert('a carried open item has no transcript line to jump to', v.openItems[0].target === null);
-const own = view({ ...report, open_items: [{ from_lecture_id: 'this', question_segment_ids: [2], text: 'Q', status: 'open' }] }, segments, 'this');
-assert('this lecture\'s own open item is not carried', own.openItems[0].carried === false && own.openItems[0].target === 2);
-assert('a silence points at the segment after it', v.silences[0].target === 2 && v.silences[0].label === '00:10 to 01:05');
-assert('raised voice is loudness in dB', v.raisedVoice[0].db === 13 && v.raisedVoice[0].target === 3);
-assert('notes: untranscribed part and dropped findings', v.notes.length === 2 && v.notes[0].includes('01:40-02:10'));
-assert('on time when late_minutes is 0', view({ ...report, timing: { ...report.timing, late_minutes: 0 } }, segments).headline.punctuality === 'On time');
+const s = v.summary;
+assert('summary: concepts in order, with chip labels and targets',
+  s.topics[0].concepts.map((c) => `${c.text}:${c.label}:${c.target}`).join('|') === 'inertia:Covered:1|mass:Not covered:null|units:Unverified:null');
+assert('summary: the discovered topic is marked', s.topics[1].discovered && s.topics[1].no === '+');
+assert('summary: a topic row jumps to its first measured segment', s.topics[0].target === 1);
+assert('summary: topics not found', s.notFound[0] === 'Third law');
+assert('summary: key points keep their topic', s.keyPoints[0].topic === 'First law' && s.keyPoints[0].target === 1);
+assert('summary: Q&A has the teacher\'s real answer and the verdict',
+  s.qa[0].answer === 'Later.' && s.qa[0].verdictLabel === 'Partly correct' && s.qa[0].outcomeLabel === 'Answer found' && s.qa[0].target === 2);
+const f = v.feedback;
+assert('feedback: needed more time names the missing concepts', f.moreTime[0].name === 'First law' && f.moreTime[0].missing[0] === 'mass' && f.moreTime[0].target === 1);
+assert('feedback: an answer to improve says why and what is missing',
+  f.toImprove[0].explanation === 'half of it' && f.toImprove[0].include === 'resistance to change' && f.toImprove[0].outcome === null);
+assert('feedback: tips, strengths and top improvements', f.tips[0].tip === 'give a bus example' && f.strengths.length === 2 && f.improvements[0] === 'more examples');
+assert('only open items from earlier lectures are "carried"', v.carried.length === 1 && v.carried[0].text === 'Why?');
+assert('notes: gap, dropped and unverified', v.notes.length === 3 && v.notes[0].includes('01:40-02:10') && v.notes[2].startsWith('1 concept'));
+
+// --- expectations: typed, inferred, or unavailable ---
+assert('inferred expectations are labelled AI-inferred',
+  v.expectations.label === 'Expectations (AI-inferred)' && v.expectations.text === 'state and apply the first law' && v.expectations.inferred);
+assert('typed expectations are plain', expectationsOf({ text: 'typed bar', source: 'user', ai_generated: false }).label === 'Expectations'
+  && !expectationsOf({ text: 'typed bar', source: 'user' }).inferred);
+assert('a failed inference says unavailable', expectationsOf({ text: null, source: 'ai_inferred' }).text.startsWith('Unavailable'));
+
+// --- concept chips ---
+assert('every concept status has words', CONCEPT_LABEL.covered === 'Covered' && CONCEPT_LABEL.not_covered === 'Not covered'
+  && CONCEPT_LABEL.planned_for_later === 'Planned for later' && CONCEPT_LABEL.unverified === 'Unverified');
+assert('a chip\'s class is its status', conceptChip('planned_for_later').className === 'lc-chip-planned_for_later'
+  && conceptChip('planned_for_later').label === 'Planned for later');
+assert('an unknown status shows as it is', conceptChip('new_kind').label === 'new_kind');
+assert('verdict words', VERDICT_LABEL.partly_correct === 'Partly correct' && VERDICT_LABEL.not_answered === 'Not answered');
+
+// --- needs more time: the display rule ---
+assert('needed more time: the not covered concepts only', moreTimeOf(report.class_summary.topics[0]).join() === 'mass');
+assert('no time comment when the flag is false', moreTimeOf(report.class_summary.topics[1]) === null);
+assert('planned for later alone never says "more time"',
+  moreTimeOf(topic(5, 'x', { needs_more_time: false, concepts: [concept('later', 'planned_for_later')] })) === null);
+assert('a flag with nothing not covered shows nothing', moreTimeOf(topic(5, 'x', { needs_more_time: true, concepts: [concept('a', 'covered', [1])] })) === null);
+assert('the summary carries the rule per topic', v.summary.topics[0].moreTime.join() === 'mass' && v.summary.topics[1].moreTime === null);
+
+// --- time, older reports and failed sections ---
 {
-  const at = (late) => view({ ...report, timing: { ...report.timing, late_minutes: late } }, segments).headline;
-  assert('180 min late is still late', at(180).punctuality === 'Late by 3 h' && at(180).verdict.lead === 'Late by');
-  assert('late by minutes: big verdict; late by hours: the smaller one', !at(20).verdict.long && at(179).verdict.long);
-  assert('over 180 min late: another day or time, no "Late by"',
-    at(181).punctuality === OFF_SCHEDULE && `${at(181).verdict.lead} ${at(181).verdict.accent}` === `${OFF_SCHEDULE}.`);
-  assert('over 180 min early: the same', at(-2 * 24 * 60).punctuality === OFF_SCHEDULE && at(-2 * 24 * 60).verdict.long);
+  const at = (late) => view({ ...report, measured: { ...report.measured, timing: { ...report.measured.timing, late_minutes: late } } }).measured;
+  assert('on time when late_minutes is 0', at(0).punctuality === 'On time' && at(0).verdict.accent === 'time.');
+  assert('180 min late is still late', at(180).punctuality === 'Late by 3 h' && at(180).verdict.long);
+  assert('over 180 min: another day or time', at(181).punctuality === OFF_SCHEDULE && at(-2 * 24 * 60).punctuality === OFF_SCHEDULE);
   assert('early within 180 min is on time', at(-30).punctuality === 'On time');
+  assert('unknown start: the tape\'s length is the verdict', at(null).verdict.lead === 'Taped' && at(null).punctuality === 'Start time not known');
 }
-assert('unknown start: no punctuality', view({ ...report, timing: { ...report.timing, late_minutes: null } }, segments).headline.punctuality === null);
-const broken = view({ ...report, topics: null, coverage: null, off_topic_minutes: null, questions: null, open_items: null, errors: { topics: 'LLM failed' } }, segments);
-assert('failed sections are null, not crashes', broken.topics === null && broken.questions === null && broken.headline.coverage === null);
-assert('section errors are listed', broken.sectionErrors[0] === 'topics: LLM failed');
+assert('a report v2 (or v1) is "outdated", not drawn wrong', view({ version: 2, measured: {} }).outdated === true && view({}).outdated === true);
+{
+  const broken = view({
+    ...report,
+    measured: { ...report.measured, topics: null, off_topic_minutes: null, questions: null, open_items: null },
+    class_summary: null,
+    educator_feedback: null,
+    errors: { structure: 'invalid twice' },
+  });
+  assert('stage 1 failed: sections are null, not crashes', broken.summary === null && broken.feedback === null && broken.measured.topics === null);
+  assert('stage 1 failed: no topic counts', broken.measured.taught === null && broken.measured.planned === null);
+  assert('section errors are listed', broken.sectionErrors[0] === 'structure: invalid twice');
+  const noNotes = view({ ...report, class_summary: { ...report.class_summary, key_points: null },
+    educator_feedback: { ...report.educator_feedback, overall: null } });
+  assert('stage 3 failed: key points and strengths are null', noNotes.summary.keyPoints === null && noNotes.feedback.strengths === null);
+}
 assert('segmentAt past the end is null', segmentAt(segments, 999999) === null);
-assert('verdict: late by, in two parts', v.headline.verdict.lead === 'Late by' && v.headline.verdict.accent === '2 min.');
-assert('verdict without a known start falls back to coverage',
-  view({ ...report, timing: { ...report.timing, late_minutes: null } }, segments).headline.verdict.lead === '1 / 2 topics');
-assert('stats: length, coverage, questions and deferred',
-  v.stats.actual === '6 min' && v.stats.scheduled === '5 min' && v.stats.found === 1 && v.stats.questions === 1 && v.stats.deferred === 1);
-assert('topic numbers count from 01', v.topics[0].no === '01' && v.topics[1].no === '02');
-assert('own open item says where it was deferred', own.openItems[0].from === 'Deferred in this observation, 01:10');
 
 // --- tape strip ---
 const JOIN = { joinGapMs: 5000 };
-const strip = buildTapeStrip(report, segments, JOIN);
+const strip = buildTapeStrip(report.measured, segments, JOIN);
 assert('the tape is as long as the last thing on it', strip.totalMs === 130000);
-// Segments 2 and 3 are both off the plan, but 10 s apart: not joined.
+// Segment 2 is off topic; segment 3 is the discovered topic, numbered "+".
 assert('one block per segment when the pauses are 5 s or more',
-  strip.blocks.length === 3 && strip.blocks[0].text === '01' && strip.blocks[1].kind === 'off' && strip.blocks[2].kind === 'off');
+  strip.blocks.length === 3 && strip.blocks[0].text === '01' && strip.blocks[1].kind === 'off' && strip.blocks[2].kind === 'topic');
+assert('a discovered topic\'s block is "+", named as not in the plan',
+  strip.blocks[2].text === '+' && strip.blocks[2].label.startsWith('+ Friction (taught, not in the plan)'));
 assert('a block runs from its own start to its own end, not to the next segment',
   Math.abs(strip.blocks[0].leftPct - (1000 / 130000) * 100) < 1e-9
   && Math.abs(strip.blocks[0].widthPct - (3000 / 130000) * 100) < 1e-9);
@@ -119,7 +203,7 @@ assert('the ruler steps keep to at most 11 labels', strip.ticks.length <= 11 && 
 assert('every other tick is minor, so a narrow strip shows at most 6',
   strip.ticks.every((t, i) => t.minor === (i % 2 === 1)) && strip.ticks.filter((t) => !t.minor).length <= 6);
 assert('topics missing: blocks say not matched',
-  buildTapeStrip({ ...report, topics: null }, segments, JOIN).blocks[0].label.startsWith('Not matched to the plan'));
+  buildTapeStrip({ ...report.measured, topics: null }, segments, JOIN).blocks[0].label.startsWith('Not matched to the plan'));
 
 
 console.log(`\n${passed} passed, ${failed} failed`);

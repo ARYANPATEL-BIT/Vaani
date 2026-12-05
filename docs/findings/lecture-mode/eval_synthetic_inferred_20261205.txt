@@ -1,0 +1,26 @@
+lecture eval: synthetic_inferred, 2026-12-05
+recording synthetic_lecture.webm, speech up to 02:48, chunks {'queued': 0, 'done': 5, 'failed': 0}, upload to report 83.0 s
+
+PASS  expectations   source ai_inferred (want ai_inferred), 372 characters
+info  expectations   text: Students should be able to state Newton's first law and explain how inertia affects the motion of objects. Students should be able to state Newton's second law and solve basic problems involving force, mass, and acceleration using the formula F equals m times a. Students should be able to identify and state Newton's third law as an introduction to action-reaction pairs.
+PASS  topic minutes  Newton's first law: report 1.1, truth about 1.1 min (allowed +-2)
+PASS  not found      Newton's first law: taught, report found it
+PASS  more time      Newton's first law: report False, truth False; model's not covered: none
+PASS  topic minutes  Newton's second law: report 0.7, truth about 0.8 min (allowed +-2)
+PASS  not found      Newton's second law: taught, report found it
+PASS  more time      Newton's second law: report False, truth False; model's not covered: none
+PASS  topic minutes  Newton's third law: report 0.1, truth not taught (allowed +-2)
+PASS  more time      Newton's third law: report False, truth False; model's not covered: none
+PASS  later          Newton's third law: planned for later: Newton's third law as an introduction to action-reaction pairs
+PASS  question       01:15 'is friction also an external force' (answered): found at 01:14, report answer_found
+PASS  question       02:27 'how do rockets move in space' (deferred): found at 02:27, report deferred
+PASS  deferral       02:27 'how do rockets move in space' (deferred): found
+PASS  verdict        02:27 'how do rockets move in space' (deferred): stage 2 says deferred
+PASS  questions      2 of 2 found (target 80%)
+PASS  evidence       0 findings without valid evidence
+PASS  ai evidence    0 of 7 AI claims cite unknown segments
+info  dropped        0 model findings the check removed
+info  unverified     0 covered concepts
+info  model calls    6 for this report
+
+total: 17 of 17 checks pass: PASS

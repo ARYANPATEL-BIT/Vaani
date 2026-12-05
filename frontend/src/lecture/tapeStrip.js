@@ -2,9 +2,10 @@
  * tapeStrip.js -- lay the report out along the recording's time line, for
  * the dark "tape" strip at the top of the report (TapeStrip.jsx).
  *
- * The report does not send a time line; it sends, per topic, the ids of the
- * transcript segments that belong to it (topics[].segment_ids). The
- * transcript gives each segment its start and end. So:
+ * Fed report v3's `measured` part. The strip is drawn from, per topic, the
+ * ids of the transcript segments that belong to it (topics[].segment_ids);
+ * the transcript gives each segment its start and end. A topic the analysis
+ * found outside the plan (discovered) is numbered "+". So:
  *   1. every segment gets its topic (or "off the plan" when no topic lists it);
  *   2. a block runs from a segment's own start_ms to its own end_ms, so a
  *      pause between two segments is left empty: pauses are not teaching.
@@ -61,13 +62,15 @@ export function buildTapeStrip(report, segments, { joinGapMs }) {
     blocks.push({ topic, startMs: s.start_ms, endMs: s.end_ms, target: s.id });
   }
   const tapeBlocks = blocks.map((b) => {
-    const no = b.topic ? String(b.topic.idx + 1).padStart(2, '0') : '';
+    let no = b.topic ? String(b.topic.idx + 1).padStart(2, '0') : '';
+    if (b.topic?.discovered) no = '+';
+    const name = b.topic?.discovered ? `${b.topic.name} (taught, not in the plan)` : b.topic?.name;
     return {
       key: `b-${b.target}`, // a segment id: unique, unlike a start time
       kind: b.topic ? 'topic' : 'off',
       alt: b.topic ? b.topic.idx % 2 === 1 : false, // every other topic a shade darker
       text: no,
-      label: `${b.topic ? `${no} ${b.topic.name}` : offLabel}, ${span(b.startMs, b.endMs)}`,
+      label: `${b.topic ? `${no} ${name}` : offLabel}, ${span(b.startMs, b.endMs)}`,
       leftPct: pct(b.startMs),
       widthPct: pct(b.endMs) - pct(b.startMs),
       target: b.target,

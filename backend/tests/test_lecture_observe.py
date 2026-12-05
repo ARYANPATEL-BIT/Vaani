@@ -1,15 +1,15 @@
-"""Vaani Observe analysis (feat/observe-analysis): the three model stages
-with scripted replies (tests/lecture_fakes.py), the setup fields, and the
-schema v4 migration.
+"""Vaani Observe analysis: the three model stages with scripted replies
+(tests/lecture_fakes.py), and the setup fields.
 
 Stage 1 one request or the windows by size; stage 2 one request per topic,
-a failure costing only its topic; the mismatch computed in code; the
-evidence check in stages 2 and 3; stage 3 never shown the transcript;
-"ai_generated" on every model object; pacing; purpose validation.
+a failure costing only its topic; the evidence check in stages 2 and 3;
+stage 3 never shown the transcript; "ai_generated" on every model object;
+pacing; purpose, topic and scope-note validation. Report v3's own rules
+(discovered topics, needs_more_time, scope notes, summary.md, schema v5)
+are in tests/test_observe_report.py.
 """
 
 import asyncio
-import sqlite3
 import time
 
 import pytest
@@ -28,9 +28,7 @@ from tests.lecture_fakes import (
     structure,
 )
 from tests.test_lecture_api import upload, wait_for
-from vaani.db import MIGRATIONS, open_db
-from vaani.lectures import judge
-from vaani.lectures import notes as notes_stage
+from vaani.lectures import sections
 from vaani.lectures import structure as stage1
 from vaani.lectures.model import Cancelled, Pacer
 from vaani.providers.base import RateLimitedError, TextChunk
@@ -42,11 +40,13 @@ STRUCTURE = structure(
 TEXTS = ["call 1 part one", "call 1 part two", "call 2 part one", "call 2 part two"]
 
 
-def run_lecture(tmp_path, replies, **lecture) -> tuple[dict, ScriptedAnalysisLLM]:
+def run_lecture(
+    tmp_path, replies, seconds=35, **lecture
+) -> tuple[dict, ScriptedAnalysisLLM]:
     llm = ScriptedAnalysisLLM(replies)
     with TestClient(make_app(tmp_path, llm=llm, **lecture)) as client:
         lecture_id = create_lecture(client)
-        upload(client, lecture_id, seconds=35)
+        upload(client, lecture_id, seconds=seconds)
         client.post(f"/api/lectures/{lecture_id}/finish", headers=headers())
         body = wait_for(client, lecture_id, "ready", "failed")
     assert body["status"] == "ready", body["error"]
@@ -86,12 +86,13 @@ def test_a_failed_topic_costs_only_that_topic(tmp_path) -> None:
         notes(),
     ]
     report, llm = run_lecture(tmp_path, replies)
-    ai = report["ai_assessment"]
-    assert ai["assessment_unavailable"] == ["First law"]
-    assert [t["name"] for t in ai["topics"]] == ["Second law"]
+    summary = report["class_summary"]
+    assert summary["assessment_unavailable"] == ["First law"]
+    assert [t["name"] for t in summary["topics"]] == ["Second law"]
     assert "invalid twice" in report["errors"]["assessment.0"]
     assert set(report["errors"]) == {"assessment.0"}
-    assert report["notes"] is not None and ai["overall"] is not None
+    assert summary["key_points"] is not None
+    assert report["educator_feedback"]["overall"] is not None
     assert len(llm.calls) == report["llm_calls"] == 5  # 2 + 2 topics + 1 retry
 
 
@@ -110,16 +111,16 @@ def test_a_failed_request_is_retried_once(tmp_path) -> None:
         client.post(f"/api/lectures/{lecture_id}/finish", headers=headers())
         report = wait_for(client, lecture_id, "ready", "failed")["report"]
     assert report["errors"] == {}
-    assert len(report["ai_assessment"]["topics"]) == 2
+    assert len(report["class_summary"]["topics"]) == 2
     assert report["llm_calls"] == 5
 
 
 def test_a_topic_with_no_segments_gets_no_request(tmp_path) -> None:
     only_first = structure({0: 0, 1: 0, 1000: -1, 1001: -1})
     report, llm = run_lecture(tmp_path, [only_first, judgement(), notes()])
-    ai = report["ai_assessment"]
-    assert ai["not_found_in_recording"] == ["Second law"]
-    assert [t["name"] for t in ai["topics"]] == ["First law"]
+    summary = report["class_summary"]
+    assert summary["topics_not_found"] == ["Second law"]
+    assert [t["name"] for t in summary["topics"]] == ["First law"]
     assert len(llm.calls) == 3  # structure, ONE topic, notes
 
 
@@ -130,48 +131,50 @@ def test_the_judge_sees_only_its_topic_and_the_audience(tmp_path) -> None:
     assert "Audience: Class 9 A" in system.content
     assert PLAN["expectations"] in system.content
     assert "question [1000], answer [1001], outcome deferred" in system.content
+    # The other topics are named, so they are not listed as its concepts.
+    assert "Other topics of this session, judged separately: First law." in (
+        system.content
+    )
+    assert "Today's scope, as the teacher planned it: only the definition today" in (
+        system.content
+    )
     assert user.content == "[1000] call 2 part one\n[1001] call 2 part two"
-
-
-def test_the_mismatch_is_computed_in_code() -> None:
-    # 0.5: flagged under half or over one and a half times the suggestion.
-    assert judge.mismatch(4.9, 10, 0.5) == "too_short"
-    assert judge.mismatch(5.0, 10, 0.5) is None
-    assert judge.mismatch(15.0, 10, 0.5) is None
-    assert judge.mismatch(15.1, 10, 0.5) == "too_long"
-
-
-def test_the_report_flags_time_against_the_suggested_minutes(tmp_path) -> None:
-    # Topic 0 has 7 s of speech (0.1 min). Suggested 1 min: too short.
-    # Suggested 0.1 min: matches. The model never says which.
-    replies = [STRUCTURE, judgement(suggested=1.0), judgement(suggested=0.1), notes()]
-    report, _ = run_lecture(tmp_path, replies)
-    topics = report["ai_assessment"]["topics"]
-    assert [(t["actual_minutes"], t["time_mismatch"]) for t in topics] == [
-        (0.1, "too_short"),
-        (0.1, None),
-    ]
 
 
 # --- evidence, stage 3 and the ai_generated tag ---------------------------------
 
 
-def test_claims_citing_unknown_segments_are_dropped(tmp_path) -> None:
+def test_claims_citing_unknown_segments_are_dropped_or_unverified(
+    tmp_path,
+) -> None:
     replies = [
         STRUCTURE,
-        # Topic 0: segment 1000 belongs to topic 1; a point with no ids at all.
-        judgement(points=[("ok", [0]), ("wrong topic", [1000]), ("no ids", [])]),
-        # A verdict on a question stage 1 never found.
+        # Topic 0: segment 1000 belongs to topic 1; a covered concept with no
+        # ids at all. Both keep their names, marked unverified.
+        judgement(
+            [
+                ("ok", "covered", [0]),
+                ("wrong topic", "covered", [1000]),
+                ("no ids", "covered", []),
+            ]
+        ),
+        # A verdict on a question stage 1 never found: dropped.
         judgement(verdicts=[([1000], "deferred"), ([7], "correct")]),
         # Key points citing a segment that does not exist, or no topic.
         notes([(0, "ok", [0]), (0, "made up", [9999]), (5, "no topic", [0])]),
     ]
     report, _ = run_lecture(tmp_path, replies)
-    ai = report["ai_assessment"]
-    assert [p["point"] for p in ai["topics"][0]["covered_points"]] == ["ok"]
-    assert [v["question_segment_ids"] for v in ai["qa_verdicts"]] == [[1000]]
-    assert [p["point"] for p in report["notes"]["key_points"]] == ["ok"]
-    assert report["dropped_findings"] == 5
+    summary = report["class_summary"]
+    concepts = summary["topics"][0]["concepts"]
+    assert [(c["concept"], c["status"], c["segment_ids"]) for c in concepts] == [
+        ("ok", "covered", [0]),
+        ("wrong topic", "unverified", []),
+        ("no ids", "unverified", []),
+    ]
+    assert [q["verdict"] for q in summary["qa"]] == ["deferred"]
+    assert [p["point"] for p in summary["key_points"]] == ["ok"]
+    assert report["dropped_findings"] == 3  # 1 verdict + 2 key points
+    assert report["unverified_concepts"] == 2
 
 
 def test_stage3_never_sees_the_transcript(tmp_path) -> None:
@@ -188,27 +191,26 @@ def test_stage3_never_sees_the_transcript(tmp_path) -> None:
 def test_every_model_object_is_tagged_ai_generated(tmp_path) -> None:
     replies = [
         STRUCTURE,
-        judgement(points=[("p", [0])]),
-        judgement(verdicts=[([1000], "deferred")]),
+        judgement([("p", "covered", [0]), ("q", "not_covered", [])]),
+        judgement(verdicts=[([1000], "partly_correct")]),
         notes([(0, "k", [0])]),
     ]
     report, _ = run_lecture(tmp_path, replies)
-    qa = report["notes"]["qa"]
-    assert qa and all(q["ai_generated"] is False for q in qa)  # transcript
-
-    def objects(value):
-        if isinstance(value, dict):
-            yield value
-            for v in value.values():
-                yield from objects(v)
-        elif isinstance(value, list):
-            for v in value:
-                yield from objects(v)
-
-    found = list(objects([report["ai_assessment"], report["notes"]["key_points"]]))
-    tagged = [o for o in found if o is not report["ai_assessment"]]
-    assert len(tagged) >= 5
-    assert all(o["ai_generated"] is True for o in tagged)
+    summary, feedback = report["class_summary"], report["educator_feedback"]
+    # The transcript's words: not the model's.
+    copied = summary["qa"] + feedback["deferred_questions"]
+    assert copied and all(q["ai_generated"] is False for q in copied)
+    model = [
+        *summary["topics"],
+        *(c for t in summary["topics"] for c in t["concepts"]),
+        *summary["key_points"],
+        *feedback["needs_more_time"],
+        *feedback["answers_to_improve"],
+        *feedback["improvement_tips"],
+        feedback["overall"],
+    ]
+    assert len(model) >= 9
+    assert all(o["ai_generated"] is True for o in model)
 
 
 def test_the_qa_list_is_the_transcript_and_survives_a_failed_stage3(
@@ -218,20 +220,21 @@ def test_the_qa_list_is_the_transcript_and_survives_a_failed_stage3(
     replies += ["{}", "{}"]  # stage 3 invalid twice
     report, llm = run_lecture(tmp_path, replies)
     assert "invalid twice" in report["errors"]["notes"]
-    assert report["notes"]["key_points"] is None
-    assert report["ai_assessment"]["overall"] is None
-    assert report["notes"]["qa"][0]["answer"] == "call 2 part two"
-    assert report["notes"]["qa"][0]["verdict"] == "deferred"
-    # Stage 3 is no longer asked for answers at all.
+    summary = report["class_summary"]
+    assert summary["key_points"] is None
+    assert report["educator_feedback"]["overall"] is None
+    assert summary["qa"][0]["answer"] == "call 2 part two"
+    assert summary["qa"][0]["verdict"] == "deferred"
+    # Stage 3 is not asked for answers at all.
     assert "answer_summary" not in llm.calls[3][0].content
 
 
 def test_a_long_answer_is_cut_at_a_word_with_an_ellipsis() -> None:
-    assert notes_stage.excerpt("  short answer ", 300) == "short answer"
+    assert sections.excerpt("  short answer ", 300) == "short answer"
     said = "word " * 100  # 500 characters
-    cut = notes_stage.excerpt(said, 300)
+    cut = sections.excerpt(said, 300)
     assert cut.endswith("word...") and len(cut) <= 303
-    assert notes_stage.excerpt("a" * 400, 300) == "a" * 300 + "..."  # no space
+    assert sections.excerpt("a" * 400, 300) == "a" * 300 + "..."  # no space
 
 
 # --- pacing ----------------------------------------------------------------------
@@ -259,7 +262,7 @@ def test_requests_are_paced_and_a_wait_can_be_cancelled() -> None:
     assert cancelled
 
 
-# --- setup fields and schema v4 ----------------------------------------------------
+# --- setup fields ------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -267,12 +270,11 @@ def test_requests_are_paced_and_a_wait_can_be_cancelled() -> None:
     [
         ({"purpose": "caregiving"}, None),  # not yet: FastAPI's own 422
         ({"purpose": None}, None),
-        ({"expectations": ""}, None),
+        ({"topics": []}, None),
+        ({"topics": [{"name": "t", "scope_note": 3}]}, None),
         ({"expectations": "x" * 1001}, "LECTURE_BAD_PLAN"),
-        (
-            {"topics": [{"name": f"t{i}", "planned_minutes": 1} for i in range(13)]},
-            "LECTURE_BAD_PLAN",
-        ),
+        ({"topics": [{"name": f"t{i}"} for i in range(13)]}, "LECTURE_BAD_PLAN"),
+        ({"topics": [{"name": "t", "scope_note": "x" * 301}]}, "LECTURE_BAD_PLAN"),
     ],
 )
 def test_the_setup_is_validated(tmp_path, change, code) -> None:
@@ -283,32 +285,16 @@ def test_the_setup_is_validated(tmp_path, change, code) -> None:
     assert response.json().get("code") == code
 
 
-def test_twelve_topics_and_1000_characters_are_accepted(tmp_path) -> None:
+def test_twelve_topics_and_the_longest_texts_are_accepted(tmp_path) -> None:
     plan = {
         **PLAN,
         "expectations": "x" * 1000,
-        "topics": [{"name": f"t{i}", "planned_minutes": 1} for i in range(12)],
+        "topics": [{"name": f"t{i}", "scope_note": "y" * 300} for i in range(12)],
     }
     with TestClient(make_app(tmp_path)) as client:
         response = client.post("/api/lectures", json=plan, headers=headers())
-    assert response.status_code == 201
-
-
-def test_a_v3_file_is_migrated_to_v4_and_old_lectures_get_defaults(tmp_path) -> None:
-    path = tmp_path / "v.db"
-    conn = sqlite3.connect(path)
-    for version in (1, 2, 3):  # a database as feat/lecture-quality left it
-        conn.executescript(MIGRATIONS[version].read_text(encoding="utf-8"))
-    conn.execute(
-        "INSERT INTO lectures (id, owner_email, title, subject, audience, "
-        "scheduled_start, scheduled_end, status, created_at) VALUES "
-        "('l1', 'o', 't', 's', 'a', 'x', 'y', 'ready', 'z')"
-    )
-    conn.commit()
-    conn.close()
-    conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
-    assert conn.execute("SELECT purpose, expectations FROM lectures").fetchall() == [
-        ("classroom", "")
-    ]
-    conn.close()
+        assert response.status_code == 201
+        body = client.get(
+            f"/api/lectures/{response.json()['id']}", headers=headers()
+        ).json()
+    assert body["topics"][0] == {"idx": 0, "name": "t0", "scope_note": "y" * 300}

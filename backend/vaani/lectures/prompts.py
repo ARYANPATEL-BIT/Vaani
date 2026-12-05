@@ -29,17 +29,21 @@ class Strict(BaseModel):
 
 class Label(Strict):
     segment_id: int
-    topic_idx: int  # an index into the planned topics, or -1: none of them
+    # An index into the planned topics, then into new_topics (planned count
+    # + position in new_topics), or -1: none of them.
+    topic_idx: int
 
 
 class QaPair(Strict):
     question_segment_ids: list[int]
     answer_segment_ids: list[int]
     outcome: Literal["answered", "deferred", "no_answer"]
-    topic_idx: int  # the planned topic the question is about, or -1
+    topic_idx: int  # the topic the question is about (numbered as Label), or -1
 
 
 class Structure(Strict):
+    # Topics taught in this part that are not in the plan: short names.
+    new_topics: list[str]
     labels: list[Label]
     qa_pairs: list[QaPair]
     # Indexes into the carried-over open questions this part addresses.
@@ -58,7 +62,8 @@ def schema(model: type[BaseModel]) -> str:
 def structure_messages(
     topics: list[dict], segments: list[dict], open_items: list[str]
 ) -> list[Message]:
-    planned = "\n".join(f"{t['idx']}: {t['name']}" for t in topics)
+    planned = "\n".join(_topic_line(t) for t in topics)
+    first_new = len(topics)  # new_topics are numbered after the planned ones
     carried = (
         "\n".join(f"{i}: {text}" for i, text in enumerate(open_items))
         if open_items
@@ -71,13 +76,19 @@ def structure_messages(
         "or Latin script. There are no speaker labels.\n\n"
         f"Planned topics (index: name):\n{planned}\n\n"
         "Each transcript line is `[segment_id] text`.\n\n"
-        "1. labels: give EVERY segment id exactly one topic_idx: the index of "
+        "1. new_topics: subject matter the teacher TEACHES here (explains, "
+        "not just names in passing) that none of the planned topics covers: "
+        "a short name for each, in the order first taught; empty if there is "
+        "none. Never repeat or rename a planned topic.\n\n"
+        "2. labels: give EVERY segment id exactly one topic_idx: the index of "
         "the planned topic that segment teaches, explains, gives an example "
-        "of, or asks or answers a question about; or -1 if it is about none "
+        "of, or asks or answers a question about; for a new topic, "
+        f"{first_new} + its position in new_topics ({first_new} for the "
+        f"first, {first_new + 1} for the second); or -1 if it is about none "
         "of them (greetings, attendance, announcements, discipline, unrelated "
         "talk). A sentence that continues an explanation belongs to the same "
         "topic as the sentence before it.\n\n"
-        "2. qa_pairs: every real question asked: from a student, or from the "
+        "3. qa_pairs: every real question asked: from a student, or from the "
         "teacher to the class when an answer from the class is expected. Skip "
         "rhetorical questions the teacher asks and answers as part of the "
         "explanation. For each give question_segment_ids (the segment(s) "
@@ -86,8 +97,8 @@ def structure_messages(
         "answer was given), deferred (the answer was postponed, e.g. 'I will "
         "tell you tomorrow', 'we will cover it next class', 'baad mein "
         "bataunga', 'kal batayenge') or no_answer (neither); and topic_idx: "
-        "the planned topic the question is about, or -1.\n\n"
-        "3. addressed_open_items: open questions carried over from earlier "
+        "the topic the question is about (numbered as in labels), or -1.\n\n"
+        "4. addressed_open_items: open questions carried over from earlier "
         f"sessions of this class (index: question):\n{carried}\n"
         "List the index of each one this transcript answers; empty if none.\n\n"
         "Use only segment ids that appear in the transcript. Reply with JSON "
@@ -95,6 +106,14 @@ def structure_messages(
         f"{schema(Structure)}"
     )
     return [Message("system", system), Message("user", lines(segments))]
+
+
+def _topic_line(topic: dict) -> str:
+    """`2: Newton's third law (today's scope: only mention it today)`."""
+    scope = topic.get("scope_note") or ""
+    return f"{topic['idx']}: {topic['name']}" + (
+        f" (today's scope: {scope})" if scope else ""
+    )
 
 
 def retry_message(error: str) -> Message:

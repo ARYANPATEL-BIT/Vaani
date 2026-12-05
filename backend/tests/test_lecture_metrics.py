@@ -1,7 +1,7 @@
 """The report's numbers (vaani/lectures/metrics.py): pure code, no model.
 
-Minutes and coverage, the evidence check, the raised-voice threshold, the
-dead-time detector, windows, and untranscribed gaps.
+Minutes and shares, topics not found, the evidence check, the raised-voice
+threshold, the dead-time detector, windows, and untranscribed gaps.
 """
 
 import pytest
@@ -22,41 +22,36 @@ def seg(sid: int, start_s: float, end_s: float, db: float = -25.0) -> dict:
 
 
 TOPICS = [
-    {"idx": 0, "name": "Integration by parts", "planned_minutes": 10},
-    {"idx": 1, "name": "Substitution", "planned_minutes": 10},
-    {"idx": 2, "name": "Partial fractions", "planned_minutes": 10},
+    {"idx": 0, "name": "Integration by parts", "scope_note": "", "discovered": False},
+    {"idx": 1, "name": "Substitution", "scope_note": "", "discovered": False},
+    {"idx": 2, "name": "Partial fractions", "scope_note": "", "discovered": False},
+    {"idx": 3, "name": "Limits", "scope_note": "", "discovered": True},
 ]
 
 
-def test_minutes_coverage_and_off_topic_are_summed_in_code(tmp_path) -> None:
-    cfg = lecture_settings(tmp_path)  # coverage 0.6, missed 0.25
+def test_minutes_share_and_off_topic_are_summed_in_code() -> None:
     segments = [
-        seg(1, 0, 360),  # 6 min on topic 0: exactly 0.6 x 10 -> covered
-        seg(2, 360, 660),  # 5 min on topic 1: partial
+        seg(1, 0, 360),  # 6 min on topic 0
+        seg(2, 360, 660),  # 5 min on topic 1
         seg(3, 660, 700),  # 40 s on topic 1 -> 5.7 min in total
-        seg(4, 700, 790),  # 1.5 min on topic 2: below 0.25 x 10 -> missed
+        seg(4, 700, 790),  # 1.5 min on topic 3, discovered by stage 1
         seg(5, 790, 850),  # 1 min off topic
         seg(6, 850, 880),  # 30 s the model did not label: off topic
     ]
-    labels = {1: 0, 2: 1, 3: 1, 4: 2, 5: -1}
-    rows, coverage, off_topic = metrics.topic_minutes(TOPICS, labels, segments, cfg)
-    assert [(r["actual_minutes"], r["status"]) for r in rows] == [
-        (6.0, "found"),
-        (5.7, "partly_found"),
-        (1.5, "not_found_in_recording"),
-    ]
+    labels = {1: 0, 2: 1, 3: 1, 4: 3, 5: -1}
+    rows, off_topic = metrics.topic_minutes(TOPICS, labels, segments)
+    assert [r["actual_minutes"] for r in rows] == [6.0, 5.7, 0.0, 1.5]
     assert rows[1]["segment_ids"] == [2, 3]
+    assert [r["discovered"] for r in rows] == [False, False, False, True]
     # Talk time as a share of the session (0 to 880 s), in code.
-    assert [r["share_of_session_pct"] for r in rows] == [40.9, 38.6, 10.2]
-    assert coverage == {"found": 1, "total": 3, "not_found": ["Partial fractions"]}
+    assert [r["share_of_session_pct"] for r in rows] == [40.9, 38.6, 0.0, 10.2]
     assert off_topic == 1.5
-
-
-def test_missed_boundary_is_exclusive(tmp_path) -> None:
-    cfg = lecture_settings(tmp_path)
-    # Exactly 0.25 x 10 min = 2.5 min is partly found, not "not found".
-    rows, _, _ = metrics.topic_minutes(TOPICS[:1], {1: 0}, [seg(1, 0, 150)], cfg)
-    assert rows[0]["status"] == "partly_found"
+    # No planned minutes and no status words: a plan names topics only.
+    assert not {"planned_minutes", "status"} & set(rows[0])
+    # Not found: a planned topic with no segment and no question.
+    assert metrics.not_found(rows, []) == ["Partial fractions"]
+    asked = [{"topic_idx": 2}]
+    assert metrics.not_found(rows, asked) == []  # a question about it counts
 
 
 def test_evidence_check_drops_a_question_with_a_bad_segment_id() -> None:

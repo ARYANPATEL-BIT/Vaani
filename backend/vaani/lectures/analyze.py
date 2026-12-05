@@ -1,37 +1,50 @@
 """Vaani Observe analysis: the transcript and the plan in, the report out.
 
 Runs once per lecture, after `finish` and after every chunk is done or
-failed (transcribe.py starts it). Three model stages around one code stage
-(LLD section 7, learning doc 30):
+failed (transcribe.py starts it). Three model stages around code stages
+(LLD section 7, learning docs 30 and 31):
 
   stage 1  structure   model, 1 request    structure.py  topic per segment,
-                       (or one per window)               Q&A pairs
-  facts                code only           metrics.py    minutes, shares,
-                                                         coverage, timeline,
-                                                         pauses, late start
-  stage 2  judge       model, 1 request    judge.py      per topic: depth,
-                       per topic with                    points, Q&A verdicts,
-                       segments                          tips; mismatch in code
-  stage 3  notes       model, 1 request    notes.py      key points per topic,
-                                                         strengths, improvements
+                       (or one per window)               Q&A pairs, topics
+                                                         taught not in plan
+  facts                code only           metrics.py    minutes and share
+                                                         per topic, off-topic,
+                                                         timeline, pauses,
+                                                         late start
+  expectations         model, 0 or 1       expectations  the one bar every
+                       request                           topic is judged by:
+                                                         typed, or inferred
+                                                         from the plan when
+                                                         the field was empty
+  stage 2  judge       model, 1 request    judge.py      per topic: concepts
+                       per topic with                    and their status,
+                       segments                          Q&A verdicts, tips;
+                                                         needs_more_time in code
+  stage 3  notes       model, 1 request    notes.py      key points, strengths,
+                                                         top improvements
+  sections             code only           sections.py   class summary and
+                                                         educator feedback
 
-So a report costs at most 2 + (topics with segments) requests when the
-transcript fits in one stage 1 request, plus at most one retry each
+So a report costs at most 3 + (topics with segments) requests (2 + topics
+when the owner typed expectations) when the transcript fits in one stage 1
+request, plus at most one retry each
 (model.py). Requests run one at a time, paced process-wide.
 
 Failure isolation: a failed stage 1 leaves the facts that need no model
-(timing, timeline, pauses, raised voice) and skips stages 2 and 3, because
-they judge the structure stage 1 finds. A failed stage 2 request costs only
-its topic ("assessment_unavailable"). A failed stage 3 costs only the key
-points and the overall section: the notes' Q&A list is built in code from
-the transcript and stage 2's verdicts, with no request of its own.
-report["errors"] names each failure.
+(timing, timeline, pauses, raised voice) and skips everything else, because
+it all judges the structure stage 1 finds. A failed stage 2 request costs
+only its topic ("assessment_unavailable"). A failed expectations request
+costs only the shared bar: the judges are told to infer one each, and the
+report says the expectations were unavailable. A failed stage 3 costs only the
+key points and the overall strengths and improvements. report["errors"]
+names each failure.
 
-The report (version 2, docs/contracts.md section 5) has three sections:
-measured (computed in code from the transcript and stage 1's labels),
-ai_assessment (model opinions) and notes (the model's key points, and the
-Q&A list from our transcript). Every object the model wrote carries
-"ai_generated": true; the Q&A list's entries carry false.
+The report (version 3, docs/contracts.md section 5) says which bar was used
+(`expectations`: the text, and "user" or "ai_inferred"), then has three sections:
+measured (computed in code), class_summary and educator_feedback (the
+checked model opinions, arranged in code). Every object the model wrote
+carries "ai_generated": true; the Q&A entries, copied from the transcript,
+carry false.
 """
 
 import asyncio
@@ -40,7 +53,7 @@ import logging
 from time import perf_counter
 
 from vaani.config import LectureSettings, Settings
-from vaani.lectures import judge, metrics, notes, structure
+from vaani.lectures import expectations, judge, metrics, notes, sections, structure
 from vaani.lectures.model import Cancelled, ModelCaller, Pacer, StepFailed
 from vaani.lectures.store import LectureStore
 from vaani.providers.base import LLMProvider
@@ -49,7 +62,7 @@ from vaani.spend import RequestCap
 
 log = logging.getLogger("vaani.lectures.analyze")
 
-REPORT_VERSION = 2
+REPORT_VERSION = 3
 # Shown with every report: what the transcript, and so the report, can see.
 NOTE = "only speech the microphone picked up clearly is analysed"
 
@@ -112,19 +125,19 @@ class Analyzer:
         lecture = await self._store.lecture(lecture_id)
         if lecture is None:
             raise Cancelled  # deleted before we began
-        topics = await self._store.topics(lecture_id)
+        planned = await self._store.topics(lecture_id)
         segments = await self._store.segments(lecture_id)
         chunks = await self._store.chunks(lecture_id)
         cfg = self._cfg
         caller = ModelCaller(self._llm, self._pacer)  # counts THIS lecture's
         errors: dict[str, str] = {}
-        dropped = 0
+        dropped = unverified = 0
         carried = await self._carried_items(lecture)
 
         # Stage 1: structure (model).
         found: structure.Found | None = None
         try:
-            found = await structure.run(caller, topics, segments, carried, cfg, cancel)
+            found = await structure.run(caller, planned, segments, carried, cfg, cancel)
             dropped += found.dropped
         except StepFailed as exc:
             errors["structure"] = str(exc)
@@ -137,7 +150,6 @@ class Analyzer:
             "timeline": line,
             "pauses": metrics.pauses(line, cfg.pause_s),
             "topics": None,
-            "coverage": None,
             "off_topic_minutes": None,
             "questions": None,
             "open_items": None,
@@ -147,56 +159,91 @@ class Analyzer:
         report: dict = {
             "version": REPORT_VERSION,
             "note": NOTE,
+            # Typed: shown as is. Empty: inferred below, once stage 1 has
+            # worked (nothing is judged without it); until then, no text.
+            "expectations": (
+                {
+                    "text": lecture["expectations"],
+                    "source": "user",
+                    "ai_generated": False,
+                }
+                if lecture["expectations"].strip()
+                else {"text": None, "source": "ai_inferred", "ai_generated": True}
+            ),
             "measured": measured,
-            "ai_assessment": None,
-            "notes": None,
+            "class_summary": None,
+            "educator_feedback": None,
         }
         if found is not None:
-            rows, coverage, off_topic = metrics.topic_minutes(
-                topics, found.labels, segments, cfg
-            )
+            # The plan's topics, then the ones stage 1 found taught outside it.
+            topics = [{**t, "discovered": False} for t in planned] + [
+                {
+                    "idx": len(planned) + i,
+                    "name": name,
+                    "scope_note": "",
+                    "discovered": True,
+                }
+                for i, name in enumerate(found.discovered)
+            ]
+            rows, off_topic = metrics.topic_minutes(topics, found.labels, segments)
             measured |= {
                 "topics": rows,
-                "coverage": coverage,
                 "off_topic_minutes": off_topic,
                 "questions": found.questions,
                 "open_items": metrics.open_items(
                     lecture_id, found.questions, carried, found.addressed, segments
                 ),
             }
+            # The one bar for every judge: typed, or one inference request
+            # on the plan alone (expectations.py). `judged` is the lecture as
+            # stages 2 and 3 see it: with that bar as its expectations.
+            report["expectations"], bar, failure = await expectations.settle(
+                caller, lecture, planned, cfg.inferred_expectations_max_chars, cancel
+            )
+            if failure:
+                errors["expectations"] = failure
+            judged = {**lecture, "expectations": bar}
             # Stage 2: judge each topic (model, one request per topic).
-            assessment, lost, failed = await judge.judge_all(
-                caller, lecture, rows, found.questions, segments, cfg, cancel
+            assessment, lost, marked, failed = await judge.judge_all(
+                caller, judged, rows, found.questions, segments, cancel
             )
             dropped += lost
+            unverified += marked
             errors |= failed
             # Stage 3: key points and overall (model), from the results above
-            # only. The Q&A list is code: it stays even if stage 3 fails.
+            # only. Everything else below is code: it stays if stage 3 fails.
             try:
                 points, overall, lost = await notes.write_notes(
-                    caller, lecture, measured, assessment, segments, cancel
+                    caller, judged, measured, assessment, segments, cancel
                 )
                 dropped += lost
             except StepFailed as exc:
                 errors["notes"] = str(exc)
                 points, overall = None, None
-            report["ai_assessment"] = assessment | {"overall": overall}
-            report["notes"] = {
-                "key_points": points,
-                "topics_not_found": coverage["not_found"],
-                "qa": notes.qa_list(
-                    found.questions,
-                    assessment["qa_verdicts"],
-                    segments,
-                    cfg.answer_excerpt_chars,
-                ),
-            }
+            qa = sections.qa_list(
+                found.questions,
+                assessment["qa_verdicts"],
+                segments,
+                cfg.answer_excerpt_chars,
+            )
+            report["class_summary"] = sections.class_summary(
+                assessment, metrics.not_found(rows, found.questions), points, qa
+            )
+            report["educator_feedback"] = sections.educator_feedback(
+                assessment, qa, overall
+            )
 
         report["llm_calls"] = caller.calls
         report["dropped_findings"] = dropped
+        report["unverified_concepts"] = unverified
         report["errors"] = errors
-        if dropped:
-            log.warning("lecture %s: evidence check dropped %d", lecture_id, dropped)
+        if dropped or unverified:
+            log.warning(
+                "lecture %s: evidence check dropped %d, unverified %d",
+                lecture_id,
+                dropped,
+                unverified,
+            )
         return report
 
     async def _carried_items(self, lecture: dict) -> list[dict]:
@@ -214,7 +261,7 @@ class Analyzer:
             lecture["created_at"],
         ):
             report = json.loads(row["report_json"])
-            # Report v2 keeps them under "measured"; v1 at the top level.
+            # Reports v2 and v3 keep them under "measured"; v1 at the top.
             for item in (report.get("measured") or report).get("open_items") or []:
                 key = (item["from_lecture_id"], tuple(item["question_segment_ids"]))
                 latest[key] = item

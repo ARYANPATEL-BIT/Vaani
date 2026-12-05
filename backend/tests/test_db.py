@@ -58,7 +58,7 @@ def turn_row(
 def test_open_creates_the_schema_in_wal_mode(tmp_path) -> None:
     conn = open_db(str(tmp_path / "sub" / "v.db"))  # the folder is created too
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 5
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert {"sessions", "turns", "turns_by_session"} <= tables

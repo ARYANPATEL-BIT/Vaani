@@ -1,19 +1,26 @@
 /**
  * lectureForm.js -- check the "new lecture" form before it is sent, and turn
- * it into the JSON body of POST /api/lectures (docs/contracts.md section 5).
+ * it into the JSON body of POST /api/lectures (docs/contracts.md section 5,
+ * LECTURE API v0.4).
  *
  * The form's shape (what LectureForm.jsx keeps in state):
- *   { title, subject, audience, start, end,          // start/end: the value of
- *     topics: [{ name, minutes }],                   // <input type=datetime-local>,
- *     consent }                                      // e.g. "2026-12-03T10:00"
+ *   { title, subject, audience, expectations,   // expectations: optional
+ *     start, end,                          // <input type=datetime-local>, e.g. "2026-12-03T10:00"
+ *     topics: [{ name, scope }],           // scope: optional "today's scope" note
+ *     consent }
+ *
+ * A topic is a name and, optionally, what part of it this session covers
+ * ("only the introduction today, the rest next class"). There are no planned
+ * minutes: the report measures the time each topic took, and judges whether
+ * a topic needed more by the concepts left out, not by a number typed here.
  *
  * The times are local text, "YYYY-MM-DDTHH:MM", so "same day" is simply the
  * same first 10 characters, whatever the time zone.
  *
  * validateLecture returns { valid, errors }. errors is empty when valid:
- *   errors.title / subject / audience / start / end / topics / consent
- *       one sentence each;
- *   errors.rows[i] = { name?, minutes? }   problems in topic row i.
+ *   errors.title / subject / audience / expectations / start / end / topics /
+ *          consent                       one sentence each;
+ *   errors.rows[i] = { name?, scope }    problems in topic row i.
  */
 
 import { formatMinutes } from './timeFormat.js';
@@ -29,6 +36,8 @@ export const toLocalInput = (d) =>
 
 const DEFAULT_LENGTH_MIN = 50; // one class period: the default end is start + 50 min
 
+export const emptyTopic = () => ({ name: '', scope: '' });
+
 /** A fresh form. Start: now, rounded up to the next 5 minutes (10:02 ->
  *  10:05; 10:05:00 stays). End: start + 50 min, but never past 23:59 of the
  *  start's day, so the defaults always pass the same-day check. `now` is a
@@ -40,8 +49,8 @@ export function emptyForm(now = new Date()) {
   let end = new Date(start.getTime() + DEFAULT_LENGTH_MIN * 60000);
   if (end.getDate() !== start.getDate()) end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59);
   return {
-    title: '', subject: '', audience: '', start: toLocalInput(start), end: toLocalInput(end),
-    topics: [{ name: '', minutes: '' }], consent: false,
+    title: '', subject: '', audience: '', expectations: '', start: toLocalInput(start), end: toLocalInput(end),
+    topics: [emptyTopic()], consent: false,
   };
 }
 
@@ -65,11 +74,17 @@ export function planDateNote(start, now = new Date()) {
   return `Planned for ${day.toLocaleDateString('en-GB', opts)}, ${when}`;
 }
 
-/** maxSpanMin: config.js LECTURE_MAX_SPAN_MIN, passed in so node can test it. */
-export function validateLecture(form, { maxSpanMin }) {
+/** limits: from config.js (LECTURE_MAX_SPAN_MIN, LECTURE_MAX_TOPICS,
+ *  LECTURE_MAX_EXPECTATIONS_CHARS, LECTURE_MAX_SCOPE_CHARS), passed in so
+ *  node can test this without the browser's config. */
+export function validateLecture(form, { maxSpanMin, maxTopics, maxExpectations, maxScope }) {
   const errors = {};
   for (const field of ['title', 'subject', 'audience']) {
     if (!form[field].trim()) errors[field] = 'Required.';
+  }
+  // Optional: left empty, the server infers them from the plan. Only too long is wrong.
+  if (form.expectations.trim().length > maxExpectations) {
+    errors.expectations = `At most ${maxExpectations} characters.`;
   }
   const start = Date.parse(form.start);
   const end = Date.parse(form.end);
@@ -81,16 +96,14 @@ export function validateLecture(form, { maxSpanMin }) {
     else if ((end - start) / 60000 > maxSpanMin) errors.end = `The end must be at most ${formatMinutes(maxSpanMin)} after the start.`;
   }
   if (form.topics.length === 0) errors.topics = 'Add at least one topic.';
+  else if (form.topics.length > maxTopics) errors.topics = `At most ${maxTopics} topics.`;
   const rows = form.topics.map((t) => {
     const row = {};
     if (!t.name.trim()) row.name = 'Name the topic.';
-    const minutes = Number(t.minutes);
-    if (t.minutes === '' || !Number.isFinite(minutes) || minutes <= 0) {
-      row.minutes = 'Minutes must be more than 0.';
-    }
+    if (t.scope.trim().length > maxScope) row.scope = `At most ${maxScope} characters.`;
     return row;
   });
-  if (rows.some((r) => r.name || r.minutes)) errors.rows = rows;
+  if (rows.some((r) => r.name || r.scope)) errors.rows = rows;
   if (!form.consent) errors.consent = 'Tick this to continue.';
   return { valid: Object.keys(errors).length === 0, errors };
 }
@@ -109,42 +122,33 @@ export function topicNameWarning(name, minWords) {
 }
 
 /** The request body. Times have no offset: the server reads them in its own
- *  time zone ([llm] timezone), which is what the teacher typed them in. */
+ *  time zone ([llm] timezone), which is what the teacher typed them in.
+ *  purpose is always "classroom": the only kind of session there is today. */
 export function toPayload(form) {
   return {
     title: form.title.trim(),
     subject: form.subject.trim(),
+    purpose: 'classroom',
     audience: form.audience.trim(),
+    expectations: form.expectations.trim(),
     scheduled_start: form.start,
     scheduled_end: form.end,
-    topics: form.topics.map((t) => ({ name: t.name.trim(), planned_minutes: Number(t.minutes) })),
+    topics: form.topics.map((t) => ({ name: t.name.trim(), scope_note: t.scope.trim() })),
   };
-}
-
-/** The planned-minutes bar: the minutes typed so far (rows with a valid
- *  number only) and the scheduled length in whole minutes (null until both
- *  times are picked and the end is after the start). */
-export function plannedMinutes(form) {
-  const planned = form.topics.reduce((sum, t) => {
-    const m = Number(t.minutes);
-    return t.minutes !== '' && Number.isFinite(m) && m > 0 ? sum + m : sum;
-  }, 0);
-  const span = (Date.parse(form.end) - Date.parse(form.start)) / 60000;
-  return { planned, scheduled: Number.isFinite(span) && span > 0 ? Math.round(span) : null };
 }
 
 /** One line under the Create button: how many problems, and which. Row
  *  numbers are as shown in the form (01, 02, ...). Empty when valid. */
 export function errorSummary(errors) {
   const where = [];
-  for (const field of ['title', 'subject', 'audience', 'start', 'end']) {
+  for (const field of ['title', 'subject', 'audience', 'expectations', 'start', 'end']) {
     if (errors[field]) where.push(field);
   }
   if (errors.topics) where.push('topics');
   (errors.rows ?? []).forEach((r, i) => {
     const n = String(i + 1).padStart(2, '0');
     if (r.name) where.push(`topic ${n} name`);
-    if (r.minutes) where.push(`topic ${n} minutes`);
+    if (r.scope) where.push(`topic ${n} scope`);
   });
   if (errors.consent) where.push('consent');
   if (where.length === 0) return '';

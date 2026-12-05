@@ -508,10 +508,6 @@ dead_time_s = 60
 # A segment this many dB above the lecture's median loudness is flagged as
 # "raised voice": a loudness signal, never a guess at emotion.
 loud_db_over_median = 12
-# "found": actual minutes >= coverage_ratio x planned. "not_found_in_recording":
-# actual below missed_ratio x planned. Anything between is "partly_found".
-coverage_ratio = 0.6
-missed_ratio = 0.25
 # The transcript is sent to the language model in windows this long, to stay
 # under free-tier tokens-per-minute limits (see the learning doc, 27).
 window_minutes = 10
@@ -528,11 +524,21 @@ analysis_timeout_s = 60.0
 # Analysis requests start at least this far apart, across every lecture
 # being analysed. 6 s = at most 10 a minute, the low end of the third-party
 # figures for Gemini's free tier (10 to 15 a minute, learning doc 27). A
-# report makes at most 2 + one per topic requests (learning doc 30).
+# report makes at most 3 + one per topic requests (learning docs 30, 31).
 analysis_min_interval_s = 6.0
 # Vaani Observe setup limits (POST /api/lectures).
 max_topics = 12
 max_expectations_chars = 1000
+# Expectations are optional. When empty, one model request before stage 2
+# infers them from the plan (never the transcript), and every topic is judged
+# against that one text, cut at a word to about this many characters.
+inferred_expectations_max_chars = 600
+# A topic's optional "today's scope" note ("only the introduction today").
+max_scope_note_chars = 300
+# Stage 1 also names topics taught that are not in the plan. One is reported
+# ("taught, not in the plan") only with at least this many minutes of speech;
+# a shorter aside stays off-topic, so a passing remark is not a "topic".
+discovered_min_minutes = 1.0
 # Gaps between segments of at least this many seconds are shown as pauses in
 # the report's timeline. Long silences (dead_time_s above) are listed
 # separately, as before.
@@ -545,11 +551,7 @@ pause_s = 20
 # Gemini's free tier (third-party figure, learning doc 27). The reply, one
 # label per segment, is the other cost: about 1,500 labels for two hours.
 stage1_max_tokens = 30000
-# A topic's time is flagged when actual minutes differ from the model's
-# suggested minutes by more than this share of the suggestion (0.5: under
-# half or over one and a half times the suggestion). Computed in code.
-mismatch_ratio = 0.5
-# The report's notes list each question with the teacher's answer copied
+# The class summary lists each question with the teacher's answer copied
 # from the transcript (never a model summary), cut at the last word before
 # this many characters, with "..." after it.
 answer_excerpt_chars = 300

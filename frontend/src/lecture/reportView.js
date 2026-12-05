@@ -1,32 +1,69 @@
 /**
- * reportView.js -- turn the server's report JSON (docs/contracts.md section 5)
- * and the transcript into exactly what ReportView.jsx draws.
+ * reportView.js -- turn the server's report v3 (docs/contracts.md section 5,
+ * LECTURE API v0.4) and the transcript into exactly what the report page
+ * and its print view draw.
  *
- * Pure: no React, so a node script tests it (reportView.test.js). The server
- * computes every number; this file only picks words and works out bar widths.
+ * Pure: no React, so a node script tests it (lectureReport.test.js). The
+ * server computes every number and decides every rule (for example whether
+ * a topic needed more time); this file only picks words, works out bar
+ * widths, and keeps each rule's display honest.
+ *
+ * Three parts, as the report has them:
+ *   measured          code's numbers: late start, length, minutes per topic
+ *                     (bars of actual time), pauses
+ *   summary           the class summary: per topic its concepts as a
+ *                     checklist, discovered topics, topics not found, key
+ *                     points, and the Q&A with the teacher's real answer
+ *   feedback          for the educator: topics that needed more time and
+ *                     the concepts missing, answers to improve, deferred
+ *                     questions, tips, strengths, top improvements
+ * summary and feedback are the AI assessment: the page labels them so.
  *
  * Every item that can be clicked carries `target`: the id of the transcript
  * segment to scroll to and highlight (or null when there is none).
- *
- * A section the server could not build is null in the report: the view
- * leaves it out and `sectionErrors` says why, so the page can show that.
  */
 
 import { formatMinutes, formatTimestamp } from './timeFormat.js';
 
+export const REPORT_VERSION = 3;
+
+// Stage 1's words: what the recording shows, never a verdict on the teacher.
 export const OUTCOME_LABEL = {
   answer_found: 'Answer found',
   deferred: 'Deferred',
   no_answer_found: 'No answer found',
 };
-// LECTURE API v0.2 words: they say what the recording shows, never a verdict
-// on the teacher (a topic taught where the microphone heard nothing clearly
-// is "not found in the recording").
-export const STATUS_LABEL = {
-  found: 'Found',
-  partly_found: 'Partly found',
-  not_found_in_recording: 'Not found in the recording',
+// A concept's status. "unverified": the model said covered but cited no
+// transcript line that backs it, so the claim was not kept.
+export const CONCEPT_LABEL = {
+  covered: 'Covered',
+  not_covered: 'Not covered',
+  planned_for_later: 'Planned for later',
+  unverified: 'Unverified',
 };
+export const VERDICT_LABEL = {
+  correct: 'Correct',
+  partly_correct: 'Partly correct',
+  incorrect: 'Incorrect',
+  deferred: 'Deferred',
+  not_answered: 'Not answered',
+};
+export const OFF_SCHEDULE = 'Recorded on a different day or time than planned';
+
+/** A concept's chip: its words and its CSS class (lc-chip-<status>). */
+export function conceptChip(status) {
+  return { label: CONCEPT_LABEL[status] ?? status, className: `lc-chip-${status}` };
+}
+
+/** The needs-more-time display rule. The server sets needs_more_time only
+ *  when a concept is not_covered; the page then says "needed more time" and
+ *  names exactly those concepts. Otherwise it says nothing about time: null.
+ *  Concepts planned for later or unverified never count. */
+export function moreTimeOf(topic) {
+  if (!topic.needs_more_time) return null;
+  const missing = topic.concepts.filter((c) => c.status === 'not_covered').map((c) => c.concept);
+  return missing.length ? missing : null;
+}
 
 /** The first segment that ends at or after `ms`: where a silence or a time
  *  without segment ids points to. null when the transcript is empty or
@@ -36,12 +73,8 @@ export function segmentAt(segments, ms) {
   return hit ? hit.id : null;
 }
 
-function textOf(segments, ids) {
-  const byId = new Map(segments.map((s) => [s.id, s.text]));
-  return ids.map((id) => byId.get(id)).filter(Boolean).join(' ');
-}
-
-export const OFF_SCHEDULE = 'Recorded on a different day or time than planned';
+const no = (t) => (t.discovered ? '+' : String(t.idx + 1).padStart(2, '0'));
+const first = (ids) => (ids && ids.length ? ids[0] : null);
 
 /** Punctuality from late_minutes (negative: started early):
  *   "unknown"  the recording's wall-clock start is not known;
@@ -56,126 +89,146 @@ function punctualityOf(late, maxOffMin) {
 }
 
 /** The big verdict line, in two parts: `lead` in ink, `accent` in red.
- *  Punctuality when the recording's wall-clock start is known (a browser
- *  recording sends it; an upload sends it if the start time was given), else
- *  coverage, else the length of the tape. `long`: the page sets it smaller. */
-function verdictOf(timing, coverage, punctuality) {
+ *  `long`: the page sets it smaller. Without a known start: the tape's length. */
+function verdictOf(timing, punctuality) {
   const n = Math.round(timing.late_minutes);
   if (punctuality === 'on') return { lead: 'On', accent: 'time.', long: false };
-  // Over 90 min the red part is "2 h 59 min.", which never wraps
-  // (lectureReport.css): too wide for the big size, so the smaller one.
   if (punctuality === 'late') return { lead: 'Late by', accent: `${formatMinutes(n)}.`, long: n > 90 };
-  // Only "planned." in red: the red part never breaks (lectureReport.css),
-  // and "than planned." as one piece is wider than a phone.
   if (punctuality === 'off') return { lead: 'Recorded on a different day or time than', accent: 'planned.', long: true };
-  if (coverage) return { lead: `${coverage.found} / ${coverage.total} topics`, accent: 'found.', long: true };
   return { lead: 'Taped', accent: `${formatMinutes(timing.actual_minutes)}.`, long: true };
 }
 
-function headline(timing, coverage, maxOffMin) {
+function measuredOf(m, maxOffMin) {
+  const timing = m.timing;
   const kind = punctualityOf(timing.late_minutes, maxOffMin);
-  const words = {
-    unknown: null,
-    off: OFF_SCHEDULE,
-    on: 'On time',
-    late: `Late by ${formatMinutes(Math.round(timing.late_minutes))}`,
-  };
-  return {
-    punctuality: words[kind], // null: the recording's wall-clock start is unknown
-    verdict: verdictOf(timing, coverage, kind),
-    length: `${formatMinutes(timing.actual_minutes)} of ${formatMinutes(timing.scheduled_minutes)} scheduled`,
-    coverage: coverage ? `${coverage.found} / ${coverage.total} topics found` : null,
-  };
-}
-
-/** The three boxes next to the verdict: length, coverage, questions. */
-function statsOf(report) {
-  const qs = report.questions;
-  return {
-    // Whole minutes, as text: "52 min", or "2 h 10 min" over 90.
-    actual: formatMinutes(Math.round(report.timing.actual_minutes)),
-    scheduled: formatMinutes(Math.round(report.timing.scheduled_minutes)),
-    found: report.coverage ? report.coverage.found : null,
-    total: report.coverage ? report.coverage.total : null,
-    questions: qs ? qs.length : null,
-    deferred: qs ? qs.filter((q) => q.outcome === 'deferred').length : null,
-  };
-}
-
-function topicRows(topics) {
+  const words = { unknown: 'Start time not known', off: OFF_SCHEDULE, on: 'On time', late: `Late by ${formatMinutes(Math.round(timing.late_minutes))}` };
+  const rows = m.topics ?? [];
   // One shared scale, so a 10-minute bar is twice a 5-minute bar.
-  const scale = Math.max(1, ...topics.flatMap((t) => [t.planned_minutes, t.actual_minutes]));
-  return topics.map((t) => ({
-    idx: t.idx,
-    no: String(t.idx + 1).padStart(2, '0'), // idx is 0-based; the plan shows 01, 02, ...
-    name: t.name,
-    status: t.status,
-    statusLabel: STATUS_LABEL[t.status] ?? t.status,
-    planned: formatMinutes(t.planned_minutes),
-    actual: formatMinutes(t.actual_minutes),
-    plannedPct: (t.planned_minutes / scale) * 100,
-    actualPct: (t.actual_minutes / scale) * 100,
-    target: t.segment_ids.length ? t.segment_ids[0] : null,
-  }));
+  const scale = Math.max(0.1, ...rows.map((t) => t.actual_minutes));
+  return {
+    punctuality: words[kind],
+    verdict: verdictOf(timing, kind),
+    // Whole minutes, as text: "52 min", or "2 h 10 min" over 90.
+    actual: formatMinutes(Math.round(timing.actual_minutes)),
+    scheduled: formatMinutes(Math.round(timing.scheduled_minutes)),
+    taught: m.topics ? rows.filter((t) => t.segment_ids.length).length : null,
+    planned: m.topics ? rows.filter((t) => !t.discovered).length : null,
+    pauses: { count: m.pauses.count, total: formatMinutes(m.pauses.total_minutes), minS: m.pauses.min_s },
+    topics: m.topics === null ? null : rows.map((t) => ({
+      idx: t.idx,
+      no: no(t),
+      name: t.name,
+      discovered: t.discovered,
+      minutes: formatMinutes(t.actual_minutes),
+      share: `${Math.round(t.share_of_session_pct)}%`,
+      pct: (t.actual_minutes / scale) * 100,
+      target: first(t.segment_ids),
+    })),
+    offTopic: m.off_topic_minutes == null ? null : formatMinutes(m.off_topic_minutes),
+  };
+}
+
+function qaOf(q) {
+  return {
+    time: formatTimestamp(q.at_ms),
+    question: q.question,
+    answer: q.answer, // the transcript's words; null when no answer was found
+    outcome: q.outcome,
+    outcomeLabel: OUTCOME_LABEL[q.outcome] ?? q.outcome,
+    verdict: q.verdict,
+    verdictLabel: q.verdict ? VERDICT_LABEL[q.verdict] : 'Not judged',
+    target: first(q.question_segment_ids),
+    answerTarget: first(q.answer_segment_ids),
+  };
+}
+
+function summaryOf(s, measuredTopics) {
+  const rowOf = new Map((measuredTopics ?? []).map((t) => [t.idx, t]));
+  return {
+    topics: s.topics.map((t) => ({
+      idx: t.idx,
+      no: no(t),
+      name: t.name,
+      discovered: t.discovered,
+      scope: t.scope_note || null,
+      minutes: formatMinutes(t.actual_minutes),
+      concepts: t.concepts.map((c) => ({
+        text: c.concept,
+        status: c.status,
+        ...conceptChip(c.status),
+        target: first(c.segment_ids),
+      })),
+      moreTime: moreTimeOf(t),
+      target: rowOf.get(t.idx)?.target ?? null,
+    })),
+    notFound: s.topics_not_found,
+    unavailable: s.assessment_unavailable,
+    keyPoints: s.key_points === null ? null : s.key_points.map((p) => ({
+      topic: p.topic, point: p.point, target: first(p.segment_ids),
+    })),
+    qa: s.qa.map(qaOf),
+  };
+}
+
+function feedbackOf(f, measuredTopics) {
+  const target = new Map((measuredTopics ?? []).map((t) => [t.idx, t.target]));
+  return {
+    moreTime: f.needs_more_time.map((t) => ({ name: t.name, missing: t.not_covered, target: target.get(t.idx) ?? null })),
+    toImprove: f.answers_to_improve.map((a) => ({
+      ...qaOf({ ...a, outcome: null }),
+      explanation: a.explanation,
+      include: a.complete_answer_should_include,
+    })),
+    deferred: f.deferred_questions.map((q) => qaOf({ ...q, outcome: 'deferred', verdict: null })),
+    tips: f.improvement_tips.map((t) => ({ topic: t.topic, tip: t.tip, target: target.get(t.topic_idx) ?? null })),
+    strengths: f.overall ? f.overall.strengths : null,
+    improvements: f.overall ? f.overall.top_improvements : null,
+  };
+}
+
+/** The bar the topics were judged against: typed by the owner, or inferred
+ *  by the AI from the plan when the field was left empty (null text: the
+ *  inference failed, or stage 1 did, so nothing was judged). */
+export function expectationsOf(e) {
+  if (e.source === 'user') return { label: 'Expectations', text: e.text, inferred: false };
+  return { label: 'Expectations (AI-inferred)', text: e.text ?? 'Unavailable: the topics were judged without a shared bar.', inferred: true };
 }
 
 function notesFor(report) {
   const notes = [];
-  const gaps = report.gaps_not_transcribed ?? [];
+  const gaps = report.measured.gaps_not_transcribed ?? [];
   if (gaps.length) {
     const where = gaps.map((g) => `${formatTimestamp(g.start_ms)}-${formatTimestamp(g.end_ms)}`).join(', ');
     notes.push(`${gaps.length} part(s) of the recording could not be transcribed (${where}). The report cannot see what was said there.`);
   }
   if (report.dropped_findings > 0) {
-    notes.push(`${report.dropped_findings} finding(s) were dropped because they did not point to real transcript lines.`);
+    notes.push(`${report.dropped_findings} AI finding(s) were dropped because they did not point to real transcript lines.`);
+  }
+  if (report.unverified_concepts > 0) {
+    notes.push(`${report.unverified_concepts} concept(s) the AI called covered cite no transcript line: shown as unverified.`);
   }
   return notes;
 }
 
-/** report: the report JSON. segments: the transcript. lectureId: this lecture
- *  (an open item from another lecture is "carried"). maxOffMin: config.js
- *  LECTURE_MAX_SPAN_MIN, passed in so node can test it. Returns the view. */
-export function buildReportView(report, segments, lectureId, { maxOffMin }) {
-  const topics = report.topics ? topicRows(report.topics) : null;
+/** report: the report JSON. lectureId: this lecture (an open item from
+ *  another lecture is "carried"). maxOffMin: config.js LECTURE_MAX_SPAN_MIN,
+ *  passed in so node can test it. No transcript is needed: report v3 carries
+ *  its quotes, copied from the transcript by the server. A report of an
+ *  older version: { outdated: true }. */
+export function buildReportView(report, lectureId, { maxOffMin }) {
+  if (report.version !== REPORT_VERSION) return { outdated: true };
+  const measured = measuredOf(report.measured, maxOffMin);
+  const carried = (report.measured.open_items ?? []).filter((o) => o.from_lecture_id !== lectureId);
   return {
-    headline: headline(report.timing, report.coverage, maxOffMin),
-    stats: statsOf(report),
-    topics,
-    notFound: report.coverage ? report.coverage.not_found : null,
-    // Shown with every report (contracts.md section 5).
-    note: report.note ?? null,
-    offTopic: report.off_topic_minutes == null ? null : formatMinutes(report.off_topic_minutes),
-    questions: report.questions == null ? null : report.questions.map((q) => ({
-      outcome: q.outcome,
-      outcomeLabel: OUTCOME_LABEL[q.outcome] ?? q.outcome,
-      // The server cannot tell speakers apart: always shown as a guess.
-      askedBy: `${q.asked_by} (guess)`,
-      time: formatTimestamp(q.at_ms),
-      text: textOf(segments, q.question_segment_ids),
-      target: q.question_segment_ids[0] ?? segmentAt(segments, q.at_ms),
-    })),
-    openItems: report.open_items == null ? null : report.open_items.map((o) => {
-      const carried = Boolean(o.from_lecture_id) && o.from_lecture_id !== lectureId;
-      const id = o.question_segment_ids[0] ?? null;
-      const seg = segments.find((s) => s.id === id);
-      let from = 'Carried from an earlier observation';
-      if (!carried) from = seg ? `Deferred in this observation, ${formatTimestamp(seg.start_ms)}` : 'Deferred in this observation';
-      // A carried item's segment is in the earlier lecture's transcript, not
-      // this one: no target, so it is drawn as a plain row, not a dead button.
-      const target = !carried && seg ? id : null;
-      return { text: o.text, status: o.status, carried, from, target };
-    }),
-    silences: (report.timing.dead_time ?? []).map((d) => ({
-      label: `${formatTimestamp(d.start_ms)} to ${formatTimestamp(d.end_ms)}`,
-      minutes: formatMinutes((d.end_ms - d.start_ms) / 60000),
-      target: segmentAt(segments, d.end_ms),
-    })),
-    // Loudness only. Never called an emotion.
-    raisedVoice: (report.raised_voice ?? []).map((r) => ({
-      time: formatTimestamp(r.at_ms),
-      db: Math.round(r.db_over_median),
-      target: r.segment_id,
-    })),
+    outdated: false,
+    note: report.note ?? null, // shown with every report (contracts.md section 5)
+    expectations: expectationsOf(report.expectations),
+    measured,
+    summary: report.class_summary ? summaryOf(report.class_summary, measured.topics) : null,
+    feedback: report.educator_feedback ? feedbackOf(report.educator_feedback, measured.topics) : null,
+    // Deferred questions of earlier lectures of this class, closed when this
+    // one answered them. This lecture's own are in feedback.deferred.
+    carried: carried.map((o) => ({ text: o.text, status: o.status })),
     notes: notesFor(report),
     sectionErrors: Object.entries(report.errors ?? {}).map(([k, v]) => `${k}: ${v}`),
   };

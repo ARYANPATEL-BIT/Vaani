@@ -67,7 +67,7 @@ def test_a_question_and_its_answer_either_side_of_a_window_boundary(
     assert "[0]" not in llm.calls[1][-1].content  # 0:01 is not in its overlap
     # Two windows + one topic + notes: the window fallback's budget.
     assert report["llm_calls"] == 4
-    assert report["ai_assessment"]["not_found_in_recording"] == ["Second law"]
+    assert report["class_summary"]["topics_not_found"] == ["Second law"]
     # Found in both windows, kept once: the later, better-informed finding.
     assert report["measured"]["questions"] == [
         {

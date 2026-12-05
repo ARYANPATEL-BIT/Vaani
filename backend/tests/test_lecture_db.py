@@ -47,13 +47,13 @@ def test_a_v1_file_is_migrated_to_v2_and_keeps_its_rows(tmp_path) -> None:
     assert not LECTURE_TABLES & tables(conn)
     conn.close()
 
-    conn = open_db(str(path))  # v1 -> v2 -> v3 (turns.input) -> v4 (purpose)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+    conn = open_db(str(path))  # v1 -> v2 -> v3 (input) -> v4 (purpose) -> v5
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
     assert LECTURE_TABLES <= tables(conn)
     assert conn.execute("SELECT id FROM sessions").fetchall() == [("s1",)]
     conn.close()
     conn = open_db(str(path))  # a file at the newest version runs no script
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
     conn.close()
 
 
@@ -61,8 +61,7 @@ def test_submit_runs_a_group_as_one_transaction(tmp_path) -> None:
     path = str(tmp_path / "v.db")
     writer = DbWriter(open_db(path), close_timeout_s=2.0)
     insert = (
-        "INSERT INTO lecture_topics (lecture_id, idx, name, planned_minutes) "
-        "VALUES (:id, :idx, 'x', 1)"
+        "INSERT INTO lecture_topics (lecture_id, idx, name) VALUES (:id, :idx, 'x')"
     )
     ok = writer.submit(
         "two", [(insert, {"id": "a", "idx": 0}), (insert, {"id": "a", "idx": 1})]

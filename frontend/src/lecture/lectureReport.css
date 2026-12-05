@@ -1,7 +1,9 @@
 /* lectureReport.css -- the report screen (ReportScreen.jsx and its parts):
-   verdict and numbers, the tape strip, planned vs actual, not found,
-   questions, open items, the three small sections, and the transcript
-   column. Sizes follow docs/design/lecture-on-air/LectureReport.dc.html. */
+   verdict and numbers, downloads, the tape strip, minutes per topic, the
+   class summary (concept checklist, Q&A), the feedback for the educator,
+   carried items, notes, and the transcript column. Sizes follow
+   docs/design/lecture-on-air/LectureReport.dc.html where it still applies;
+   the report v3 sections reuse its rows, chips and headings. */
 
 .lc .lc-report { gap: 26px; padding: 26px 36px 30px; }
 /* The verdict's stamp-in starts at 1.6 times its size and ends tilted: clip
@@ -12,6 +14,7 @@
 /* ── Verdict and the three numbers ──────────────────────────────────── */
 .lc .lc-verdict-row { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; align-items: end; }
 .lc .lc-line-block { display: block; margin-bottom: 12px; }
+.lc .lc-expect { margin: 0 0 12px; max-width: 70ch; font-size: 14px; line-height: 1.45; }
 /* inline-block: the stamp-in (lectureMotion.css) turns the verdict around
    its own text, not around the whole column. */
 .lc .lc-verdict { display: inline-block; font-size: min(150px, 15cqw); }
@@ -78,38 +81,56 @@
 .lc .lc-item { width: 100%; box-sizing: border-box; padding: 12px 8px; border-top: 1px solid var(--tk-rule); border-radius: 6px; text-align: left; color: var(--tk-text); }
 .lc .lc-hit { cursor: pointer; transition: background 0.2s ease; }
 .lc .lc-hit:hover { background: var(--tk-wash); }
-/* The minutes column ("1 h 40 min -> 2 h 10 min") is as wide as its text. */
-.lc .lc-topic-row { display: grid; grid-template-columns: 34px minmax(0, 240px) minmax(0, 1fr) auto 200px; gap: 14px; align-items: center; padding: 10px 8px; }
+/* The minutes column ("1 h 40 min · 40%") is as wide as its text. */
+.lc .lc-topic-row { display: grid; grid-template-columns: 34px minmax(0, 260px) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 8px; }
 .lc .lc-row-no { font-size: 24px; }
 .lc .lc-row-name { font-size: 17px; line-height: 1.25; }
 .lc .lc-bars { display: flex; flex-direction: column; gap: 5px; }
-.lc .lc-bar-plan { height: 12px; border: 1.5px solid var(--tk-text); box-sizing: border-box; border-radius: 3px; }
 .lc .lc-bar-act { height: 14px; min-width: 2px; border-radius: 3px; background: var(--tk-text); }
 .lc .lc-row-min { font-size: 11px; line-height: 1.6; white-space: nowrap; }
 .lc .lc-row-min b { font-weight: 500; }
-.lc .lc-topic-row .lc-chip { justify-self: stretch; }
 
-/* Not found beside the questions (design: a 340 px column, then the rest);
-   one of them alone takes the whole row. One column below 1200 px. */
-.lc .lc-pair { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; align-items: start; }
-.lc .lc-pair > :only-child { grid-column: 1 / -1; }
-.lc .lc-pair:empty { display: none; }
+/* ── Downloads, AI label, report v3 chips ───────────────────────────── */
+.lc .lc-downloads { display: flex; gap: 8px; flex-wrap: wrap; }
+.lc .lc-downloads .lc-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.lc .lc-chip-ai { border-style: dashed; color: var(--tk-redText); border-color: var(--tk-red); }
+.lc .lc-chip-discovered { font-size: 11px; padding: 2px 7px; vertical-align: middle; border-style: dashed; }
+/* Concepts and verdicts: solid ink = done well, red = missing or wrong,
+   dashed = later or partly, muted = not backed or not answered. */
+.lc .lc-chip-covered, .lc .lc-chip-correct { background: var(--tk-text); color: var(--tk-bg); }
+.lc .lc-chip-not_covered, .lc .lc-chip-incorrect { background: var(--tk-red); color: var(--tk-onRed); border-color: var(--tk-red); }
+.lc .lc-chip-planned_for_later, .lc .lc-chip-partly_correct { border-style: dashed; }
+.lc .lc-chip-unverified, .lc .lc-chip-not_answered { color: var(--tk-muted); border-color: var(--tk-muted); border-style: dotted; }
+.lc .lc-h3 { margin: 14px 0 2px; font-size: 22px; line-height: 1; }
+
+/* ── Class summary: one block per topic, concepts as a checklist ─────── */
+.lc .lc-sum-topic { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; }
+.lc .lc-sum-head { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.lc .lc-sum-scope { margin: 0 0 0 50px; }
+.lc .lc-concepts { list-style: none; margin: 0 0 0 42px; padding: 0; }
+.lc .lc-concept { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 8px; border-top: 0; }
+.lc .lc-concept .lc-chip { justify-self: start; }
+.lc .lc-sum-points { margin-left: 50px; display: flex; flex-direction: column; }
+.lc .lc-point { padding: 6px 8px 6px 0; border-top: 0; font-size: 15px; }
+.lc .lc-point::before { content: '— '; color: var(--tk-muted); }
+
+/* ── Q&A and feedback rows ───────────────────────────────────────────── */
+.lc .lc-qa-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.lc .lc-answer { display: block; margin-top: 8px; font-size: 15px; line-height: 1.45; }
+.lc .lc-answer .lc-label, .lc .lc-fb-why .lc-label { display: block; margin-bottom: 2px; font-size: 11px; color: var(--tk-muted); }
+.lc .lc-qa-chips { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.lc .lc-fb-part { display: flex; flex-direction: column; }
+.lc .lc-fb-row { display: flex; flex-direction: column; gap: 4px; }
+.lc .lc-fb-why { display: block; margin-top: 8px; font-size: 14px; line-height: 1.45; }
+.lc .lc-fb-list { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .lc .lc-notfound-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .lc .lc-card-red { background: var(--tk-red); color: var(--tk-onRed); border-radius: 16px; padding: 18px 20px; }
 .lc .lc-card-red p { margin: 0; }
 .lc .lc-card-red .tk-cd { font-size: 40px; line-height: 0.9; }
 .lc .lc-card-red .tk-mono { margin-top: 10px; font-size: 12px; line-height: 1.7; }
-.lc .lc-card-dashed { border: 1.5px dashed var(--tk-text); border-radius: 16px; padding: 14px 18px; font-size: 12px; line-height: 1.7; }
 
-.lc .lc-q-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
 .lc .lc-quote { display: block; font-size: 17px; line-height: 1.35; }
-.lc .lc-by { display: block; margin-top: 5px; font-size: 11px; color: var(--tk-muted); }
-.lc .lc-guess { border-bottom: 1px dotted var(--tk-muted); }
-.lc .lc-open-row { display: grid; grid-template-columns: minmax(0, 1fr) 260px 92px; gap: 14px; align-items: center; }
-
-.lc .lc-small-sections { gap: 24px; }
-.lc .lc-silence { display: block; font-size: 30px; }
-.lc .lc-loud-row { font-size: 11px; border-top: 0; padding: 8px; }
+.lc .lc-open-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; }
 .lc .lc-notes { border: 1.5px dashed var(--tk-red); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .lc .lc-notes p { margin: 0; font-size: 12px; line-height: 1.7; }
 
@@ -127,16 +148,10 @@
 
 /* ── Tablet and phone ───────────────────────────────────────────────── */
 @media (max-width: 1199px) {
-  .lc .lc-pair { grid-template-columns: minmax(0, 1fr); }
   .lc .lc-verdict-row { grid-template-columns: minmax(0, 1fr); }
   .lc .lc-transcript { width: 320px; padding: 18px; }
   .lc .lc-topic-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
   .lc .lc-topic-row .lc-bars { grid-column: 2 / -1; grid-row: 2; }
-  /* The chip gets its own row under the bars; left to itself it fell into
-     the 30 px number column, on top of the bars. */
-  .lc .lc-topic-row .lc-chip { grid-column: 2 / -1; grid-row: 3; justify-self: start; }
-  .lc .lc-open-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .lc .lc-open-row .lc-meta { grid-column: 1; }
 }
 @media (max-width: 767px) {
   .lc .lc-report { padding: 18px 16px; }
@@ -144,7 +159,11 @@
   .lc .lc-stats dd { font-size: 30px; }
   .lc .lc-stats dd span { font-size: 14px; }
   .lc .lc-topic-row { grid-template-columns: 30px minmax(0, 1fr); }
-  .lc .lc-topic-row .lc-row-min, .lc .lc-topic-row .lc-chip { grid-column: 2; justify-self: start; }
-  .lc .lc-topic-row .lc-chip { grid-row: auto; } /* after the minutes, as before */
+  .lc .lc-topic-row .lc-row-min { grid-column: 2; justify-self: start; }
+  /* Chip above the concept, answers' chips under the text. */
+  .lc .lc-concepts, .lc .lc-sum-points, .lc .lc-sum-scope { margin-left: 0; }
+  .lc .lc-concept { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .lc .lc-qa-row { grid-template-columns: 48px minmax(0, 1fr); }
+  .lc .lc-qa-chips { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
   .lc .lc-transcript { width: auto; }
 }

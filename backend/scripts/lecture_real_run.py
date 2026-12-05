@@ -38,9 +38,12 @@ PLAN = {
     "scheduled_start": "2026-12-03T10:00:00",
     "scheduled_end": "2026-12-03T10:03:00",
     "topics": [
-        {"name": "Newton's first law", "planned_minutes": 1},
-        {"name": "Newton's second law", "planned_minutes": 1},
-        {"name": "Newton's third law", "planned_minutes": 1},
+        {"name": "Newton's first law"},
+        {"name": "Newton's second law"},
+        {
+            "name": "Newton's third law",
+            "scope_note": "only mention today, full topic next class",
+        },
     ],
 }
 RECORDING_STARTED_AT = "2026-12-03T10:01:00"
@@ -48,12 +51,13 @@ RECORDING_STARTED_AT = "2026-12-03T10:01:00"
 
 def run_pipeline(
     audio: Path, work_dir: Path, plan: dict, started_at: str
-) -> tuple[dict, list[dict], float]:
+) -> tuple[dict, list[dict], float, str | None]:
     """Create the lecture, upload `audio`, finish, and wait for the report.
 
     Returns (the GET /api/lectures/{id} body, the transcript, seconds from
-    upload to ready or failed). The database and audio live in `work_dir`.
-    Also used by scripts/lecture_eval.py.
+    upload to ready or failed, the summary.md download or None if the
+    lecture failed). The database and audio live in `work_dir`. Also used
+    by scripts/lecture_eval.py.
     """
     work_dir.mkdir(parents=True, exist_ok=True)
     base = Settings()
@@ -94,9 +98,10 @@ def run_pipeline(
         transcript = client.get(
             f"/api/lectures/{lecture_id}/transcript", headers=headers
         ).json()
+        summary = client.get(f"/api/lectures/{lecture_id}/summary.md", headers=headers)
     print(f"status {body['status']} after {elapsed:.1f} s")
     print("chunks", body["chunks"], "error", body["error"])
-    return body, transcript, elapsed
+    return body, transcript, elapsed, summary.text if summary.is_success else None
 
 
 def _headers(settings: Settings) -> dict:
@@ -117,7 +122,7 @@ def _headers(settings: Settings) -> dict:
 
 
 def main(audio: str, work: str, report_path: str) -> int:
-    body, transcript, _ = run_pipeline(
+    body, transcript, _, _ = run_pipeline(
         Path(audio), Path(work).resolve(), PLAN, RECORDING_STARTED_AT
     )
     Path(report_path).write_text(

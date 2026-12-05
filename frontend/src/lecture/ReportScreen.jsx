@@ -1,23 +1,33 @@
 /**
- * ReportScreen -- the "Report" step: the lecture line, the verdict ("Late
- * by 4 min."), three numbers (length, coverage, questions), the tape strip,
- * then the report's sections, with the transcript in the right column.
+ * ReportScreen -- the "Report" step, built around report v3 (LECTURE API
+ * v0.4), with the transcript in the right column:
+ *   measured            the lecture line, the verdict ("Late by 4 min."),
+ *                       three numbers (length, topics taught, pauses), the
+ *                       tape strip and the minutes per topic
+ *   Class summary       ReportSummary.jsx (AI assessment)
+ *   Feedback            ReportFeedback.jsx (AI assessment)
+ *   then                questions carried from earlier lectures, and notes
+ * Two downloads: "Download (Markdown)" is the server's summary.md (built in
+ * code, no model); "Download (PDF)" opens the print view (PrintReport.jsx)
+ * in a new tab, which calls the browser's print dialog ("Save as PDF").
  *
- * reportView.js and tapeStrip.js turn the server's report and the
- * transcript into what is drawn; nothing here computes a number. Every item
- * that points to a transcript line is a button: a click calls jump(id),
- * which sets `highlight`, and TranscriptView scrolls to that line and marks
- * it. highlight is { id, n }: n changes on every click, so clicking the
- * same item twice scrolls twice.
+ * reportView.js and tapeStrip.js turn the report and the transcript into
+ * what is drawn; nothing here computes a number. Every item that points to
+ * a transcript line is a button: a click calls jump(id), which sets
+ * `highlight`, and TranscriptView scrolls to that line and marks it.
+ * highlight is { id, n }: n changes on every click, so clicking the same
+ * item twice scrolls twice.
  */
 
 import { Fragment, useMemo, useState } from 'react';
-import { LECTURE_MAX_SPAN_MIN, LECTURE_TAPE_JOIN_MS } from '../config.js';
+import { LECTURE_MAX_SPAN_MIN, LECTURE_TAPE_JOIN_MS, OBSERVE_PATH } from '../config.js';
 import LectureHeader from './LectureHeader.jsx';
-import ReportSections from './ReportSections.jsx';
-import ReportTopics from './ReportTopics.jsx';
+import ReportFeedback from './ReportFeedback.jsx';
+import ReportSummary from './ReportSummary.jsx';
+import ReportTopics, { SectionHead } from './ReportTopics.jsx';
 import TapeStrip from './TapeStrip.jsx';
 import TranscriptView from './TranscriptView.jsx';
+import { summaryUrl } from './lectureApi.js';
 import { LAMP } from './lectureContent.js';
 import { buildReportView } from './reportView.js';
 import { buildTapeStrip } from './tapeStrip.js';
@@ -34,54 +44,101 @@ function Duration({ text }) {
   });
 }
 
-function Stats({ stats }) {
+function Stats({ m }) {
   return (
     <dl className="lc-stats">
       <div>
         <dt className="tk-mono">Length</dt>
-        <dd className="tk-cd"><Duration text={stats.actual} /><span className="lc-stat-of">/ {stats.scheduled}</span></dd>
+        <dd className="tk-cd"><Duration text={m.actual} /><span className="lc-stat-of">/ {m.scheduled}</span></dd>
       </div>
       <div>
-        <dt className="tk-mono">Coverage</dt>
-        <dd className="tk-cd">{stats.found ?? '–'}<span> / {stats.total ?? '–'} topics</span></dd>
+        <dt className="tk-mono">Topics taught</dt>
+        <dd className="tk-cd">{m.taught ?? '–'}<span> / {m.planned ?? '–'} planned</span></dd>
       </div>
       <div className="lc-stats-ink">
-        <dt className="tk-mono">Questions</dt>
-        <dd className="tk-cd">{stats.questions ?? '–'}{stats.deferred !== null && <span> · {stats.deferred} deferred</span>}</dd>
+        <dt className="tk-mono">Pauses ≥ {m.pauses.minS} s</dt>
+        <dd className="tk-cd">{m.pauses.count}<span> · {m.pauses.total}</span></dd>
       </div>
     </dl>
   );
 }
 
+/** Under the setup line: the bar every topic was judged against. */
+export function Expectations({ e }) {
+  return (
+    <p className="lc-expect">
+      <span className={`tk-mono lc-label${e.inferred ? ' lc-red' : ''}`}>{e.label}</span> {e.text}
+    </p>
+  );
+}
+
+export function Downloads({ id }) {
+  // A new tab: the print view has its own page, and printing it leaves this one as it is.
+  const openPrint = () => window.open(`${OBSERVE_PATH}?id=${encodeURIComponent(id)}&print=1`, '_blank', 'noopener');
+  return (
+    <div className="lc-downloads">
+      <a className="tk-mono tk-ghost lc-btn" href={summaryUrl(id)} download>Download (Markdown)</a>
+      <button type="button" className="tk-mono tk-ghost lc-btn" onClick={openPrint}>Download (PDF)</button>
+    </div>
+  );
+}
+
 export default function ReportScreen({ lecture, segments, error }) {
   const [highlight, setHighlight] = useState(null);
-  const view = useMemo(() => buildReportView(lecture.report, segments, lecture.id, { maxOffMin: LECTURE_MAX_SPAN_MIN }), [lecture, segments]);
-  const strip = useMemo(() => buildTapeStrip(lecture.report, segments, { joinGapMs: LECTURE_TAPE_JOIN_MS }), [lecture, segments]);
+  const view = useMemo(() => buildReportView(lecture.report, lecture.id, { maxOffMin: LECTURE_MAX_SPAN_MIN }), [lecture]);
+  const strip = useMemo(() => (view.outdated ? null : buildTapeStrip(lecture.report.measured, segments, { joinGapMs: LECTURE_TAPE_JOIN_MS })), [view, lecture, segments]);
   const jump = (id) => setHighlight((h) => ({ id, n: (h?.n ?? 0) + 1 }));
-  const { verdict } = view.headline;
 
   return (
     <>
       <LectureHeader step={3} lamp={LAMP.ready} />
       <div className="lc-body">
         <main className="lc-main lc-report">
-          <div className="lc-verdict-row">
-            <div>
-              <span className="tk-mono lc-meta lc-line-block">
-                {lecture.title} · {lecture.subject} · {lecture.audience} · {formatWhen(lecture.scheduled_start)},
-                scheduled {hm(lecture.scheduled_start)}–{hm(lecture.scheduled_end)}
-              </span>
-              <h1 className={`tk-cd lc-h1 lc-verdict${verdict.long ? ' lc-verdict-long' : ''}`}>{verdict.lead} <span className="lc-red lc-verdict-accent">{verdict.accent}</span></h1>
-            </div>
-            <Stats stats={view.stats} />
-          </div>
-          {/* The report's note, with every report (contracts.md section 5). */}
-          {view.note && <p className="tk-mono lc-note">{view.note}.</p>}
-          {error && <p className="lc-alert" role="alert">{error}</p>}
-          {view.sectionErrors.map((m) => <p key={m} className="lc-alert" role="alert">{m}</p>)}
-          <TapeStrip strip={strip} onJump={jump} />
-          <ReportTopics view={view} onJump={jump} />
-          <ReportSections view={view} onJump={jump} />
+          {view.outdated ? (
+            <p className="lc-alert" role="alert">
+              This report was made by an earlier version of Vaani Observe and cannot be shown here.
+              Make a new observation and upload the recording again for the new report.
+            </p>
+          ) : (
+            <>
+              <div className="lc-verdict-row">
+                <div>
+                  <span className="tk-mono lc-meta lc-line-block">
+                    {lecture.title} · {lecture.subject} · {lecture.audience} · {formatWhen(lecture.scheduled_start)},
+                    scheduled {hm(lecture.scheduled_start)}–{hm(lecture.scheduled_end)}
+                  </span>
+                  <Expectations e={view.expectations} />
+                  <h1 className={`tk-cd lc-h1 lc-verdict${view.measured.verdict.long ? ' lc-verdict-long' : ''}`}>
+                    {view.measured.verdict.lead} <span className="lc-red lc-verdict-accent">{view.measured.verdict.accent}</span>
+                  </h1>
+                </div>
+                <Stats m={view.measured} />
+              </div>
+              <Downloads id={lecture.id} />
+              {/* The report's note, with every report (contracts.md section 5). */}
+              {view.note && <p className="tk-mono lc-note">{view.note}.</p>}
+              {error && <p className="lc-alert" role="alert">{error}</p>}
+              {view.sectionErrors.map((m) => <p key={m} className="lc-alert" role="alert">{m}</p>)}
+              <TapeStrip strip={strip} onJump={jump} />
+              <ReportTopics measured={view.measured} onJump={jump} />
+              <ReportSummary summary={view.summary} onJump={jump} />
+              <ReportFeedback feedback={view.feedback} onJump={jump} />
+              {view.carried.length > 0 && (
+                <section aria-label="Open items" className="lc-section">
+                  <SectionHead title="Carried from earlier observations" aside="Same subject and class" />
+                  {view.carried.map((o) => (
+                    <div key={o.text} className="lc-item lc-open-row">
+                      <span className="lc-quote">“{o.text}”</span>
+                      <span className={`tk-mono lc-chip lc-chip-${o.status}`}>{o.status}</span>
+                    </div>
+                  ))}
+                </section>
+              )}
+              {view.notes.length > 0 && (
+                <div className="lc-notes">{view.notes.map((n) => <p key={n} className="tk-mono">{n}</p>)}</div>
+              )}
+            </>
+          )}
         </main>
         <TranscriptView segments={segments} highlight={highlight} />
       </div>

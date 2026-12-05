@@ -37,19 +37,11 @@
 .lc .lc-input-mono { font: 16px 'Vaani Mono', ui-monospace, monospace; }
 .lc .lc-input.lc-bad, .lc .lc-consent.lc-bad { border-color: var(--tk-red); }
 .lc .lc-input:focus-visible, .lc .lc-consent:focus-within { outline: 3px solid var(--tk-text); outline-offset: 2px; }
-.lc .lc-planbar {
-  height: 46px; box-sizing: border-box; display: flex; overflow: hidden;
-  border: 1.5px solid var(--tk-text); border-radius: 10px;
-  background: repeating-linear-gradient(45deg, transparent 0 6px, var(--tk-rule) 6px 7px);
-}
-.lc .lc-planbar-block {
-  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
-  background: var(--tk-text); color: var(--tk-bg); border-right: 2px solid var(--tk-bg); font-size: 11px;
-}
-.lc .lc-planbar-block.lc-alt { background: var(--tk-muted); }
+/* Expectations: a few lines of free text, same frame as the inputs. */
+.lc .lc-textarea { height: auto; min-height: 84px; padding: 12px 14px; line-height: 1.4; resize: vertical; }
 .lc .lc-order { list-style: none; margin: 8px 0 0; padding: 0; }
 .lc .lc-order-row {
-  display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px 44px; gap: 10px; align-items: start;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 10px; align-items: start;
   padding: 8px 0; border-top: 1px solid var(--tk-rule);
 }
 .lc .lc-order-no { font-size: 22px; line-height: 46px; }
@@ -73,10 +65,11 @@
 /* ── Running order aside (tape, processing, failed) ─────────────────── */
 .lc .lc-plan { list-style: none; margin: 0; padding: 0; flex: 1; }
 .lc .lc-plan li {
-  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 10px; align-items: baseline;
   padding: 12px 0; border-top: 1px solid var(--tk-rule); font-size: 16px; line-height: 1.35;
 }
 .lc .lc-plan .lc-order-no { line-height: 1; }
+.lc .lc-plan li .lc-meta { grid-column: 2; } /* the scope note, under the name */
 .lc .lc-aside-note { margin: 0; padding-top: 14px; border-top: 1.5px solid var(--tk-line); font-size: 12px; }
 
 /* ── Tape: recording ────────────────────────────────────────────────── */
@@ -176,7 +169,10 @@
   .lc .lc-tape-name { font-size: 24px; white-space: normal; }
   .lc .lc-tape-cassette { width: 64px; }
   .lc .lc-grid3 { grid-template-columns: minmax(0, 1fr); }
-  .lc .lc-order-row { grid-template-columns: 28px minmax(0, 1fr) 76px 36px; gap: 6px; }
+  /* Name, then the scope note under it; the remove button stays on the right. */
+  .lc .lc-order-row { grid-template-columns: 28px minmax(0, 1fr) 36px; gap: 6px; }
+  .lc .lc-order-row > .lc-field + .lc-field { grid-column: 2; grid-row: 2; }
+  .lc .lc-order-row > .lc-x { grid-column: 3; grid-row: 1; }
   .lc .lc-rec-stage, .lc .lc-stage-row { flex-direction: column; align-items: center; text-align: center; }
   .lc .lc-rec-main .lc-bar-row .lc-line, .lc .lc-rec-clock .lc-label { display: none; }
   /* While recording (LecturePhone.png): no source switch, the lecture's line
