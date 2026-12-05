@@ -109,6 +109,19 @@ def sign_cookie(sub: str, email: str, name: str, expires_at: float, secret: str)
     return f"{payload}.{_signature(payload, secret)}"
 
 
+# The owner of every lecture and conversation when sign-in is off.
+LOCAL_OWNER = "local"
+
+
+def owner_of(cookie: str | None, cfg: AuthSettings) -> str | None:
+    """Whose request this is: the signed-in email, LOCAL_OWNER with sign-in
+    off, or None without a valid cookie. One HMAC, no network."""
+    if not cfg.enabled:
+        return LOCAL_OWNER
+    user = read_cookie(cookie, cfg)
+    return user["email"] if user else None
+
+
 def read_cookie(value: str | None, cfg: AuthSettings) -> dict | None:
     """{email, name} if `value` is our unexpired, untampered cookie for an
     allowed email; otherwise None. Any malformed value is simply None."""

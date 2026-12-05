@@ -31,7 +31,13 @@ SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "turn_stats.py"
 def session_row(
     sid: str = "s1", mode: str = "vad", started: str = "2026-10-13 10:00:00.000"
 ):
-    return {"id": sid, "started_at": started, "persona": "default", "mode": mode}
+    return {
+        "id": sid,
+        "started_at": started,
+        "persona": "default",
+        "mode": mode,
+        "owner_email": "local",
+    }
 
 
 def turn_row(
@@ -58,7 +64,7 @@ def turn_row(
 def test_open_creates_the_schema_in_wal_mode(tmp_path) -> None:
     conn = open_db(str(tmp_path / "sub" / "v.db"))  # the folder is created too
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 5
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 6
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert {"sessions", "turns", "turns_by_session"} <= tables

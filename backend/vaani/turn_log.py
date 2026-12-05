@@ -95,6 +95,7 @@ class TurnLog:
                 "started_at": utc_now(),
                 "persona": session.persona,
                 "mode": session.mode,
+                "owner_email": session.owner_email,  # None: history never lists it
             }
         )
 

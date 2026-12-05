@@ -44,7 +44,7 @@ def windows(
 
 
 def timing(lecture: dict, segments: list[dict], cfg: LectureSettings) -> dict:
-    """Scheduled vs actual start and length, and the dead time."""
+    """Scheduled vs actual start and length. Silences are pauses (below)."""
     start = datetime.fromisoformat(lecture["scheduled_start"])
     end = datetime.fromisoformat(lecture["scheduled_end"])
     out: dict = {
@@ -59,7 +59,6 @@ def timing(lecture: dict, segments: list[dict], cfg: LectureSettings) -> dict:
             if segments
             else 0.0
         ),
-        "dead_time": dead_time(segments, cfg.dead_time_s),
     }
     # The wall clock is known only if the recorder said when offset 0 was.
     if segments and lecture["recording_started_at"]:
@@ -68,16 +67,6 @@ def timing(lecture: dict, segments: list[dict], cfg: LectureSettings) -> dict:
         out["actual_start"] = actual.isoformat()
         out["late_minutes"] = minutes((actual - start).total_seconds() * 1000)
     return out
-
-
-def dead_time(segments: list[dict], dead_time_s: float) -> list[dict]:
-    """Every gap between two consecutive segments longer than dead_time_s."""
-    limit = dead_time_s * 1000
-    return [
-        {"start_ms": a["end_ms"], "end_ms": b["start_ms"]}
-        for a, b in zip(segments, segments[1:], strict=False)
-        if b["start_ms"] - a["end_ms"] > limit
-    ]
 
 
 def topic_minutes(
@@ -176,10 +165,25 @@ def timeline(
 
 
 def pauses(line: list[dict], pause_s: float) -> dict:
-    """How many pauses the timeline holds, and how long they add up to."""
+    """Every pause the timeline holds, with its length, the count and the
+    total. ONE rule for silence in the report: a gap of at least pause_s
+    between two segments (feat/notes-history folded the old, longer
+    "dead time" threshold into it). Seconds are rounded to whole seconds."""
     found = [e for e in line if e["kind"] == "pause"]
     total = sum(e["end_ms"] - e["start_ms"] for e in found)
-    return {"min_s": pause_s, "count": len(found), "total_minutes": minutes(total)}
+    return {
+        "min_s": pause_s,
+        "count": len(found),
+        "total_s": round(total / 1000),
+        "items": [
+            {
+                "start_ms": e["start_ms"],
+                "end_ms": e["end_ms"],
+                "duration_s": round((e["end_ms"] - e["start_ms"]) / 1000),
+            }
+            for e in found
+        ],
+    }
 
 
 def raised_voice(segments: list[dict], db_over_median: float) -> list[dict]:

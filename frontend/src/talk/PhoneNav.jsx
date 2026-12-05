@@ -1,7 +1,7 @@
 /**
  * PhoneNav -- the bottom bar of the On Air pages at phone width (767 px and
  * narrower), where the icon rail (RailNav.jsx) is hidden: Talk, Observe (lecture mode) and
- * History (disabled), the same three places as the rail, each a 44 px or
+ * History, the same three places as the rail, each a 44 px or
  * larger target. Hidden above phone width by CSS (studioParts.css), so the
  * page never shows both.
  *
@@ -14,7 +14,7 @@
 import { NavLink } from 'react-router-dom';
 import { CassetteTape, History, Mic } from 'lucide-react';
 import { TEXT } from './talkContent.js';
-import { OBSERVE_PATH } from '../config.js';
+import { HISTORY_PATH, OBSERVE_PATH } from '../config.js';
 
 const ICON = 20; // px, as in the rail
 
@@ -30,11 +30,10 @@ export default function PhoneNav() {
         <CassetteTape size={ICON} strokeWidth={1.8} aria-hidden="true" />
         <span>{TEXT.rail.lecture}</span>
       </NavLink>
-      {/* aria-disabled, not disabled: still focusable, so it can be found. */}
-      <button type="button" className="tk-mono tk-phonenav-btn" aria-disabled="true" aria-label={TEXT.rail.history}>
+      <NavLink to={HISTORY_PATH} className="tk-mono tk-phonenav-btn" aria-label={TEXT.rail.history}>
         <History size={ICON} strokeWidth={1.8} aria-hidden="true" />
         <span>{TEXT.rail.historyShort}</span>
-      </button>
+      </NavLink>
     </nav>
   );
 }

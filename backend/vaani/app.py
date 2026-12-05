@@ -8,7 +8,8 @@ Routes: GET /health here, a liveness check that reports status and version
 and DELIBERATELY exposes no configuration or secrets; the /ws/session
 WebSocket, defined in gateway.py; Google sign-in (/auth/google, /auth/me,
 /auth/logout), defined in auth.py; and lecture mode (/api/lectures/...),
-defined in lectures/api.py. All are added with include_router.
+defined in lectures/api.py; and the history page's API (/api/history/...),
+defined in history.py. All are added with include_router.
 When frontend/dist exists (the Docker image), every other GET path serves
 the built browser app (_serve_frontend, feat/render-deploy).
 
@@ -33,6 +34,8 @@ from vaani.auth import verify_google as google_verifier
 from vaani.config import AuthSettings, Settings, get_settings
 from vaani.db import DbWriter, open_db, resolve
 from vaani.gateway import router as gateway_router
+from vaani.history import HistoryStore
+from vaani.history import router as history_router
 from vaani.language import LANGUAGES
 from vaani.lectures.analyze import Analyzer, build_analysis_llm
 from vaani.lectures.api import LectureError, error_response
@@ -240,6 +243,11 @@ def create_app(
             Analyzer(store, settings.lecture, analysis_llm),
         )
         app.include_router(lecture_router)
+        app.add_exception_handler(LectureError, error_response)
+    # The history page's API: past conversations and lectures, per account.
+    if settings.history.enabled and db is not None:
+        app.state.history_store = HistoryStore(db, resolve(settings.db.path))
+        app.include_router(history_router)
         app.add_exception_handler(LectureError, error_response)
     # Last: its catch-all route must come after every API route, because
     # routes are matched in the order they were added.

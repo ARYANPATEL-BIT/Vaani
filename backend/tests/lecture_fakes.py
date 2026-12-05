@@ -64,15 +64,32 @@ class SegmentRecognizer(Recognizer):
 
 
 class ScriptedAnalysisLLM(LLMProvider):
-    """Returns `replies[i]` for the i-th request (the last one repeats)."""
+    """Returns `replies[i]` for the i-th request (the last one repeats).
 
-    def __init__(self, replies: list[str]) -> None:
+    Study-notes requests (one per topic, study_notes.py) are answered on the
+    side, so the scripts for the other stages keep their order: recorded in
+    `study_calls`, answered with `study(messages)` (default: one valid
+    section citing the first segment the request was given).
+    """
+
+    def __init__(self, replies: list[str], study=None) -> None:
         self.replies = replies
         self.calls: list[list] = []
+        self.study_calls: list[list] = []
+        self.study = study or study_reply
 
     async def stream(self, messages, cancel):
+        if messages[0].content.startswith(STUDY_PROMPT_START):
+            self.study_calls.append(list(messages))
+            yield TextChunk(self.study(messages))
+            return
         self.calls.append(list(messages))
         yield TextChunk(self.replies[min(len(self.calls), len(self.replies)) - 1])
+
+    @property
+    def total(self) -> int:
+        """Every request, study notes included: what llm_calls counts."""
+        return len(self.calls) + len(self.study_calls)
 
     async def aclose(self) -> None:
         pass
@@ -219,7 +236,12 @@ def judgement(
     return json.dumps(
         {
             "concepts": [
-                {"concept": c, "status": status, "segment_ids": ids}
+                {
+                    "concept": c,
+                    "status": status,
+                    "segment_ids": ids,
+                    "what_it_is": f"what {c} is",
+                }
                 for c, status, ids in concepts
             ],
             "qa_verdicts": [
@@ -236,14 +258,32 @@ def judgement(
     )
 
 
-def notes(points: list[tuple[int, str, list[int]]] = ()) -> str:
-    """Stage 3: key points (topic, point, ids), strengths, improvements."""
+def notes() -> str:
+    """Stage 3: strengths and top improvements."""
     return json.dumps(
         {
-            "key_points": [
-                {"topic_idx": t, "point": p, "segment_ids": ids} for t, p, ids in points
-            ],
             "strengths": ["clear start", "good pace"],
             "top_improvements": ["add an example"],
         }
     )
+
+
+STUDY_PROMPT_START = "You write study notes for ONE topic"
+
+
+def study(sections: list[tuple[str, list[str], list[int]]]) -> str:
+    """Study notes for one topic: (heading, points, segment ids) per section."""
+    return json.dumps(
+        {
+            "sections": [
+                {"heading": h, "points": points, "segment_ids": ids}
+                for h, points, ids in sections
+            ]
+        }
+    )
+
+
+def study_reply(messages) -> str:
+    """The default: one section citing the first line the request was given."""
+    first = int(messages[1].content.split("]", 1)[0].lstrip("["))
+    return study([("As taught", ["the teacher's words"], [first])])

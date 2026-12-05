@@ -110,9 +110,15 @@
 .lc .lc-concepts { list-style: none; margin: 0 0 0 42px; padding: 0; }
 .lc .lc-concept { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 8px; border-top: 0; }
 .lc .lc-concept .lc-chip { justify-self: start; }
-.lc .lc-sum-points { margin-left: 50px; display: flex; flex-direction: column; }
-.lc .lc-point { padding: 6px 8px 6px 0; border-top: 0; font-size: 15px; }
-.lc .lc-point::before { content: '— '; color: var(--tk-muted); }
+/* ── Pauses and study notes ─────────────────────────────────────────── */
+.lc .lc-pause-row { padding: 8px; font-size: 13px; }
+.lc .lc-notes-topic { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; }
+.lc .lc-notes-topic .lc-h3 { margin-top: 8px; }
+.lc .lc-note-section { display: block; padding: 10px 8px; }
+.lc .lc-note-section h4 { margin: 0 0 6px; font-size: 17px; }
+/* Read like notes: body size, a little air between points. */
+.lc .lc-note-section ul, .lc .lc-not-taught ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 16px; line-height: 1.5; }
+.lc .lc-not-taught { display: flex; flex-direction: column; gap: 8px; border: 1.5px dashed var(--tk-line); border-radius: 14px; padding: 14px 18px; }
 
 /* ── Q&A and feedback rows ───────────────────────────────────────────── */
 .lc .lc-qa-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
@@ -161,7 +167,7 @@
   .lc .lc-topic-row { grid-template-columns: 30px minmax(0, 1fr); }
   .lc .lc-topic-row .lc-row-min { grid-column: 2; justify-self: start; }
   /* Chip above the concept, answers' chips under the text. */
-  .lc .lc-concepts, .lc .lc-sum-points, .lc .lc-sum-scope { margin-left: 0; }
+  .lc .lc-concepts, .lc .lc-sum-scope { margin-left: 0; }
   .lc .lc-concept { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .lc .lc-qa-row { grid-template-columns: 48px minmax(0, 1fr); }
   .lc .lc-qa-chips { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: flex-start; }

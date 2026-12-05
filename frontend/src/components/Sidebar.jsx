@@ -15,7 +15,7 @@ import {
   ChevronRight, LogOut, AudioLines, Moon, Sun, CassetteTape
 } from 'lucide-react';
 import { applyTheme, saveTheme } from '../theme/theme.js';
-import { OBSERVE_PATH } from '../config.js';
+import { HISTORY_PATH, OBSERVE_PATH } from '../config.js';
 import { VaaniIcon, VaaniLogo } from './brand/VaaniLogo.jsx';
 import { operatorFor } from '../login/loginState.js';
 import useSignOut from '../login/useSignOut.js';
@@ -36,7 +36,8 @@ const NAV_ITEMS = [
   { to: '/voice', label: 'Voice studio', icon: AudioLines },
   // Lecture mode, "Observe" on screen: record or upload a lecture and get a report.
   { to: OBSERVE_PATH, label: 'Observe', icon: CassetteTape },
-  { to: '/history', label: 'History', icon: History, disabled: true },
+  // My past conversations and lectures (src/history/).
+  { to: HISTORY_PATH, label: 'History', icon: History },
   { to: '/identity', label: 'Identity', icon: User, disabled: true, hidden: true },
   { to: '/spend', label: 'Spend & Quota', icon: BarChart2, disabled: true, hidden: true },
   { to: '/settings', label: 'Settings', icon: Settings, disabled: true, hidden: true },

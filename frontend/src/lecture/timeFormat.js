@@ -27,6 +27,15 @@ export function formatMinutes(minutes) {
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
+/** A pause's length: 25 -> "25 s", 85 -> "1 min 25 s", 120 -> "2 min". */
+export function formatSeconds(seconds) {
+  const total = Math.round(Number(seconds) || 0);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  if (m === 0) return `${s} s`;
+  return s === 0 ? `${m} min` : `${m} min ${s} s`;
+}
+
 /** The recorder's big clock: whole seconds -> "05:07" or "1:05:07". */
 export function formatClock(seconds) {
   const total = Math.max(0, Math.floor(seconds));

@@ -25,12 +25,11 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from vaani.auth import COOKIE_NAME, origin_allowed, read_cookie
+from vaani.auth import COOKIE_NAME, LOCAL_OWNER, origin_allowed, read_cookie
 from vaani.lectures import audio, summary
 from vaani.lectures.store import LectureStore
 from vaani.lectures.transcribe import LectureWorker
 
-LOCAL_OWNER = "local"  # the owner of every lecture when sign-in is off
 MB = 1024 * 1024
 
 
@@ -83,7 +82,7 @@ class LectureIn(BaseModel):
 # --- helpers --------------------------------------------------------------------
 
 
-def _signed_in(request: Request) -> None:
+def signed_in(request: Request) -> None:
     """Runs before every route of this router, BEFORE the body or query is
     validated (a router dependency): a stranger gets 401 or 403, never a
     validation error that describes our API. Stores the owner's email.
@@ -105,7 +104,7 @@ def _signed_in(request: Request) -> None:
     request.state.owner = user["email"]
 
 
-router = APIRouter(prefix="/api/lectures", dependencies=[Depends(_signed_in)])
+router = APIRouter(prefix="/api/lectures", dependencies=[Depends(signed_in)])
 
 
 def _parts(request: Request) -> tuple[LectureStore, LectureWorker]:

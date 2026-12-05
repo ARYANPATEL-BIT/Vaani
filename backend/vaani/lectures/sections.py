@@ -7,7 +7,7 @@ the two questions a reader has:
   class_summary      what the class got: per topic its minutes and its
                      concepts (covered / not covered / planned for later /
                      unverified), "taught, not in the plan" for discovered
-                     topics, the topics not found, the key points, and every
+                     topics, the topics not found, and every
                      question with the teacher's answer as said.
   educator_feedback  what the teacher could do next: topics that needed
                      more time and exactly which concepts were missing,
@@ -62,9 +62,7 @@ def excerpt(text: str, limit: int) -> str:
     return text[:limit].rsplit(" ", 1)[0].rstrip() + "..."
 
 
-def class_summary(
-    assessment: dict, not_found: list[str], points: list[dict] | None, qa: list[dict]
-) -> dict:
+def class_summary(assessment: dict, not_found: list[str], qa: list[dict]) -> dict:
     topics = [
         {k: v for k, v in t.items() if k not in ("not_covered", "improvement_tips")}
         for t in assessment["topics"]
@@ -73,7 +71,6 @@ def class_summary(
         "topics": sorted(topics, key=lambda t: t["idx"]),
         "topics_not_found": not_found,
         "assessment_unavailable": assessment["assessment_unavailable"],
-        "key_points": points,  # None when stage 3 failed
         "qa": qa,
     }
 

@@ -25,7 +25,7 @@ export function describe(status, body) {
   return `The server answered ${status}.`;
 }
 
-async function call(path, options, fetchFn = fetch) {
+export async function call(path, options, fetchFn = fetch) {
   let res;
   try {
     res = await fetchFn(path, options);

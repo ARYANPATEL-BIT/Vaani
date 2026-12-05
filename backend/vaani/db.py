@@ -50,6 +50,7 @@ MIGRATIONS = {
     3: Path(__file__).resolve().parent / "schema_v3.sql",  # turns.input
     4: Path(__file__).resolve().parent / "schema_v4.sql",  # lecture purpose
     5: Path(__file__).resolve().parent / "schema_v5.sql",  # topic scope notes
+    6: Path(__file__).resolve().parent / "schema_v6.sql",  # session owner (history)
 }
 # The newest version: what every opened file is brought up to.
 SCHEMA_VERSION = max(MIGRATIONS)
@@ -57,8 +58,8 @@ SCHEMA_VERSION = max(MIGRATIONS)
 _BACKEND = Path(__file__).resolve().parent.parent
 
 INSERT_SESSION = (
-    "INSERT INTO sessions (id, started_at, persona, mode) "
-    "VALUES (:id, :started_at, :persona, :mode)"
+    "INSERT INTO sessions (id, started_at, persona, mode, owner_email) "
+    "VALUES (:id, :started_at, :persona, :mode, :owner_email)"
 )
 END_SESSION = (
     "UPDATE sessions SET ended_at = :ended_at, end_reason = :end_reason WHERE id = :id"

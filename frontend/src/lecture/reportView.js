@@ -8,22 +8,24 @@
  * a topic needed more time); this file only picks words, works out bar
  * widths, and keeps each rule's display honest.
  *
- * Three parts, as the report has them:
+ * The parts, as the report has them:
  *   measured          code's numbers: late start, length, minutes per topic
  *                     (bars of actual time), pauses
  *   summary           the class summary: per topic its concepts as a
- *                     checklist, discovered topics, topics not found, key
- *                     points, and the Q&A with the teacher's real answer
+ *                     checklist, discovered topics, topics not found, and the
+ *                     Q&A with the teacher's real answer
+ *   study             the study notes per topic, as taught, and "Not taught in
+ *                     this lecture" (feat/notes-history)
  *   feedback          for the educator: topics that needed more time and
  *                     the concepts missing, answers to improve, deferred
  *                     questions, tips, strengths, top improvements
- * summary and feedback are the AI assessment: the page labels them so.
+ * summary, study and feedback are AI-written: the page labels them so.
  *
  * Every item that can be clicked carries `target`: the id of the transcript
  * segment to scroll to and highlight (or null when there is none).
  */
 
-import { formatMinutes, formatTimestamp } from './timeFormat.js';
+import { formatMinutes, formatSeconds, formatTimestamp } from './timeFormat.js';
 
 export const REPORT_VERSION = 3;
 
@@ -98,7 +100,23 @@ function verdictOf(timing, punctuality) {
   return { lead: 'Taped', accent: `${formatMinutes(timing.actual_minutes)}.`, long: true };
 }
 
-function measuredOf(m, maxOffMin) {
+/** The one silence rule: every gap of min_s or more, each "12:40 to 13:05
+ *  (25 s)", the count and the total. A report from before LECTURE API v0.5
+ *  has no list and a total in minutes. `after(ms)`: the segment to jump to. */
+function pausesOf(p, after) {
+  const totalS = p.total_s ?? Math.round((p.total_minutes ?? 0) * 60);
+  return {
+    count: p.count,
+    total: formatSeconds(totalS),
+    minS: p.min_s,
+    items: (p.items ?? []).map((x) => ({
+      label: `${formatTimestamp(x.start_ms)} to ${formatTimestamp(x.end_ms)} (${formatSeconds(x.duration_s)})`,
+      target: after(x.end_ms),
+    })),
+  };
+}
+
+function measuredOf(m, maxOffMin, segmentsAfter) {
   const timing = m.timing;
   const kind = punctualityOf(timing.late_minutes, maxOffMin);
   const words = { unknown: 'Start time not known', off: OFF_SCHEDULE, on: 'On time', late: `Late by ${formatMinutes(Math.round(timing.late_minutes))}` };
@@ -113,7 +131,7 @@ function measuredOf(m, maxOffMin) {
     scheduled: formatMinutes(Math.round(timing.scheduled_minutes)),
     taught: m.topics ? rows.filter((t) => t.segment_ids.length).length : null,
     planned: m.topics ? rows.filter((t) => !t.discovered).length : null,
-    pauses: { count: m.pauses.count, total: formatMinutes(m.pauses.total_minutes), minS: m.pauses.min_s },
+    pauses: pausesOf(m.pauses, segmentsAfter),
     topics: m.topics === null ? null : rows.map((t) => ({
       idx: t.idx,
       no: no(t),
@@ -163,10 +181,23 @@ function summaryOf(s, measuredTopics) {
     })),
     notFound: s.topics_not_found,
     unavailable: s.assessment_unavailable,
-    keyPoints: s.key_points === null ? null : s.key_points.map((p) => ({
-      topic: p.topic, point: p.point, target: first(p.segment_ids),
-    })),
     qa: s.qa.map(qaOf),
+  };
+}
+
+/** The study notes, per topic, and what was not taught. null for a report
+ *  from before LECTURE API v0.5, or when stage 1 failed. */
+function studyOf(n) {
+  return {
+    topics: n.detailed.map((t) => ({
+      key: t.topic_idx,
+      topic: t.topic,
+      discovered: t.discovered,
+      sections: t.sections.map((s) => ({ heading: s.heading, points: s.points, target: first(s.segment_ids) })),
+    })),
+    unavailable: n.unavailable,
+    notCovered: n.not_taught.not_covered.map((c) => ({ topic: c.topic, concept: c.concept, whatItIs: c.what_it_is })),
+    later: n.not_taught.planned_for_later.map((c) => ({ topic: c.topic, concept: c.concept })),
   };
 }
 
@@ -210,14 +241,16 @@ function notesFor(report) {
   return notes;
 }
 
-/** report: the report JSON. lectureId: this lecture (an open item from
+/** report: the report JSON. segments (optional): the transcript, so a
+ *  pause can jump to the line after it; without it a pause is plain text.
+ *  lectureId: this lecture (an open item from
  *  another lecture is "carried"). maxOffMin: config.js LECTURE_MAX_SPAN_MIN,
  *  passed in so node can test it. No transcript is needed: report v3 carries
  *  its quotes, copied from the transcript by the server. A report of an
  *  older version: { outdated: true }. */
-export function buildReportView(report, lectureId, { maxOffMin }) {
+export function buildReportView(report, lectureId, { maxOffMin }, segments = []) {
   if (report.version !== REPORT_VERSION) return { outdated: true };
-  const measured = measuredOf(report.measured, maxOffMin);
+  const measured = measuredOf(report.measured, maxOffMin, (ms) => segmentAt(segments, ms));
   const carried = (report.measured.open_items ?? []).filter((o) => o.from_lecture_id !== lectureId);
   return {
     outdated: false,
@@ -225,6 +258,7 @@ export function buildReportView(report, lectureId, { maxOffMin }) {
     expectations: expectationsOf(report.expectations),
     measured,
     summary: report.class_summary ? summaryOf(report.class_summary, measured.topics) : null,
+    study: report.notes ? studyOf(report.notes) : null,
     feedback: report.educator_feedback ? feedbackOf(report.educator_feedback, measured.topics) : null,
     // Deferred questions of earlier lectures of this class, closed when this
     // one answered them. This lecture's own are in feedback.deferred.

@@ -44,6 +44,10 @@ class Concept(Strict):
     concept: str
     status: Literal["covered", "not_covered", "planned_for_later"]
     segment_ids: list[int]
+    # One short line on what the concept is. The report shows it only for a
+    # not_covered concept, under "Not taught in this lecture", so students
+    # know what to study (the study notes themselves never add facts).
+    what_it_is: str
 
 
 class QaVerdict(Strict):
@@ -112,7 +116,8 @@ def messages(
         "segment_ids: the lines that teach it), not_covered (needed, and "
         "the lines do not teach it; segment_ids empty) or planned_for_later "
         "(ONLY when today's scope says this part comes in a later session; "
-        "segment_ids empty).\n"
+        "segment_ids empty). what_it_is: one short line saying what the "
+        "concept is, for a student who has not met it.\n"
         "- qa_verdicts: one per question listed below, question_segment_ids "
         "copied from it. verdict: correct, partly_correct or incorrect when "
         "an answer was given (judge its correctness and completeness for "
@@ -206,6 +211,7 @@ def _concepts(
                 "concept": c.concept,
                 "status": status,
                 "segment_ids": cited if status == "covered" else [],
+                "what_it_is": c.what_it_is,
                 "ai_generated": True,
             }
         )

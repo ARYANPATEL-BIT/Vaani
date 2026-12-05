@@ -31,7 +31,7 @@ from tests.test_lecture_api import upload, wait_for
 from vaani.lectures import sections
 from vaani.lectures import structure as stage1
 from vaani.lectures.model import Cancelled, Pacer
-from vaani.providers.base import RateLimitedError, TextChunk
+from vaani.providers.base import RateLimitedError
 
 # Two chunks (35 s): segments 0, 1 (chunk 0) and 1000, 1001 (chunk 1).
 STRUCTURE = structure(
@@ -43,7 +43,12 @@ TEXTS = ["call 1 part one", "call 1 part two", "call 2 part one", "call 2 part t
 def run_lecture(
     tmp_path, replies, seconds=35, **lecture
 ) -> tuple[dict, ScriptedAnalysisLLM]:
-    llm = ScriptedAnalysisLLM(replies)
+    # `replies`: the scripted replies, or a ready ScriptedAnalysisLLM.
+    llm = (
+        replies
+        if isinstance(replies, ScriptedAnalysisLLM)
+        else ScriptedAnalysisLLM(replies)
+    )
     with TestClient(make_app(tmp_path, llm=llm, **lecture)) as client:
         lecture_id = create_lecture(client)
         upload(client, lecture_id, seconds=seconds)
@@ -91,18 +96,26 @@ def test_a_failed_topic_costs_only_that_topic(tmp_path) -> None:
     assert [t["name"] for t in summary["topics"]] == ["Second law"]
     assert "invalid twice" in report["errors"]["assessment.0"]
     assert set(report["errors"]) == {"assessment.0"}
-    assert summary["key_points"] is not None
     assert report["educator_feedback"]["overall"] is not None
-    assert len(llm.calls) == report["llm_calls"] == 5  # 2 + 2 topics + 1 retry
+    # Topic 0's notes still come: they need no judgement.
+    assert [t["topic"] for t in report["notes"]["detailed"]] == [
+        "First law",
+        "Second law",
+    ]
+    # structure, 2 judges + 1 retry, 2 study notes, stage 3
+    assert llm.total == report["llm_calls"] == 7
 
 
 def test_a_failed_request_is_retried_once(tmp_path) -> None:
     class FlakyLLM(ScriptedAnalysisLLM):
         async def stream(self, messages, cancel):
-            self.calls.append(list(messages))
-            if len(self.calls) == 2:  # topic 0's first request
+            if len(self.calls) == 1 and "ONE topic of a recorded session" in (
+                messages[0].content
+            ):  # topic 0's first judge request
+                self.calls.append(list(messages))
                 raise RateLimitedError("429")
-            yield TextChunk(self.replies[min(len(self.calls), len(self.replies)) - 1])
+            async for chunk in super().stream(messages, cancel):
+                yield chunk
 
     llm = FlakyLLM([STRUCTURE, "", judgement(), judgement(), notes()])
     with TestClient(make_app(tmp_path, llm=llm)) as client:
@@ -112,7 +125,7 @@ def test_a_failed_request_is_retried_once(tmp_path) -> None:
         report = wait_for(client, lecture_id, "ready", "failed")["report"]
     assert report["errors"] == {}
     assert len(report["class_summary"]["topics"]) == 2
-    assert report["llm_calls"] == 5
+    assert report["llm_calls"] == 7
 
 
 def test_a_topic_with_no_segments_gets_no_request(tmp_path) -> None:
@@ -121,7 +134,8 @@ def test_a_topic_with_no_segments_gets_no_request(tmp_path) -> None:
     summary = report["class_summary"]
     assert summary["topics_not_found"] == ["Second law"]
     assert [t["name"] for t in summary["topics"]] == ["First law"]
-    assert len(llm.calls) == 3  # structure, ONE topic, notes
+    assert len(llm.calls) == 3  # structure, ONE topic, stage 3
+    assert len(llm.study_calls) == 1  # and ONE topic's study notes
 
 
 def test_the_judge_sees_only_its_topic_and_the_audience(tmp_path) -> None:
@@ -160,8 +174,7 @@ def test_claims_citing_unknown_segments_are_dropped_or_unverified(
         ),
         # A verdict on a question stage 1 never found: dropped.
         judgement(verdicts=[([1000], "deferred"), ([7], "correct")]),
-        # Key points citing a segment that does not exist, or no topic.
-        notes([(0, "ok", [0]), (0, "made up", [9999]), (5, "no topic", [0])]),
+        notes(),
     ]
     report, _ = run_lecture(tmp_path, replies)
     summary = report["class_summary"]
@@ -172,8 +185,7 @@ def test_claims_citing_unknown_segments_are_dropped_or_unverified(
         ("no ids", "unverified", []),
     ]
     assert [q["verdict"] for q in summary["qa"]] == ["deferred"]
-    assert [p["point"] for p in summary["key_points"]] == ["ok"]
-    assert report["dropped_findings"] == 3  # 1 verdict + 2 key points
+    assert report["dropped_findings"] == 1  # the verdict
     assert report["unverified_concepts"] == 2
 
 
@@ -193,7 +205,7 @@ def test_every_model_object_is_tagged_ai_generated(tmp_path) -> None:
         STRUCTURE,
         judgement([("p", "covered", [0]), ("q", "not_covered", [])]),
         judgement(verdicts=[([1000], "partly_correct")]),
-        notes([(0, "k", [0])]),
+        notes(),
     ]
     report, _ = run_lecture(tmp_path, replies)
     summary, feedback = report["class_summary"], report["educator_feedback"]
@@ -203,13 +215,15 @@ def test_every_model_object_is_tagged_ai_generated(tmp_path) -> None:
     model = [
         *summary["topics"],
         *(c for t in summary["topics"] for c in t["concepts"]),
-        *summary["key_points"],
+        *report["notes"]["detailed"],
+        *(s for t in report["notes"]["detailed"] for s in t["sections"]),
+        *report["notes"]["not_taught"]["not_covered"],
         *feedback["needs_more_time"],
         *feedback["answers_to_improve"],
         *feedback["improvement_tips"],
         feedback["overall"],
     ]
-    assert len(model) >= 9
+    assert len(model) >= 11
     assert all(o["ai_generated"] is True for o in model)
 
 
@@ -221,8 +235,8 @@ def test_the_qa_list_is_the_transcript_and_survives_a_failed_stage3(
     report, llm = run_lecture(tmp_path, replies)
     assert "invalid twice" in report["errors"]["notes"]
     summary = report["class_summary"]
-    assert summary["key_points"] is None
     assert report["educator_feedback"]["overall"] is None
+    assert len(report["notes"]["detailed"]) == 2  # the notes do not need stage 3
     assert summary["qa"][0]["answer"] == "call 2 part two"
     assert summary["qa"][0]["verdict"] == "deferred"
     # Stage 3 is not asked for answers at all.

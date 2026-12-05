@@ -14,6 +14,7 @@ import {
   CONCEPT_LABEL, OFF_SCHEDULE, VERDICT_LABEL, buildReportView, conceptChip, expectationsOf, moreTimeOf, segmentAt,
 } from './reportView.js';
 import { buildTapeStrip } from './tapeStrip.js';
+import { formatSeconds } from './timeFormat.js';
 
 let passed = 0;
 let failed = 0;
@@ -24,7 +25,7 @@ function assert(description, condition) {
 
 // The app passes config.js LECTURE_MAX_SPAN_MIN (180); the tests pass the same.
 const MAX = 180;
-const view = (report, id = 'this') => buildReportView(report, id, { maxOffMin: MAX });
+const view = (report, id = 'this', segs = []) => buildReportView(report, id, { maxOffMin: MAX }, segs);
 
 // --- report v3 to view ---
 const segments = [
@@ -45,9 +46,9 @@ const report = {
   note: 'only speech the microphone picked up clearly is analysed',
   expectations: { text: 'state and apply the first law', source: 'ai_inferred', ai_generated: true },
   measured: {
-    timing: { scheduled_minutes: 5, actual_minutes: 6.04, late_minutes: 2.4, dead_time: [{ start_ms: 10000, end_ms: 65000 }] },
+    timing: { scheduled_minutes: 5, actual_minutes: 6.04, late_minutes: 2.4 },
     timeline: [],
-    pauses: { min_s: 20, count: 1, total_minutes: 0.9 },
+    pauses: { min_s: 20, count: 1, total_s: 55, items: [{ start_ms: 10000, end_ms: 65000, duration_s: 55 }] },
     topics: [
       { idx: 0, name: 'First law', discovered: false, scope_note: '', actual_minutes: 4, share_of_session_pct: 66.2, segment_ids: [1] },
       { idx: 1, name: 'Third law', discovered: false, scope_note: 'only name it today', actual_minutes: 0, share_of_session_pct: 0, segment_ids: [] },
@@ -72,8 +73,18 @@ const report = {
     ],
     topics_not_found: ['Third law'],
     assessment_unavailable: [],
-    key_points: [{ topic_idx: 0, topic: 'First law', point: 'objects keep moving', segment_ids: [1], ai_generated: true }],
     qa: [qa],
+  },
+  notes: {
+    detailed: [{
+      topic_idx: 0, topic: 'First law', discovered: false, ai_generated: true,
+      sections: [{ heading: 'Inertia', points: ['Objects keep moving.', '[unclear in recording]'], segment_ids: [1], ai_generated: true }],
+    }],
+    not_taught: {
+      not_covered: [{ topic_idx: 0, topic: 'First law', concept: 'mass', what_it_is: 'how much matter', ai_generated: true }],
+      planned_for_later: [{ topic_idx: 1, topic: 'Third law', concept: 'action and reaction', ai_generated: true }],
+    },
+    unavailable: [],
   },
   educator_feedback: {
     needs_more_time: [{ idx: 0, name: 'First law', not_covered: ['mass'], ai_generated: true }],
@@ -90,12 +101,21 @@ const report = {
   unverified_concepts: 1,
   errors: {},
 };
-const v = view(report);
+const v = view(report, 'this', segments);
 const m = v.measured;
 assert('late by 2 min, and the big verdict', m.punctuality === 'Late by 2 min' && m.verdict.lead === 'Late by' && m.verdict.accent === '2 min.');
 assert('length in whole minutes of the scheduled', m.actual === '6 min' && m.scheduled === '5 min');
 assert('topics taught / planned: discovered topics are not "planned"', m.taught === 2 && m.planned === 2);
-assert('pauses: count, total and the threshold', m.pauses.count === 1 && m.pauses.total === '0.9 min' && m.pauses.minS === 20);
+assert('pauses: count, total and the threshold', m.pauses.count === 1 && m.pauses.total === '55 s' && m.pauses.minS === 20);
+assert('each pause reads "start to end (length)" and jumps to the line after it',
+  m.pauses.items[0].label === '00:10 to 01:05 (55 s)' && m.pauses.items[0].target === 2);
+assert('pause lengths: seconds, then minutes and seconds',
+  formatSeconds(25) === '25 s' && formatSeconds(85) === '1 min 25 s' && formatSeconds(120) === '2 min');
+{
+  const older = view({ ...report, notes: undefined, measured: { ...report.measured, pauses: { min_s: 20, count: 1, total_minutes: 0.9 } } });
+  assert('a report from before the pause list: total from minutes, no list, no notes',
+    older.measured.pauses.total === '54 s' && older.measured.pauses.items.length === 0 && older.study === null);
+}
 assert('bars are actual time on one scale: the longest is 100 percent', m.topics[0].pct === 100 && m.topics[2].pct === 50);
 assert('no planned bar or status in a measured row', !('plannedPct' in m.topics[0]) && !('status' in m.topics[0]));
 assert('share of the session is rounded', m.topics[0].share === '66%');
@@ -109,7 +129,14 @@ assert('summary: concepts in order, with chip labels and targets',
 assert('summary: the discovered topic is marked', s.topics[1].discovered && s.topics[1].no === '+');
 assert('summary: a topic row jumps to its first measured segment', s.topics[0].target === 1);
 assert('summary: topics not found', s.notFound[0] === 'Third law');
-assert('summary: key points keep their topic', s.keyPoints[0].topic === 'First law' && s.keyPoints[0].target === 1);
+assert('summary: no key points any more (the study notes replaced them)', !('keyPoints' in s));
+const st = v.study;
+assert('study notes: per topic, sections with points, jump to their first line',
+  st.topics[0].topic === 'First law' && st.topics[0].sections[0].heading === 'Inertia'
+  && st.topics[0].sections[0].points[1] === '[unclear in recording]' && st.topics[0].sections[0].target === 1);
+assert('not taught: missing concepts with what they are, apart from planned for later',
+  st.notCovered[0].concept === 'mass' && st.notCovered[0].whatItIs === 'how much matter'
+  && st.later[0].concept === 'action and reaction' && st.later.length === 1);
 assert('summary: Q&A has the teacher\'s real answer and the verdict',
   s.qa[0].answer === 'Later.' && s.qa[0].verdictLabel === 'Partly correct' && s.qa[0].outcomeLabel === 'Answer found' && s.qa[0].target === 2);
 const f = v.feedback;
@@ -164,15 +191,15 @@ assert('a report v2 (or v1) is "outdated", not drawn wrong', view({ version: 2, 
   assert('stage 1 failed: sections are null, not crashes', broken.summary === null && broken.feedback === null && broken.measured.topics === null);
   assert('stage 1 failed: no topic counts', broken.measured.taught === null && broken.measured.planned === null);
   assert('section errors are listed', broken.sectionErrors[0] === 'structure: invalid twice');
-  const noNotes = view({ ...report, class_summary: { ...report.class_summary, key_points: null },
-    educator_feedback: { ...report.educator_feedback, overall: null } });
-  assert('stage 3 failed: key points and strengths are null', noNotes.summary.keyPoints === null && noNotes.feedback.strengths === null);
+  const noNotes = view({ ...report, educator_feedback: { ...report.educator_feedback, overall: null } });
+  assert('stage 3 failed: strengths are null, the study notes stay', noNotes.feedback.strengths === null && noNotes.study.topics.length === 1);
 }
 assert('segmentAt past the end is null', segmentAt(segments, 999999) === null);
 
 // --- tape strip ---
 const JOIN = { joinGapMs: 5000 };
 const strip = buildTapeStrip(report.measured, segments, JOIN);
+assert('the timeline marks each pause', strip.silences.length === 1 && strip.silences[0].label === 'Pause, 00:10 to 01:05');
 assert('the tape is as long as the last thing on it', strip.totalMs === 130000);
 // Segment 2 is off topic; segment 3 is the discovered topic, numbered "+".
 assert('one block per segment when the pauses are 5 s or more',

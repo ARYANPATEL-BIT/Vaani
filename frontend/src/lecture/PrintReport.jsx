@@ -21,8 +21,9 @@ import { PAPER } from '../talk/talkContent.js';
 import { vars } from '../talk/useInkMode.js';
 import ReportFeedback from './ReportFeedback.jsx';
 import { Expectations } from './ReportScreen.jsx';
+import ReportNotes from './ReportNotes.jsx';
 import ReportSummary from './ReportSummary.jsx';
-import ReportTopics from './ReportTopics.jsx';
+import ReportTopics, { ReportPauses } from './ReportTopics.jsx';
 import { getLecture } from './lectureApi.js';
 import { buildReportView } from './reportView.js';
 import { formatHourMinute as hm, formatWhen } from './timeFormat.js';
@@ -75,11 +76,12 @@ export default function PrintReport({ id }) {
           <ul className="lc-fb-list">
             <li>Start: {m.punctuality}</li>
             <li>Length: {m.actual} of {m.scheduled} scheduled</li>
-            <li>Pauses of {m.pauses.minS} s or more: {m.pauses.count}, {m.pauses.total} in all</li>
           </ul>
         </section>
         <ReportTopics measured={m} />
+        <ReportPauses pauses={m.pauses} />
         <ReportSummary summary={view.summary} />
+        <ReportNotes study={view.study} />
         <ReportFeedback feedback={view.feedback} />
         {view.sectionErrors.map((e) => <p key={e} className="lc-alert">{e}</p>)}
         <p className="tk-mono lc-pr-foot">AI assessment, check against the transcript.</p>
