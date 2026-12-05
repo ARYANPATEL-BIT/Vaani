@@ -1,0 +1,227 @@
+/**
+ * sign.css -- the Sign panel (SignPanel.jsx and its parts). Conventions as
+ * in talk/studio.css: every selector starts with .tk, page colours are the
+ * --tk-* variables. The camera box and the caption strip are dark in BOTH
+ * paper and ink, so they use the fixed --sg-* colours below.
+ */
+
+.tk .sg {
+  --sg-dark: #0B0A09; --sg-cream: #EEE9DF; --sg-dim: #A39D92; --sg-track: #34302B;
+  --sg-bezel: #2A2420; --sg-bezel-light: #EFE3CC; --sg-red: #FF3B1C;
+  flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto; gap: 18px;
+}
+/* The off layer and the camera box share this one cell and overlap. */
+/* One track that fills the panel's first row: its height comes from the
+   panel, not from the content (the TV row below is a size container and
+   has no height of its own). */
+.tk .sg-cell { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
+.tk .sg-cell > * { grid-area: 1 / 1; min-height: 0; }
+
+/* ── Off layer: headline, TV, three steps, Turn camera on, a note ───── */
+.tk .sg-off { display: flex; flex-direction: column; gap: 18px; z-index: 1; }
+.tk .sg-headline { margin: 0; font-size: clamp(64px, 12cqw, 112px); line-height: 0.8; flex: none; }
+/* The TV and the steps sit side by side, both centred top to bottom. */
+.tk .sg-off-row { flex: 1; min-height: 0; display: flex; align-items: center; gap: 36px; container-type: size; }
+.tk .sg-off-side { width: 320px; flex: none; display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
+/* Steps: number | word, with the line under the word ("SignPageOff" frame). */
+.tk .sg-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.tk .sg-step { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 12px; align-items: baseline; }
+.tk .sg-step-n { grid-row: 1; font-size: 30px; line-height: 1; }
+.tk .sg-step:last-child .sg-step-n { color: var(--tk-red); }
+.tk .sg-step-word { grid-row: 1; font-size: 34px; line-height: 1; }
+.tk .sg-step-line { grid-column: 2; margin-top: 4px; font-size: 15px; line-height: 1.35; color: var(--tk-muted); }
+.tk .sg-off-note { margin: 0; font-size: 9.5px; line-height: 1.5; color: var(--tk-muted); }
+.tk .sg-off-line { margin: 0; font-size: 16px; line-height: 1.4; color: var(--tk-redText); }
+.tk .sg-turn-on {
+  height: 58px; padding: 0 28px; border-radius: 999px; display: inline-flex; align-items: center; gap: 10px;
+  background: var(--tk-text); color: var(--tk-bg); font-size: 12px; font-weight: 500; box-shadow: 0 4px 0 var(--tk-red);
+}
+.tk .sg-turn-on:disabled { opacity: 0.6; cursor: wait; }
+/* While the camera box zooms out of the TV, the words fade away first. */
+.tk .sg-off-leaving { pointer-events: none; }
+.tk .sg-off-leaving .sg-headline, .tk .sg-off-leaving .sg-off-side { animation: sg-fade-out 0.25s ease both; }
+.tk .sg-closing .sg-headline, .tk .sg-closing .sg-off-side { animation: sg-fade-in 0.25s ease var(--sg-zoom-ms) both; }
+
+/* ── The TV ─────────────────────────────────────────────────────────── */
+/* The row is a size container: the TV is as wide as fits ALL of 640 px,
+   the row's width minus the steps (320 + 36 gap), and the row's height
+   (the picture's ratio is 1360 / 1040, so 130.7cqh is "as tall as the row"). */
+.tk .sg-tv { position: relative; width: min(640px, calc(100cqw - 356px), 130.7cqh); aspect-ratio: 1360 / 1040; flex: none; }
+.tk .sg-tv-img { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 18px 28px rgba(20, 19, 18, 0.22)); }
+.tk .sg-tv-screen { position: absolute; border-radius: 2.2% / 2.9%; overflow: hidden; background: var(--sg-dark); }
+.tk .sg-tv-screen svg { display: block; }
+.tk .sg-card-text { font-family: 'Vaani Mono', ui-monospace, monospace; }
+.tk .sg-glare { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(125deg, rgba(255, 255, 255, 0.1), transparent 36%); }
+.tk .sg-tally { position: absolute; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); }
+.tk .sg-tally-on { background: var(--sg-red); box-shadow: 0 0 0 3px rgba(255, 59, 28, 0.35), 0 0 18px 6px rgba(255, 59, 28, 0.55); }
+
+/* ── Camera box ─────────────────────────────────────────────────────── */
+.tk .sg-cam {
+  position: relative; overflow: hidden; border-radius: 22px; background: var(--sg-dark); color: var(--sg-cream);
+  box-shadow: 0 0 0 6px var(--sg-bezel), 0 0 0 8px var(--sg-bezel-light), 0 0 0 10px var(--sg-bezel);
+  margin: 10px; /* room for the 10 px bezel inside the cell */
+}
+/* Before the first frame: laid out (the video loads) but not seen. */
+.tk .sg-cam-parked { visibility: hidden; }
+.tk .sg-video, .tk .sg-points { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+.tk .sg-video { object-fit: cover; }
+.tk .sg-top {
+  position: absolute; left: 20px; right: 20px; top: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+}
+/* A dark pill, so the label reads over a bright room. */
+.tk .sg-cam-label { display: flex; align-items: center; gap: 10px; font-size: 10px; padding: 6px 12px; border-radius: 999px; background: rgba(11, 10, 9, 0.6); }
+.tk .sg-capturing { color: var(--sg-red); }
+.tk .sg-lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--sg-track); }
+.tk .sg-lamp-on { background: var(--sg-red); box-shadow: 0 0 0 3px rgba(255, 59, 28, 0.35), 0 0 12px 4px rgba(255, 59, 28, 0.5); }
+.tk .sg-lamp-pulse { animation: sg-pulse 1.6s ease-in-out infinite; }
+.tk .sg-switch { display: flex; border: 1.5px solid var(--sg-cream); border-radius: 999px; overflow: hidden; background: rgba(11, 10, 9, 0.55); }
+.tk .sg-switch button { height: 40px; padding: 0 16px; font: inherit; font-size: 10px; text-transform: inherit; letter-spacing: inherit; color: var(--sg-cream); background: none; }
+.tk .sg-switch button[aria-pressed='true'] { background: var(--sg-cream); color: #141312; }
+.tk .sg-switch button:focus-visible { outline: 3px solid var(--sg-red); outline-offset: -4px; }
+.tk .sg-lower { position: absolute; left: 0; right: 0; bottom: 0; padding: 44px 22px 18px; background: linear-gradient(transparent, rgba(11, 10, 9, 0.88) 45%); }
+/* After the zoom: the overlays fade in once the box has arrived. */
+.tk .sg-cam-zoom .sg-top, .tk .sg-cam-zoom .sg-lower { animation: sg-fade-in 0.3s ease var(--sg-zoom-ms) both; }
+.tk .sg-cam-flash::after { content: ''; position: absolute; inset: 0; background: #fff; pointer-events: none; animation: sg-flash 0.5s ease-out both; }
+.tk .sg-cam button:focus-visible, .tk .sg-caption button:focus-visible { outline: 3px solid var(--sg-cream); outline-offset: 3px; }
+
+/* ── Lower third: the guess ─────────────────────────────────────────── */
+.tk .sg-guess { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+.tk .sg-word { margin: 0; font-size: clamp(48px, 9cqw, 80px); line-height: 0.85; color: var(--sg-cream); overflow-wrap: anywhere; }
+.tk .sg-outline { color: transparent; -webkit-text-stroke: 1.6px var(--sg-cream); }
+.tk .sg-grey { -webkit-text-stroke-color: var(--sg-dim); }
+.tk .sg-solidify { animation: sg-solid 0.25s ease both; }
+.tk .sg-meter { width: 260px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.tk .sg-meter-row { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: var(--sg-dim); }
+.tk .sg-bright { color: var(--sg-cream); }
+.tk .sg-bar { height: 10px; border-radius: 999px; background: var(--sg-track); overflow: hidden; }
+.tk .sg-bar span { display: block; height: 100%; background: var(--sg-red); }
+.tk .sg-dev { font-size: 9px; color: #E8C547; text-transform: none; }
+
+/* ── Lower third: Teach ─────────────────────────────────────────────── */
+.tk .sg-teach { display: flex; align-items: flex-end; gap: 16px; }
+.tk .sg-teach-word { display: flex; flex-direction: column; gap: 6px; width: 240px; flex: none; }
+.tk .sg-dim { font-size: 10px; color: var(--sg-dim); }
+.tk .sg-teach-word input {
+  height: 52px; padding: 0 14px; border: 1.5px solid var(--sg-cream); border-radius: 10px;
+  background: rgba(11, 10, 9, 0.6); color: var(--sg-cream); font-size: 30px; width: 100%; box-sizing: border-box;
+}
+.tk .sg-capture {
+  height: 52px; padding: 0 22px; border-radius: 999px; display: inline-flex; align-items: center; gap: 9px; flex: none;
+  background: var(--sg-red); color: #141312; font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+.tk .sg-capture:disabled:not(.sg-capture-on) { background: var(--sg-track); color: var(--sg-dim); cursor: not-allowed; }
+.tk .sg-capture-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.tk .sg-boxes-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tk .sg-boxes-count { font-size: 10px; text-align: right; }
+.tk .sg-boxes { display: grid; gap: 3px; }
+.tk .sg-box { height: 18px; border: 1.5px solid var(--sg-cream); border-radius: 3px; }
+.tk .sg-box-on { background: var(--sg-red); border-color: var(--sg-red); }
+
+/* ── Word pills (Teach) ─────────────────────────────────────────────── */
+.tk .sg-words { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.tk .sg-pill {
+  min-height: 52px; padding: 0 8px 0 16px; display: flex; align-items: center; gap: 8px;
+  border: 1.5px solid var(--tk-text); border-radius: 999px; font-size: 22px;
+}
+.tk .sg-pill-x { width: 36px; height: 36px; border-radius: 50%; font-size: 18px; color: var(--tk-text); background: none; }
+.tk .sg-pill-capturing { border-style: dashed; padding-right: 16px; }
+.tk .sg-pill-count { font-size: 9px; color: var(--tk-redText); }
+.tk .sg-pill-asking { border-color: var(--tk-redText); }
+.tk .sg-pill-btn { height: 36px; padding: 0 12px; border-radius: 999px; font-size: 9px; border: 1.5px solid var(--tk-text); color: var(--tk-text); }
+.tk .sg-pill-yes { background: var(--tk-text); color: var(--tk-bg); }
+
+/* ── The dock: holds the Caption strip or the word pills ───────────── */
+/* It mounts only once the camera is live (SignPanel). To grow in instead of
+   pushing the camera box up in one jump, its single grid row animates from
+   0fr (no height) to 1fr (its content's height): the camera box above
+   shrinks with it. The negative margin and the padding move the panel's
+   18 px row gap inside the dock, so the gap grows in too. The content is
+   pinned to the bottom and clipped, so it is revealed from below: it reads
+   as sliding up. Reduced motion: no animation (rule at the end), it just
+   appears. */
+.tk .sg-dock { display: grid; grid-template-rows: minmax(0, 1fr); margin-top: -18px; animation: sg-dock 0.3s ease-out both; }
+.tk .sg-dock-in { min-height: 0; overflow: hidden; padding-top: 18px; display: flex; flex-direction: column; justify-content: flex-end; }
+
+/* ── Caption strip (dark in both themes) ────────────────────────────── */
+.tk .sg-caption {
+  background: var(--tk-tapeBg); border: 1px solid var(--tk-tapeEdge); color: var(--sg-cream); border-radius: 22px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 14px 16px 14px 20px;
+}
+.tk .sg-caption-label { display: flex; align-items: center; gap: 9px; font-size: 10px; color: var(--sg-dim); white-space: nowrap; }
+.tk .sg-caption-words { margin: 0; font-size: 44px; line-height: 1; display: flex; gap: 0.28em; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.tk .sg-caption-empty { font-size: 11px; color: #7D776E; font-weight: 400; white-space: normal; line-height: 1.4; }
+.tk .sg-drop { display: inline-block; animation: sg-drop 0.6s cubic-bezier(.2, .9, .3, 1.2) both; }
+.tk .sg-caption-actions { display: flex; gap: 10px; }
+.tk .sg-btn-line { height: 48px; padding: 0 18px; border: 1.5px solid var(--sg-cream); border-radius: 999px; background: none; color: var(--sg-cream); font-size: 10px; }
+.tk .sg-btn-light {
+  height: 48px; padding: 0 22px; border-radius: 999px; background: var(--sg-cream); color: #141312;
+  font-size: 11px; font-weight: 500; box-shadow: 0 3px 0 #000; white-space: nowrap;
+}
+.tk .sg-btn-light:disabled { background: var(--sg-track); color: #7D776E; cursor: not-allowed; }
+.tk .sg-caption-note { grid-column: 1 / -1; margin: 0; display: flex; gap: 8px; font-size: 9.5px; color: var(--sg-red); }
+.tk .sg-save-failed { margin: 0; font-size: 9.5px; color: var(--tk-redText); }
+.tk .sg-honest { margin: 0; font-size: 8.5px; line-height: 1.6; color: var(--tk-muted); }
+
+@keyframes sg-fade-out { to { opacity: 0; } }
+@keyframes sg-fade-in { from { opacity: 0; } }
+@keyframes sg-pulse { 50% { box-shadow: 0 0 0 5px rgba(255, 59, 28, 0.25), 0 0 20px 7px rgba(255, 59, 28, 0.6); } }
+@keyframes sg-flash { from { opacity: 0.5; } to { opacity: 0; } }
+@keyframes sg-solid { from { color: transparent; } }
+@keyframes sg-dock { from { grid-template-rows: minmax(0, 0fr); opacity: 0; } }
+@keyframes sg-drop { from { opacity: 0; transform: translateY(-26px); } }
+
+/* ── Tablet and phone ───────────────────────────────────────────────── */
+@media (max-width: 1199px) {
+  /* The column is narrow: the TV above the steps, not beside. The TV gets
+     the row's height minus what the steps, button and note need. */
+  .tk .sg-off-row { flex-direction: column; align-items: flex-start; justify-content: center; gap: 18px; }
+  .tk .sg-off-side { width: auto; gap: 14px; }
+  .tk .sg-tv { width: min(640px, 100cqw, calc((100cqh - 305px) * 1.307)); }
+  .tk .sg-steps { gap: 10px; }
+  .tk .sg-step-word { font-size: 30px; }
+  .tk .sg-step-n { font-size: 26px; }
+  .tk .sg-turn-on { white-space: nowrap; }
+  /* No room for the Caption label beside the words: it goes. */
+  .tk .sg-caption { grid-template-columns: minmax(0, 1fr) auto; }
+  .tk .sg-caption-label { display: none; }
+  .tk .sg-caption-words { font-size: 32px; }
+  .tk .sg-teach { flex-wrap: wrap; }
+  .tk .sg-boxes-wrap { flex-basis: 100%; }
+}
+@media (max-width: 767px) {
+  .tk .sg { gap: 12px; }
+  .tk .sg-dock { margin-top: -12px; }
+  .tk .sg-dock-in { padding-top: 12px; }
+  /* A phone has too little height to stack the TV over three steps (the
+     Write in box sits under the panel), so: TV | steps side by side, then
+     the button and the note full width. `display: contents` lets the
+     side's children (steps, button, note) be grid cells of the row. */
+  .tk .sg-off-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; gap: 14px 12px;
+  }
+  .tk .sg-off-side { display: contents; }
+  .tk .sg-tv { width: min(44cqw, calc((100cqh - 110px) * 1.307)); }
+  .tk .sg-off-side > :not(.sg-steps) { grid-column: 1 / -1; justify-self: start; }
+  .tk .sg-steps { gap: 8px; }
+  .tk .sg-step { grid-template-columns: 26px minmax(0, 1fr); column-gap: 6px; }
+  .tk .sg-step-word { font-size: 22px; }
+  .tk .sg-step-n { font-size: 17px; }
+  .tk .sg-step-line { margin-top: 2px; font-size: 13px; line-height: 1.3; }
+  .tk .sg-cam { border-radius: 18px; margin: 5px; box-shadow: 0 0 0 5px var(--sg-bezel); min-height: 320px; }
+  .tk .sg-top { left: 14px; right: 14px; top: 12px; }
+  .tk .sg-lower { padding: 36px 14px 14px; }
+  .tk .sg-guess { flex-direction: column; align-items: stretch; gap: 8px; }
+  .tk .sg-word { font-size: 54px; }
+  .tk .sg-meter { width: auto; }
+  .tk .sg-bar { height: 8px; }
+  .tk .sg-teach-word { width: 100%; }
+  .tk .sg-caption { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 14px; border-radius: 18px; }
+  .tk .sg-caption-words { font-size: 30px; }
+  .tk .sg-caption-actions .sg-btn-light { flex: 1; }
+}
+
+/* Reduced motion: no zoom (SignPanel skips it), no pulse, no drop, no
+   flash, no fades; outlined to solid at once. */
+@media (prefers-reduced-motion: reduce) {
+  .tk .sg *, .tk .sg *::after { animation: none !important; }
+}

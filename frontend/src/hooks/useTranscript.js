@@ -74,13 +74,15 @@ export function useTranscript() {
    * permanent transcript entry, and clears the active partial state.
    *
    * @param {string} [text] - Optional finalized text. If omitted, uses current partial.
+   * @param {object} [extra] - Kept on the entry, e.g. { source: 'typed' } for
+   *   a user.text turn (ScriptColumn tags it "You · typed").
    */
-  const finalizeTurn = useCallback((text) => {
+  const finalizeTurn = useCallback((text, extra = {}) => {
     const finalText = text !== undefined ? text : userPartialRef.current;
     userPartialRef.current = null;
     setCurrentPartialTranscript(null);
     if (typeof finalText === 'string' && finalText.trim()) {
-      setFinalTranscriptEntries((prev) => [...prev, makeEntry('user', finalText)]);
+      setFinalTranscriptEntries((prev) => [...prev, makeEntry('user', finalText, extra)]);
     }
   }, []);
 

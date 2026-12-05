@@ -11,10 +11,15 @@
  *
  * Closing the tab while audio is being recorded or still waits to be sent
  * would lose it, so the browser is asked to warn first (beforeunload).
+ *
+ * While recording, the screen is kept on (wakeLock.js): a sleeping screen
+ * can pause the page and its recording. Where the browser cannot do that,
+ * the panel says "Keep this screen on" instead.
  */
 
 import { useEffect } from 'react';
 import { LECTURE_CHUNK_MS } from '../config.js';
+import { isWakeLockSupported, keepAwake } from './wakeLock.js';
 import Deck from './Deck.jsx';
 import LectureHeader from './LectureHeader.jsx';
 import PlanAside, { SourceToggle } from './PlanAside.jsx';
@@ -75,6 +80,16 @@ export default function RecorderPanel({ lecture, source, onSource, onFinished })
     return () => window.removeEventListener('beforeunload', warn);
   }, [live]);
 
+  // The wake lock, held only while recording; keepAwake takes it again when
+  // the tab comes back into view (the browser drops it when hidden).
+  const recordingNow = state === 'recording';
+  const canKeepAwake = isWakeLockSupported(navigator);
+  useEffect(() => {
+    if (!recordingNow || !canKeepAwake) return undefined;
+    const lock = keepAwake(navigator, document);
+    return () => lock.stop();
+  }, [recordingNow, canKeepAwake]);
+
   const [mm, ss] = formatClock(seconds).split(':').slice(-2);
   const hours = seconds >= 3600 ? `${Math.floor(seconds / 3600)}:` : '';
   const recording = state === 'recording';
@@ -113,6 +128,7 @@ export default function RecorderPanel({ lecture, source, onSource, onFinished })
                 {stats.failed > 0 && <span className="lc-redtext"> · {T.refused(stats.failed)}</span>}
               </p>
               <p className="tk-mono lc-meta tk-phone-only">{T.keepOpenPhone}</p>
+              {recordingNow && !canKeepAwake && <p className="tk-mono lc-meta lc-redtext">{T.keepScreenOn}</p>}
             </div>
             <Deck state={recording ? 'rec' : 'idle'} counter={`${String(Math.floor(seconds / 60)).padStart(3, '0')}:${ss}`}
               label={recording ? 'Tape deck, recording' : 'Tape deck, stopped'} className="lc-deck-rec-size" />

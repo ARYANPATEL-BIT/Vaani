@@ -1,0 +1,46 @@
+/**
+ * writeIn.css -- the Write in box under the Script (WriteIn.jsx).
+ * Same conventions as studio.css: every selector starts with .tk, colours
+ * are the --tk-* variables.
+ */
+
+.tk .tk-write {
+  flex: none; display: flex; flex-direction: column; gap: 8px;
+  border-top: 1.5px solid var(--tk-line); padding-top: 12px; margin-top: 8px;
+}
+.tk .tk-write-head { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--tk-muted); }
+.tk .tk-write-over { color: var(--tk-redText); }
+.tk .tk-write-box {
+  resize: none; box-sizing: border-box; width: 100%; padding: 10px 12px;
+  border: 1.5px solid var(--tk-line); border-radius: 10px;
+  background: color-mix(in srgb, var(--tk-text) 3%, var(--tk-bg)); color: var(--tk-text);
+  font: inherit; font-size: 15px; line-height: 1.4;
+}
+.tk .tk-write-box::placeholder { color: var(--tk-muted); }
+.tk .tk-write-box:focus-visible { outline: 3px solid var(--tk-text); outline-offset: 2px; }
+.tk .tk-write-box[aria-invalid='true'] { border-color: var(--tk-redText); }
+.tk .tk-write-actions { display: flex; justify-content: flex-end; }
+.tk .tk-write-send {
+  height: 44px; padding: 0 18px; border-radius: 999px; font-size: 10px;
+  background: var(--tk-text); color: var(--tk-bg); border: 1.5px solid var(--tk-text);
+}
+.tk .tk-write-send:disabled { opacity: 0.45; cursor: not-allowed; }
+.tk .tk-write-note {
+  margin: 0; display: flex; gap: 8px; align-items: flex-start;
+  font-size: 9.5px; line-height: 1.6; color: var(--tk-redText);
+}
+.tk .tk-write-ring {
+  flex: none; width: 7px; height: 7px; margin-top: 4px; border-radius: 50%;
+  border: 1.5px solid var(--tk-red); box-sizing: border-box;
+}
+
+/* The dock's Sign button (StudioDock.jsx): a ghost button, dark when on. */
+.tk .tk-sign-btn { display: inline-flex; align-items: center; gap: 9px; }
+.tk .tk-sign-on { background: var(--tk-text); color: var(--tk-bg); }
+.tk .tk-dock-hints { max-width: 340px; }
+
+/* The talk view in the stage (StudioPage.jsx): a transparent wrapper, so
+   its children still lay out in the stage's column; hidden while the Sign
+   panel is open. */
+.tk .tk-stage-talk { display: contents; }
+.tk .tk-stage-talk.tk-hide { display: none; }

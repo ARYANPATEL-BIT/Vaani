@@ -53,6 +53,7 @@ export const TEXT = {
     order: 'Running order',
     topics: (n) => `${String(n).padStart(2, '0')} topics`,
     topicName: (i) => `Topic ${i} name`,
+    topicExample: 'e.g. Newton\'s first law · 15 min',
     topicMinutes: (i) => `Topic ${i} planned minutes`,
     remove: (i) => `Remove topic ${i}`,
     min: 'min',
@@ -89,6 +90,8 @@ export const TEXT = {
     retry: 'Try again',
     keepOpen: 'Keep this tab open. Closing it loses chunks still waiting — you will be warned.',
     keepOpenPhone: 'Keep the screen on and this tab open.',
+    // Shown while recording when the browser cannot hold a screen wake lock (wakeLock.js).
+    keepScreenOn: 'Keep this screen on',
   },
   upload: {
     title: 'Drop a tape',

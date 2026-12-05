@@ -7,18 +7,29 @@
  *   hands-free session  -> End, as the big red button (there is no Mute)
  *   push-to-talk        -> End beside a big Talk / Stop
  *   phone, always       -> also Script, which opens the full transcript
+ *   always              -> Sign / Sign · on, which opens and closes the Sign
+ *                          panel; while it is open the hints corner shows the
+ *                          honest note instead (SIGN_BUTTON.note)
+ *   Sign open           -> only Sign · on. No Talk, no Stop, no End: nothing
+ *                          is started or ended by hand. The session opens by
+ *                          itself (camera live, or the first Write in Send)
+ *                          and ends when Sign is turned off, Esc is pressed,
+ *                          or the page is left (signSession.js).
  *
  * Keys (never while typing in a text field):
- *   Space -> push-to-talk only: hold to talk. Same rules as the old
+ *   Space -> push-to-talk only, Sign closed: hold to talk. Same rules as the old
  *            PttButton: auto-repeat ignored, preventDefault on down and up.
- *   Esc   -> ends the session, unless a dialog is open (Esc closes that).
+ *   Esc   -> Sign closed: ends the session. Sign open: closes the panel
+ *            (onToggleSign), which ends the session. Not while a dialog is
+ *            open (Esc closes that).
  *
  * The counter's text is written by useStudioTape.js through counterRef,
  * not by React (it changes every frame).
  */
 
 import { useEffect } from 'react';
-import { HINTS, TEXT } from './talkContent.js';
+import { Hand } from 'lucide-react';
+import { HINTS, SIGN_BUTTON, TEXT } from './talkContent.js';
 
 function isTypingTarget(target) {
   if (!target) return false;
@@ -28,9 +39,10 @@ function isTypingTarget(target) {
 
 export default function StudioDock({
   isCapturing, isConnected, isTransitioning, sessionMode, pressState,
-  onConnect, onDisconnect, onSpeak, onStop, onOpenScript, counterRef,
+  onConnect, onDisconnect, onSpeak, onStop, onOpenScript, counterRef, signOn, onToggleSign,
 }) {
-  const ptt = isConnected && sessionMode === 'ptt';
+  // Push-to-talk controls (button and Space) only when the mic is in use.
+  const ptt = !signOn && isConnected && sessionMode === 'ptt';
 
   // Space: hold-to-talk, only in a push-to-talk session.
   useEffect(() => {
@@ -54,17 +66,19 @@ export default function StudioDock({
     };
   }, [ptt, onSpeak, onStop]);
 
-  // Esc: end the session.
+  // Esc: close the Sign panel if it is open (with or without a session),
+  // otherwise end the session.
+  const onEsc = signOn ? onToggleSign : isCapturing ? onDisconnect : null;
   useEffect(() => {
-    if (!isCapturing) return undefined;
+    if (!onEsc) return undefined;
     const onKeyDown = (event) => {
       if (event.key !== 'Escape' || isTypingTarget(event.target)) return;
       if (document.querySelector('dialog[open]')) return; // the dialog takes Esc
-      onDisconnect();
+      onEsc();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isCapturing, onDisconnect]);
+  }, [onEsc]);
 
   const holding = pressState === 'holding';
   const hints = !isCapturing ? HINTS.idle : ptt ? HINTS.ptt : HINTS.vad;
@@ -77,14 +91,19 @@ export default function StudioDock({
       </div>
 
       <div className="tk-dock-buttons">
-        {!isCapturing && (
+        <button type="button" className={`tk-mono tk-ghost tk-sign-btn${signOn ? ' tk-sign-on' : ''}`}
+          aria-pressed={signOn} onClick={onToggleSign}>
+          <Hand size={17} strokeWidth={1.8} aria-hidden="true" />
+          {signOn ? SIGN_BUTTON.on : SIGN_BUTTON.off}
+        </button>
+        {!isCapturing && !signOn && (
           <button type="button" id="connect-btn" className="tk-mono tk-big"
             onClick={onConnect} disabled={isTransitioning} aria-label={TEXT.aria.connect}>
             <span className="tk-big-dot" aria-hidden="true" />
             {isTransitioning ? TEXT.tuning : TEXT.talk}
           </button>
         )}
-        {isCapturing && (
+        {isCapturing && !signOn && (
           <button type="button" id="disconnect-btn" className={ptt ? 'tk-mono tk-ghost' : 'tk-mono tk-big'}
             onClick={onDisconnect} aria-label={TEXT.aria.end}>
             <span aria-hidden="true">■ </span>{TEXT.end}
@@ -105,7 +124,7 @@ export default function StudioDock({
       </div>
 
       <p className="tk-mono tk-small tk-dock-hints tk-wide-only">
-        {hints[0]}<br />{hints[1]}
+        {signOn ? SIGN_BUTTON.note : <>{hints[0]}<br />{hints[1]}</>}
       </p>
     </footer>
   );

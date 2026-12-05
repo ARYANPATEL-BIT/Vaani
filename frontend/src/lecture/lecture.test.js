@@ -10,7 +10,8 @@
  */
 
 import { formatClock, formatHourMinute, formatMinutes, formatTimestamp, formatWhen } from './timeFormat.js';
-import { emptyForm, errorSummary, planDateNote, plannedMinutes, toPayload, validateLecture } from './lectureForm.js';
+import { emptyForm, errorSummary, planDateNote, plannedMinutes, toPayload, topicNameWarning, validateLecture } from './lectureForm.js';
+import { isWakeLockSupported, keepAwake } from './wakeLock.js';
 import { createChunkQueue } from './chunkQueue.js';
 import { OFFLINE, createLecture, postChunk, uploadRecording } from './lectureApi.js';
 
@@ -195,6 +196,58 @@ function fakeFetch(status, body) {
   await uploadRecording('abc', 'FILE', { recordingStartedAt: '2026-12-04T10:05', xhr });
   assert('a start time goes along as recording_started_at',
     xhr.u === '/api/lectures/abc/upload?recording_started_at=2026-12-04T10%3A05');
+}
+
+// --- topic names: a warning under 3 words (never an error) ---
+assert('1 word: warning', topicNameWarning('Inertia', 3) === 'Under 3 words. Name it the way you would say it in class.');
+assert('2 words: warning', topicNameWarning('  First   law ', 3) !== null);
+assert("3 words: none (\"Newton's first law\")", topicNameWarning("Newton's first law", 3) === null);
+assert('empty: none (that is the error\'s job)', topicNameWarning('   ', 3) === null);
+const shortTopic = { ...good, topics: [{ name: 'Inertia', minutes: '10' }] };
+assert('a short topic name still validates', validateLecture(shortTopic, { maxSpanMin: 180 }).valid === true);
+
+// --- the screen wake lock (fakes for navigator and document) ---
+function fakeDoc() {
+  const listeners = new Set();
+  return {
+    visibilityState: 'visible',
+    addEventListener: (t, f) => { if (t === 'visibilitychange') listeners.add(f); },
+    removeEventListener: (t, f) => { if (t === 'visibilitychange') listeners.delete(f); },
+    show(state) { this.visibilityState = state; listeners.forEach((f) => f()); },
+    listeners,
+  };
+}
+function fakeNav() {
+  const nav = { requests: 0, released: 0 };
+  nav.wakeLock = { request: async () => { nav.requests += 1; return { release: async () => { nav.released += 1; } }; } };
+  return nav;
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+assert('no wakeLock in navigator: unsupported', isWakeLockSupported({}) === false);
+assert('wakeLock.request present: supported', isWakeLockSupported(fakeNav()) === true);
+{
+  const nav = fakeNav();
+  const doc = fakeDoc();
+  const lock = keepAwake(nav, doc);
+  await tick();
+  assert('recording starts: the lock is taken', nav.requests === 1);
+  doc.show('hidden');
+  await tick();
+  assert('tab hidden: no new request', nav.requests === 1);
+  doc.show('visible');
+  await tick();
+  assert('tab visible again: the lock is taken again', nav.requests === 2);
+  lock.stop();
+  await tick();
+  assert('recording stops: released, listener removed', nav.released === 1 && doc.listeners.size === 0);
+}
+{
+  const doc = fakeDoc();
+  const lock = keepAwake({ wakeLock: { request: async () => { throw new Error('battery saver'); } } }, doc);
+  await tick();
+  let threw = false;
+  try { lock.stop(); } catch { threw = true; }
+  assert('a refused request is not an error', threw === false);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
