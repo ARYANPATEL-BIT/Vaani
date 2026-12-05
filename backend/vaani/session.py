@@ -46,6 +46,10 @@ class Session:
     # "any", "en" or "hi", from session.start (v0.10). Fixed for the session
     # like the mode: reply.py reads it once, for the prompt and the voice.
     reply_language: str = "any"
+    # The signed-in account (auth.owner_of, read once at session start), or
+    # "local" with sign-in off. Stored on the session's row, so the history
+    # page lists only that account's conversations (schema v6).
+    owner_email: str | None = None
     # monotonic() is a clock that only moves forward and is immune to system
     # time changes — correct for measuring elapsed time, not wall-clock dates.
     created_at: float = field(default_factory=monotonic)

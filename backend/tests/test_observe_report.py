@@ -179,7 +179,7 @@ def test_summary_md_is_the_report_in_markdown(tmp_path) -> None:
                 [("definition", "covered", [1000]), ("units", "not_covered", [])],
                 verdicts=[([1000], "partly_correct")],
             ),
-            notes([(0, "objects keep moving", [0])]),
+            notes(),
         ]
     )
     with TestClient(make_app(tmp_path, llm=llm)) as client:
@@ -208,7 +208,11 @@ def test_summary_md_is_the_report_in_markdown(tmp_path) -> None:
         "- [x] inertia",
         "- [ ] not covered: units",
         "Today's scope: only the definition today",
-        "- objects keep moving",
+        "## Study notes (AI, from the transcript)",
+        "#### As taught",
+        "- the teacher's words",
+        "## Not taught in this lecture",
+        "- Second law: units. what units is",
         '"call 2 part one"',  # the question, from the transcript
         'Teacher\'s answer: "call 2 part two"',  # the answer, as said
         "### Needed more time",
@@ -257,7 +261,7 @@ def test_a_v4_file_is_migrated_to_v5_without_planned_minutes(tmp_path) -> None:
     conn.commit()
     conn.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 6  # on to v6
     columns = [row[1] for row in conn.execute("PRAGMA table_info(lecture_topics)")]
     assert columns == ["lecture_id", "idx", "name", "scope_note"]
     assert conn.execute("SELECT name, scope_note FROM lecture_topics").fetchall() == [

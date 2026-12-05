@@ -13,6 +13,8 @@ lecture: ../../../backend/tests/fixtures/synthetic_lecture.webm
 audience: class 9 physics
 expectations: students can explain and apply all three of newton's laws
 scheduled: 3
+# The longest silence between two lines is under 2 s: no pause of 20 s.
+pauses: 0
 plan:
   Newton's first law
   Newton's second law

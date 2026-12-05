@@ -503,8 +503,6 @@ max_concurrent_chunks = 1
 # A failed chunk is retried once, after this pause (Groq answers 429 when
 # its 20 requests a minute are used up; a pause gives the minute time to pass).
 retry_delay_s = 10.0
-# Gaps between transcript segments longer than this are reported as dead time.
-dead_time_s = 60
 # A segment this many dB above the lecture's median loudness is flagged as
 # "raised voice": a loudness signal, never a guess at emotion.
 loud_db_over_median = 12
@@ -539,9 +537,10 @@ max_scope_note_chars = 300
 # ("taught, not in the plan") only with at least this many minutes of speech;
 # a shorter aside stays off-topic, so a passing remark is not a "topic".
 discovered_min_minutes = 1.0
-# Gaps between segments of at least this many seconds are shown as pauses in
-# the report's timeline. Long silences (dead_time_s above) are listed
-# separately, as before.
+# The one silence rule: every gap between segments of at least this many
+# seconds is a pause, listed with its start, end and length, counted, and
+# marked on the timeline. (There used to be a second, 60 s "dead time" rule;
+# it was folded into this one, feat/notes-history.)
 pause_s = 20
 # Stage 1 sends the whole transcript in one request when its estimated size
 # (characters / 4) is under this many tokens, else the windows above.
@@ -558,6 +557,15 @@ answer_excerpt_chars = 300
 # Chunk audio waiting to be transcribed, relative to backend/ (gitignored
 # under data/). Emptied as chunks finish when keep_audio is false.
 audio_dir = "data/lectures"
+
+[history]
+# The history page (vaani/history.py): a signed-in account's past
+# conversations and lectures. Needs [db].enabled. Conversations are listed
+# only from schema v6 on, when each session row started recording its owner.
+enabled = true
+page_size = 20
+max_page_size = 100
+first_line_chars = 120
 
 [frontend]
 # Vite's production build of the browser app (npm run build), relative to

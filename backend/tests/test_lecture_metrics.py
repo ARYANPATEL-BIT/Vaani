@@ -92,10 +92,34 @@ def test_raised_voice_fires_at_the_threshold_not_below() -> None:
     assert flagged[0] == {"segment_id": 5, "at_ms": 5000, "db_over_median": 12.0}
 
 
-def test_dead_time_is_only_gaps_longer_than_the_limit() -> None:
-    segments = [seg(1, 0, 10), seg(2, 70, 80), seg(3, 141, 150)]
-    # 10 -> 70 is exactly 60 s: not dead time. 80 -> 141 is 61 s: dead time.
-    assert metrics.dead_time(segments, 60) == [{"start_ms": 80_000, "end_ms": 141_000}]
+def test_a_pause_is_a_gap_of_20_s_or_more() -> None:
+    # Gaps of 19 s (not a pause), 20 s and 21 s (both pauses), then 85 s.
+    segments = [
+        seg(1, 0, 10),
+        seg(2, 29, 30),
+        seg(3, 50, 60),
+        seg(4, 81, 90),
+        seg(5, 175, 180),
+    ]
+    out = metrics.pauses(metrics.timeline(segments, None, 20), 20)
+    assert out == {
+        "min_s": 20,
+        "count": 3,
+        "total_s": 126,
+        "items": [
+            {"start_ms": 30_000, "end_ms": 50_000, "duration_s": 20},
+            {"start_ms": 60_000, "end_ms": 81_000, "duration_s": 21},
+            {"start_ms": 90_000, "end_ms": 175_000, "duration_s": 85},
+        ],
+    }
+    # One rule: the timing has no separate "dead time" any more.
+    assert "dead_time_s" not in lecture_settings_fields()
+
+
+def lecture_settings_fields() -> set[str]:
+    from vaani.config import LectureSettings
+
+    return set(LectureSettings.model_fields)
 
 
 def test_windows_group_by_start_and_skip_empty_ones() -> None:
@@ -135,7 +159,7 @@ def test_timing_uses_the_recording_clock_when_known(tmp_path) -> None:
     assert out["actual_start"] == "2026-12-03T10:12:00+05:30"
     assert out["late_minutes"] == 12.0
     assert out["actual_minutes"] == pytest.approx(43.0)
-    assert out["dead_time"] == [{"start_ms": 430_000, "end_ms": 1_000_000}]
+    assert "dead_time" not in out
     out = metrics.timing(
         {**lecture, "recording_started_at": None}, segments, lecture_settings(tmp_path)
     )
@@ -163,7 +187,9 @@ def test_timeline_splits_at_pauses_and_topic_changes() -> None:
         ("speech", -1, [4]),  # same speech run, new topic: a new block
     ]
     assert line[1] == {"kind": "pause", "start_ms": 20_000, "end_ms": 40_000}
-    assert metrics.pauses(line, 20) == {"min_s": 20, "count": 1, "total_minutes": 0.3}
+    assert metrics.pauses(line, 20)["items"] == [
+        {"start_ms": 20_000, "end_ms": 40_000, "duration_s": 20}
+    ]
     # Before stage 1 (no labels), blocks split at pauses only.
     assert [e.get("topic_idx") for e in metrics.timeline(segments, None, 20)] == [
         None,

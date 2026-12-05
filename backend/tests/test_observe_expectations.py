@@ -54,7 +54,7 @@ def test_empty_expectations_cost_exactly_one_inference_request(tmp_path) -> None
     body, llm, md = run_without_expectations(tmp_path, replies)
     report = body["report"]
     assert asked(llm) == [1]  # after stage 1, before the judges
-    assert report["llm_calls"] == 5  # 3 + 2 topics
+    assert report["llm_calls"] == 7  # 3 + 2 x 2 topics
     assert report["expectations"] == {
         "text": "Students can state both laws and use F = ma.",
         "source": "ai_inferred",
@@ -74,7 +74,7 @@ def test_empty_expectations_cost_exactly_one_inference_request(tmp_path) -> None
 def test_typed_expectations_make_no_inference_request(tmp_path) -> None:
     report, llm = run_lecture(tmp_path, [STRUCTURE, judgement(), judgement(), notes()])
     assert asked(llm) == []
-    assert report["llm_calls"] == 4
+    assert report["llm_calls"] == 6
     assert report["expectations"] == {
         "text": PLAN["expectations"],
         "source": "user",

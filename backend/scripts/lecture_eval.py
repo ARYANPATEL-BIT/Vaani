@@ -10,6 +10,7 @@ docs/findings/lecture-mode/truth_example.txt):
     expectations: <what they should be able to do>   (optional: left out,
                                                 the report must infer them)
     scheduled: <minutes from 10:00>             (optional, 60)
+    pauses: <how many silences of 20 s or more>  (optional)
     plan:
       <topic>
       <topic> | scope: <today's scope note>
@@ -39,13 +40,20 @@ then scored against the truth:
   deferred verdict every deferred question's stage 2 verdict is "deferred"
   expectations     typed ones are reported as "user"; none in the truth file:
                    reported as "ai_inferred", with a text (shown on the card)
+  notes grounded   every study-notes section cites only segments of its own
+                   topic (and every topic with lines has notes)
+  pauses           every listed pause is at least [lecture].pause_s long, the
+                   count and total add up, and (if the truth gives it) the
+                   count matches
+  budget           model calls within 3 + 2 x (topics with lines), plus the
+                   retries and windows the card shows
 
 Prints the scorecard (ASCII only) and writes it, UTF-8, to
 docs/findings/lecture-mode/eval_<name>_<yyyymmdd>.txt, where <name> is the
 truth file's name without "truth_". With a second argument, the full
 report is also written there (JSON, UTF-8), and the summary.md download
 next to it (<report>.md). Spends real requests: one
-recogniser request per chunk (Groq), and at most 3 + one per topic analysis
+recogniser request per chunk (Groq), and at most 3 + 2 x topics analysis
 requests (more when the transcript needs stage 1's windows).
 """
 
@@ -71,6 +79,7 @@ def parse_truth(path: Path) -> dict:
         "audience": path.stem,  # its own class: no open items carried in
         "expectations": "",  # left empty: the analysis infers them
         "scheduled": 60,
+        "pauses": None,  # not given: the count is not checked
         "plan": [],  # (name, scope note)
         "truth": {},
         "not_covered": {},  # topic -> [concepts]
@@ -89,6 +98,8 @@ def parse_truth(path: Path) -> dict:
                 out[key] = value.strip()
             elif line.startswith("scheduled:"):
                 out["scheduled"] = int(line.split(":", 1)[1])
+            elif line.startswith("pauses:"):
+                out["pauses"] = int(line.split(":", 1)[1])
             elif line in ("plan:", "truth:", "not covered:", "questions:"):
                 section = line[:-1]
             elif section == "plan":
@@ -206,7 +217,17 @@ def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
     lines.append(
         (None, f"unverified     {report['unverified_concepts']} covered concepts")
     )
-    lines.append((None, f"model calls    {report['llm_calls']} for this report"))
+    lines += notes_checks(report)
+    lines += pause_checks(truth, report)
+    with_lines = sum(1 for t in measured["topics"] or [] if t["segment_ids"])
+    budget = 3 + 2 * with_lines
+    lines.append(
+        (
+            report["llm_calls"] <= budget,
+            f"budget         {report['llm_calls']} model calls; budget 3 + 2 x "
+            f"{with_lines} topics = {budget} (retries and windows add to it)",
+        )
+    )
     for section, why in report["errors"].items():
         lines.append((False, f"section        {section} failed: {why}"))
     return lines
@@ -263,6 +284,52 @@ def verdict_of(question: dict, verdicts: list[dict]) -> str | None:
     return found[0]["verdict"] if found else None
 
 
+def notes_checks(report: dict) -> list[tuple]:
+    """Each study-notes section cites segments of its own topic only."""
+    notes = report.get("notes")
+    if notes is None:
+        return [(False, "notes          missing from the report")]
+    own = {t["idx"]: set(t["segment_ids"]) for t in report["measured"]["topics"]}
+    sections = [(t, s) for t in notes["detailed"] for s in t["sections"]]
+    stray = sum(not set(s["segment_ids"]) <= own[t["topic_idx"]] for t, s in sections)
+    written = {t["topic_idx"] for t in notes["detailed"]}
+    missing = [i for i, ids in own.items() if ids and i not in written]
+    return [
+        (
+            not stray and not missing,
+            f"notes grounded {len(sections)} sections over {len(written)} topics; "
+            f"{stray} cite another topic's lines; topics without notes: "
+            f"{missing or 'none'}",
+        ),
+        (
+            None,
+            f"not taught     {len(notes['not_taught']['not_covered'])} not covered, "
+            f"{len(notes['not_taught']['planned_for_later'])} planned for later",
+        ),
+    ]
+
+
+def pause_checks(truth: dict, report: dict) -> list[tuple]:
+    """One pause rule: each listed pause at least min_s, the sums agree."""
+    p = report["measured"]["pauses"]
+    lengths = [i["duration_s"] for i in p["items"]]
+    ok = (
+        all(i["end_ms"] - i["start_ms"] >= p["min_s"] * 1000 for i in p["items"])
+        and p["count"] == len(lengths)
+        and abs(p["total_s"] - sum(lengths)) <= len(lengths)  # whole-second rounding
+    )
+    if truth["pauses"] is not None:
+        ok = ok and p["count"] == truth["pauses"]
+    want = "" if truth["pauses"] is None else f", truth {truth['pauses']}"
+    return [
+        (
+            ok,
+            f"pauses         {p['count']} of {p['min_s']:g} s or more{want}, "
+            f"{p['total_s']} s in all",
+        )
+    ]
+
+
 def ai_claims(report: dict, ids: set[int]) -> tuple[int, int]:
     """(AI claims citing segment ids, how many cite none or an unknown one):
     covered concepts and key points. Verdicts cite stage 1's question ids,
@@ -274,7 +341,10 @@ def ai_claims(report: dict, ids: set[int]) -> tuple[int, int]:
         for c in t["concepts"]
         if c["status"] == "covered"
     ]
-    cited += [p["segment_ids"] for p in summary.get("key_points") or []]
+    notes = report.get("notes") or {}
+    cited += [
+        s["segment_ids"] for t in notes.get("detailed", []) for s in t["sections"]
+    ]
     return len(cited), sum(not c or not set(c) <= ids for c in cited)
 
 

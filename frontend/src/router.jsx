@@ -12,7 +12,7 @@
  */
 
 import { createBrowserRouter, redirect } from 'react-router-dom';
-import { AUTH_CHECK_TIMEOUT_MS, OBSERVE_PATH, OLD_LECTURE_PATH } from './config.js';
+import { AUTH_CHECK_TIMEOUT_MS, HISTORY_PATH, OBSERVE_PATH, OLD_LECTURE_PATH } from './config.js';
 import { fetchVoice } from './api/studioApi.js';
 import AppLayout from './components/AppLayout.jsx';
 import StudioPage from './talk/StudioPage.jsx';
@@ -20,6 +20,7 @@ import LoginPage from './login/LoginPage.jsx';
 import { NO_USER, requireSignIn } from './login/requireSignIn.js';
 import LoopbackPage from './pages/LoopbackPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+import HistoryPage from './history/HistoryPage.jsx';
 import LecturePage from './lecture/LecturePage.jsx';
 import { observeRedirect } from './lecture/observeRedirect.js';
 import VoiceStudioPage from './voice/VoiceStudioPage.jsx';
@@ -60,6 +61,9 @@ const router = createBrowserRouter([
   // same query (?id=..., ?new=1), before anything is drawn. /observe's own
   // loader then runs the sign-in gate.
   { path: OLD_LECTURE_PATH, loader: ({ request }) => redirect(observeRedirect(request.url, OBSERVE_PATH)) },
+  // My past conversations and lectures, in the same On Air shell (the
+  // rail's History icon). Signed-in only: history is per account.
+  { path: HISTORY_PATH, element: <HistoryPage />, loader: signedInOnly, hydrateFallbackElement: CHECKING },
   // Sign-in ("studio door" design): its own full-page layout, like /talk.
   { path: '/login', element: <LoginPage /> },
   {

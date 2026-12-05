@@ -23,7 +23,7 @@ from tests.test_lecture_api import upload, wait_for
 from vaani.asr import build_lecture_recognizer
 from vaani.asr.groq import GroqRecognizer
 from vaani.config import Settings
-from vaani.db import INSERT_SESSION, SCHEMA_PATH, DbWriter, open_db
+from vaani.db import SCHEMA_PATH, DbWriter, open_db
 from vaani.spend import RequestCap
 
 LECTURE_TABLES = {"lectures", "lecture_topics", "lecture_chunks", "lecture_segments"}
@@ -38,22 +38,23 @@ def test_a_v1_file_is_migrated_to_v2_and_keeps_its_rows(tmp_path) -> None:
     # A database exactly as dev's code left it: schema.sql only, version 1.
     conn = sqlite3.connect(path)
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    # A v1 row: no owner_email column yet (that is v6), so not INSERT_SESSION.
     conn.execute(
-        INSERT_SESSION,
-        {"id": "s1", "started_at": "2026-12-01", "persona": "default", "mode": "vad"},
+        "INSERT INTO sessions (id, started_at, persona, mode) "
+        "VALUES ('s1', '2026-12-01', 'default', 'vad')"
     )
     conn.commit()
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
     assert not LECTURE_TABLES & tables(conn)
     conn.close()
 
-    conn = open_db(str(path))  # v1 -> v2 -> v3 (input) -> v4 (purpose) -> v5
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+    conn = open_db(str(path))  # v1 -> v2 -> v3 (input) -> v4 (purpose) -> v5 -> v6
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
     assert LECTURE_TABLES <= tables(conn)
     assert conn.execute("SELECT id FROM sessions").fetchall() == [("s1",)]
     conn.close()
     conn = open_db(str(path))  # a file at the newest version runs no script
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
     conn.close()
 
 

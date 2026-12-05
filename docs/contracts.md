@@ -518,7 +518,7 @@ Notes:
 
 ---
 
-## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.4 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui)
+## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.5 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history)
 
 Vaani Observe (lecture mode in the code) listens to a session and reports on it
 against its plan; the agent never speaks. Design: `docs/design/lecture-mode-lld.md`. Served by the backend
@@ -571,11 +571,11 @@ segment `id` is the evidence reference.
   "measured": {
     "timing": { "scheduled_start", "scheduled_end", "scheduled_minutes", "first_speech_ms",
                 "actual_start" (null if recording_started_at is unknown),
-                "late_minutes" (null likewise), "actual_minutes",
-                "dead_time": [{ "start_ms", "end_ms" }] },
+                "late_minutes" (null likewise), "actual_minutes" },
     "timeline": [{ "kind": "speech", "start_ms", "end_ms", "topic_idx", "segment_ids": [] }
                | { "kind": "pause", "start_ms", "end_ms" }],
-    "pauses": { "min_s", "count", "total_minutes" },
+    "pauses": { "min_s", "count", "total_s",
+                "items": [{ "start_ms", "end_ms", "duration_s" }] },
     "topics": [{ "idx", "name", "discovered", "scope_note", "actual_minutes",
                  "share_of_session_pct", "segment_ids": [] }],
     "off_topic_minutes": 0.4,
@@ -590,15 +590,24 @@ segment `id` is the evidence reference.
     "topics": [{ "idx", "name", "discovered", "scope_note", "actual_minutes",
                  "concepts": [{ "concept", "status": "covered" | "not_covered"
                                 | "planned_for_later" | "unverified",
-                                "segment_ids": [], "ai_generated": true }],
+                                "segment_ids": [], "what_it_is", "ai_generated": true }],
                  "needs_more_time", "ai_generated": true }],
     "topics_not_found": ["<topic name>"],
     "assessment_unavailable": ["<topic name>"],
-    "key_points": [{ "topic_idx", "topic", "point", "segment_ids": [], "ai_generated": true }]
-                  | null,
     "qa": [{ "question_segment_ids": [], "at_ms", "topic_idx", "outcome", "question",
              "answer_segment_ids": [], "answer" (or null), "verdict" (or null),
              "ai_generated": false }]
+  },
+  "notes": {
+    "detailed": [{ "topic_idx", "topic", "discovered",
+                   "sections": [{ "heading", "points": ["..."], "segment_ids": [],
+                                  "ai_generated": true }],
+                   "ai_generated": true }],
+    "not_taught": {
+      "not_covered": [{ "topic_idx", "topic", "concept", "what_it_is", "ai_generated": true }],
+      "planned_for_later": [{ "topic_idx", "topic", "concept", "ai_generated": true }]
+    },
+    "unavailable": ["<topic name>"]
   },
   "educator_feedback": {
     "needs_more_time": [{ "idx", "name", "not_covered": ["<concept>"], "ai_generated": true }],
@@ -615,7 +624,8 @@ segment `id` is the evidence reference.
   "llm_calls": 5,
   "dropped_findings": 0,
   "unverified_concepts": 0,
-  "errors": { "structure" | "expectations" | "assessment.<topic idx>" | "notes": "<why it is missing>" }
+  "errors": { "structure" | "expectations" | "assessment.<topic idx>" | "notes.<topic idx>"
+              | "notes": "<why it is missing>" }
 }
 ```
 
@@ -655,22 +665,37 @@ segment `id` is the evidence reference.
   question's topic was not judged (off topic, not found, or its request failed).
   `answers_to_improve` holds the `partly_correct` and `incorrect` ones, with why and what
   a complete answer includes; `deferred_questions` the ones stage 1 found deferred.
-- `timeline`: the session in order. A `pause` is a gap of at least `[lecture]
-  pause_s` (20 s) between segments; a `speech` block is a run with no pause and one
-  topic (`topic_idx` -1 is off topic; null when stage 1 failed). `dead_time` keeps its
-  own, longer threshold (`dead_time_s`).
+- **Pauses.** ONE silence rule: a pause is a gap of at least `[lecture] pause_s` (20 s)
+  between two segments (a 19 s gap is not one, 20 s is). `pauses.items` lists each, in
+  order, with its length in whole seconds; `count` and `total_s` sum them. Show a pause
+  as "12:40 to 13:05 (25 s)" or "12:40 to 14:05 (1 min 25 s)". The old, longer "dead
+  time" rule (`dead_time_s`, `timing.dead_time`) is gone (v0.5).
+- `timeline`: the session in order: `speech` blocks and the same pauses. A `speech`
+  block is a run with no pause and one topic (`topic_idx` -1 is off topic; null when
+  stage 1 failed).
+- **Study notes.** `notes.detailed`: per topic with labelled segments, one model request
+  given ONLY that topic's lines (its name, scope note and the audience), told to write
+  only what the teacher said, in the teacher's order, with "[unclear in recording]" where
+  the transcript is unclear: sections of a heading and points (explanations,
+  definitions, examples, analogies, formulas, worked steps). A section citing no
+  segment, or one outside its topic, is dropped and counted. A topic whose request
+  failed twice is in `notes.unavailable` and `errors` (`notes.<idx>`).
+  `notes.not_taught` is code, from stage 2's concepts: `not_covered` with stage 2's
+  one-line `what_it_is` (an AI line, so students know what to study), and, apart from
+  them, `planned_for_later` ("planned for a later class"). Show "Not taught in this
+  lecture" as its own section. `notes` replaces v0.4's `class_summary.key_points`.
 - **Failures.** When stage 1 fails: `measured.topics`, `off_topic_minutes`, `questions`
   and `open_items` are null, the timeline has no topics, and `class_summary` and
   `educator_feedback` are null. A topic whose stage 2 request failed twice is in
-  `assessment_unavailable` (and in `errors`). When stage 3 fails: `key_points` and
-  `overall` are null; everything else is still there. `errors` is `{}` when nothing
+  `assessment_unavailable` (and in `errors`). When stage 1 fails, `notes` is null too.
+  When stage 3 fails: `overall` is null; everything else is still there. `errors` is `{}` when nothing
   failed.
 - Evidence: every `segment_ids` / `question_segment_ids` an AI object carries names
   segments of this lecture's transcript. A label, pair, verdict or key point citing
   anything else is dropped and counted in `dropped_findings`.
-- `llm_calls`: model requests this report cost, retries included. At most 3 + the
-  number of topics with segments (discovered ones included; 2 + when the owner typed
-  expectations), plus one retry each,
+- `llm_calls`: model requests this report cost, retries included. At most 3 + 2 x the
+  number of topics with segments (discovered ones included: stage 2 and the study notes;
+  one less when the owner typed expectations), plus one retry each,
   when the transcript fits in one stage 1 request (`[lecture] stage1_max_tokens`); a
   longer one costs one stage 1 request per window instead of one.
 - `raised_voice` is loudness only (`[lecture] loud_db_over_median` dB over the
@@ -680,7 +705,33 @@ segment `id` is the evidence reference.
   lecture answered them. `text` is copied from the transcript, never from the model.
 - Reports written before v0.4 (version 2, or version 1 with no `version` field) keep
   their old shape (in git history); they are not rewritten, and `summary.md` refuses
-  them. Topics created before v0.4 have `scope_note` `""`.
+  them. Topics created before v0.4 have `scope_note` `""`. Version 3 reports written
+  before v0.5 have no `notes`, a `timing.dead_time` and `pauses.total_minutes` instead of
+  `pauses.items` and `total_s`, and `class_summary.key_points`; they are not rewritten, and
+  `summary.md` and the page read them as they are (no notes, no pause list).
+
+---
+
+## 6. History API — HISTORY API v0.1 (Implemented: feat/notes-history)
+
+The history page (`/history`): one signed-in account's past voice conversations and
+lectures. Served by the backend (`backend/vaani/history.py`) under `/api/history`, only
+when `[history] enabled` and `[db] enabled` are both true. HTTP only: the socket gains no
+message or field, so the SHARED PROTOCOL version is unchanged.
+
+**Sign-in and owner-only**, exactly as section 5: the `vaani_session` cookie on every
+route (else `401 AUTH_REQUIRED`), an allowed `Origin` on DELETE (else `403
+AUTH_BAD_ORIGIN`). A conversation belongs to the account on its `sessions.owner_email`
+(schema v6), written when the session starts from the cookie the WebSocket handshake
+already checked (`"local"` with `[auth] enabled = false`). Someone else's conversation,
+and one recorded before v6 (no owner), answer exactly like one that does not exist:
+`404 HISTORY_NOT_FOUND`. Lectures are opened and deleted through section 5's routes.
+
+| Route | Request | Success | Errors |
+|---|---|---|---|
+| `GET /api/history?kind=&offset=&limit=` | `kind`: `all` (default), `conversations` or `lectures`; `offset` (default 0); `limit` (default `[history] page_size`, 20; cut to `max_page_size`, 100) | `200 { "conversations"?: page, "lectures"?: page }`, the kinds asked for. A page is `{ "items", "total", "offset", "limit" }`, newest first. Conversation item: `{ "id", "started_at" (ISO 8601, UTC, Z), "persona", "mode", "turn_count", "first_line" }`: only conversations with at least one turn with the user's words; `turn_count` counts those turns; `first_line` is the first one, cut at a word to about `[history] first_line_chars` (120) with "...". Lecture item: `{ "id", "title", "subject", "status", "scheduled_start", "created_at" }` | `422` (FastAPI's own) for a bad `kind`, `offset` or `limit` |
+| `GET /api/history/conversations/{id}` | the cookie | `200 { "id", "started_at", "ended_at" (or null), "persona", "mode", "turns": [{ "turn_index", "outcome", "input": "voice" \| "text", "user_text" (or null), "reply" (or null) }] }`, turns in order. `reply` is the model's whole reply as generated (`turns.reply_generated`), up to a barge-in for a `cut` turn | `404 HISTORY_NOT_FOUND` |
+| `DELETE /api/history/conversations/{id}` | no body | `200 { "deleted": true }`: the session row and all its turns, one transaction | `404 HISTORY_NOT_FOUND` |
 
 ---
 
@@ -712,3 +763,4 @@ segment `id` is the evidence reference.
 | 2026-12-03 | Aryan   | Shared protocol v0.13 (feat/lecture-quality): `user.text`, a finished typed or signed message answered like a spoken turn, barging in like speech; `BAD_MESSAGE` for empty, over `[gateway] max_user_text_chars`, under `min_text_interval_ms` since the last one, or while the user is speaking; §2.10 |
 | 2026-12-05 | Aryan   | LECTURE API v0.3 (feat/observe-analysis), product name Vaani Observe: `POST /api/lectures` requires `purpose` (`"classroom"`) and `expectations` (at most 1000 characters), at most 12 topics (`LECTURE_BAD_PLAN`); `GET` returns them. Report version 2: `measured` (adds `timeline`, `pauses`, `share_of_session_pct`, question `topic_idx`; drops `asked_by`), `ai_assessment` (per-topic judgement, Q&A verdicts, overall) and `notes` (key points; Q&A list with the teacher's answer copied from the transcript, `ai_generated: false`), every model object tagged `ai_generated: true`; `llm_calls`; `errors` keys `structure`, `assessment.<idx>`, `notes`. SHARED PROTOCOL version unchanged |
 | 2026-12-05 | Aryan   | LECTURE API v0.4 (feat/observe-ui), schema v5: topics are `{ name, scope_note }` (at most `max_scope_note_chars`, 300); `planned_minutes` removed from the API, the database (`lecture_topics.scope_note` added, `planned_minutes` dropped) and the report. Report version 3: `measured` (topics with `discovered` and no status; no `coverage`), `class_summary` (concepts covered / not covered / planned for later / unverified, discovered topics, topics not found, key points, Q&A) and `educator_feedback` (needs more time with the missing concepts, answers to improve, deferred questions, tips, strengths and top improvements); `needs_more_time` set by code; `unverified_concepts`. `expectations` optional in `POST /api/lectures`; report `expectations` `{ text, source: user | ai_inferred, ai_generated }`, inferred by one request before stage 2 when empty (error key `expectations`); at most 3 + topics requests. `GET /api/lectures/{id}/summary.md`. SHARED PROTOCOL version unchanged |
+| 2026-12-06 | Aryan   | LECTURE API v0.5 and HISTORY API v0.1 (feat/notes-history), schema v6. Lecture report (still version 3): `notes` (`detailed` study notes per topic from that topic's lines only, `not_taught` split into not covered and planned for later, `unavailable`) replaces `class_summary.key_points`; stage 2 concepts gain `what_it_is`; one pause rule, `pauses: { min_s, count, total_s, items }`, and `timing.dead_time` removed; error key `notes.<idx>`; at most 3 + 2 x topics requests. Section 6: `GET /api/history`, `GET` and `DELETE /api/history/conversations/{id}`, `HISTORY_NOT_FOUND`; `sessions.owner_email`. SHARED PROTOCOL version unchanged |

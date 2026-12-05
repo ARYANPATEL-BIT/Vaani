@@ -20,14 +20,18 @@ failed (transcribe.py starts it). Three model stages around code stages
                        per topic with                    and their status,
                        segments                          Q&A verdicts, tips;
                                                          needs_more_time in code
-  stage 3  notes       model, 1 request    notes.py      key points, strengths,
-                                                         top improvements
+  study notes          model, 1 request    study_notes   per topic: notes of
+                       per topic with      .py           what was taught, from
+                       segments                          its own lines only;
+                                                         "not taught" in code
+  stage 3  notes       model, 1 request    notes.py      strengths, top
+                                                         improvements
   sections             code only           sections.py   class summary and
                                                          educator feedback
 
-So a report costs at most 3 + (topics with segments) requests (2 + topics
-when the owner typed expectations) when the transcript fits in one stage 1
-request, plus at most one retry each
+So a report costs at most 3 + 2 x (topics with segments) requests (one
+less when the owner typed expectations) when the transcript fits in one
+stage 1 request, plus at most one retry each
 (model.py). Requests run one at a time, paced process-wide.
 
 Failure isolation: a failed stage 1 leaves the facts that need no model
@@ -35,14 +39,16 @@ Failure isolation: a failed stage 1 leaves the facts that need no model
 it all judges the structure stage 1 finds. A failed stage 2 request costs
 only its topic ("assessment_unavailable"). A failed expectations request
 costs only the shared bar: the judges are told to infer one each, and the
-report says the expectations were unavailable. A failed stage 3 costs only the
-key points and the overall strengths and improvements. report["errors"]
+report says the expectations were unavailable. A failed study-notes request
+costs only that topic's notes ("notes.<idx>"). A failed stage 3 costs only
+the overall strengths and improvements. report["errors"]
 names each failure.
 
 The report (version 3, docs/contracts.md section 5) says which bar was used
-(`expectations`: the text, and "user" or "ai_inferred"), then has three sections:
-measured (computed in code), class_summary and educator_feedback (the
-checked model opinions, arranged in code). Every object the model wrote
+(`expectations`: the text, and "user" or "ai_inferred"), then has four sections:
+measured (computed in code), class_summary, notes (the study notes and what
+was not taught) and educator_feedback (the checked model opinions, arranged
+in code). Every object the model wrote
 carries "ai_generated": true; the Q&A entries, copied from the transcript,
 carry false.
 """
@@ -53,7 +59,15 @@ import logging
 from time import perf_counter
 
 from vaani.config import LectureSettings, Settings
-from vaani.lectures import expectations, judge, metrics, notes, sections, structure
+from vaani.lectures import (
+    expectations,
+    judge,
+    metrics,
+    notes,
+    sections,
+    structure,
+    study_notes,
+)
 from vaani.lectures.model import Cancelled, ModelCaller, Pacer, StepFailed
 from vaani.lectures.store import LectureStore
 from vaani.providers.base import LLMProvider
@@ -172,6 +186,7 @@ class Analyzer:
             ),
             "measured": measured,
             "class_summary": None,
+            "notes": None,
             "educator_feedback": None,
         }
         if found is not None:
@@ -210,16 +225,28 @@ class Analyzer:
             dropped += lost
             unverified += marked
             errors |= failed
-            # Stage 3: key points and overall (model), from the results above
-            # only. Everything else below is code: it stays if stage 3 fails.
+            # Study notes (model, one request per topic with segments, only
+            # that topic's lines) and "not taught" (code, from stage 2).
+            detailed, missing, lost, failed = await study_notes.write_all(
+                caller, judged, rows, segments, cancel
+            )
+            dropped += lost
+            errors |= failed
+            report["notes"] = {
+                "detailed": detailed,
+                "not_taught": study_notes.not_taught(assessment),
+                "unavailable": missing,
+            }
+            # Stage 3: overall strengths and improvements (model), from the
+            # results above only. Everything else is code: it stays if
+            # stage 3 fails.
             try:
-                points, overall, lost = await notes.write_notes(
-                    caller, judged, measured, assessment, segments, cancel
+                overall = await notes.write_notes(
+                    caller, judged, measured, assessment, cancel
                 )
-                dropped += lost
             except StepFailed as exc:
                 errors["notes"] = str(exc)
-                points, overall = None, None
+                overall = None
             qa = sections.qa_list(
                 found.questions,
                 assessment["qa_verdicts"],
@@ -227,13 +254,25 @@ class Analyzer:
                 cfg.answer_excerpt_chars,
             )
             report["class_summary"] = sections.class_summary(
-                assessment, metrics.not_found(rows, found.questions), points, qa
+                assessment, metrics.not_found(rows, found.questions), qa
             )
             report["educator_feedback"] = sections.educator_feedback(
                 assessment, qa, overall
             )
 
         report["llm_calls"] = caller.calls
+        # The budget without retries: stage 1 (one request, or one per window),
+        # expectations (only when inferred), stage 3, and two per topic with
+        # segments (stage 2 and the study notes).
+        with_lines = sum(1 for t in (measured["topics"] or []) if t["segment_ids"])
+        log.info(
+            "lecture %s: %d model requests; budget 3 + 2 x %d topics = %d, "
+            "plus one retry each, plus windows",
+            lecture_id,
+            caller.calls,
+            with_lines,
+            3 + 2 * with_lines,
+        )
         report["dropped_findings"] = dropped
         report["unverified_concepts"] = unverified
         report["errors"] = errors

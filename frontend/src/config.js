@@ -79,6 +79,8 @@ export const PTT_END_FALLBACK_MS = 300;
  *  The old path redirects to the new one (lecture/observeRedirect.js). */
 export const OBSERVE_PATH = '/observe';
 export const OLD_LECTURE_PATH = '/lecture';
+/** The history page: my past conversations and lectures (src/history/). */
+export const HISTORY_PATH = '/history';
 
 /** A recording is cut into a complete audio file this often (the backend
  *  needs each chunk to be a whole file). */

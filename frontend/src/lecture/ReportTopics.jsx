@@ -31,6 +31,25 @@ export function SectionHead({ title, aside, ai = false }) {
   );
 }
 
+/** "Pauses": every silence of the report's pause rule (20 s or more), as
+ *  "12:40 to 13:05 (25 s)", with the count and the total. Each row jumps to
+ *  the line after the pause. Measured, not AI. */
+export function ReportPauses({ pauses, onJump }) {
+  return (
+    <section aria-label="Pauses" className="lc-section">
+      <SectionHead title="Pauses" aside={`Measured · ${pauses.minS} s or more without speech`} />
+      <p className="tk-mono lc-meta">
+        {pauses.count === 0 ? 'No pause.' : `${pauses.count} ${pauses.count === 1 ? 'pause' : 'pauses'}, ${pauses.total} in all.`}
+      </p>
+      {pauses.items.map((p) => (
+        <Jump key={p.label} target={p.target} onJump={onJump} className="tk-mono lc-pause-row" label={`Pause ${p.label}`}>
+          {p.label}
+        </Jump>
+      ))}
+    </section>
+  );
+}
+
 export function DiscoveredMark() {
   return <span className="tk-mono lc-chip lc-chip-discovered">Taught, not in the plan</span>;
 }

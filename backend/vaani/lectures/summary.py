@@ -45,6 +45,21 @@ def clock(ms: int) -> str:
     return f"{ms // 60_000:02d}:{ms // 1000 % 60:02d}"
 
 
+def duration(seconds: int) -> str:
+    """25 -> "25 s", 85 -> "1 min 25 s", 120 -> "2 min"."""
+    minutes, rest = divmod(round(seconds), 60)
+    if not minutes:
+        return f"{rest} s"
+    return f"{minutes} min {rest} s" if rest else f"{minutes} min"
+
+
+def _total_s(pauses: dict) -> int:
+    """total_s; a report before v0.5 had total_minutes instead."""
+    if "total_s" in pauses:
+        return pauses["total_s"]
+    return round(pauses["total_minutes"] * 60)
+
+
 def markdown(lecture: dict, report: dict) -> str:
     out = [f"# {lecture['title']}", ""]
     out += _session(lecture, report)
@@ -54,6 +69,7 @@ def markdown(lecture: dict, report: dict) -> str:
         out += ["## Class summary", "", "Not available: " + _why(report), ""]
     else:
         out += _class_summary(summary)
+        out += _study_notes(report.get("notes"))  # reports before v0.5: none
         out += _questions(summary["qa"])
         out += _feedback(feedback)
     out += ["---", "", FOOTER, ""]
@@ -97,7 +113,13 @@ def _measured(m: dict) -> list[str]:
         f"- Start: {started}",
         f"- Length: {timing['actual_minutes']:g} min, first speech to last",
         f"- Pauses of {pauses['min_s']:g} s or more: {pauses['count']}, "
-        f"{pauses['total_minutes']:g} min in all",
+        f"{duration(_total_s(pauses))} in all",
+    ]
+    # Each pause, as "12:40 to 13:05 (25 s)". Reports before v0.5 list none.
+    out += [
+        f"  - {clock(p['start_ms'])} to {clock(p['end_ms'])} "
+        f"({duration(p['duration_s'])})"
+        for p in pauses.get("items", [])
     ]
     if m["off_topic_minutes"] is not None:
         out.append(f"- Off topic: {m['off_topic_minutes']:g} min")
@@ -116,15 +138,11 @@ def _measured(m: dict) -> list[str]:
 
 def _class_summary(s: dict) -> list[str]:
     out = ["## Class summary (AI assessment)", ""]
-    points = s["key_points"] or []
     for t in s["topics"]:
         out += [f"### {_name(t)}: {t['actual_minutes']:g} min", ""]
         if t["scope_note"]:
             out += [f"Today's scope: {t['scope_note']}", ""]
         out += [f"- {CONCEPT_MARK[c['status']]} {c['concept']}" for c in t["concepts"]]
-        mine = [p["point"] for p in points if p["topic_idx"] == t["idx"]]
-        if mine:
-            out += ["", "Key points taught:", ""] + [f"- {p}" for p in mine]
         out.append("")
     if s["topics_not_found"]:
         out += ["### Not found in the recording", ""]
@@ -132,6 +150,44 @@ def _class_summary(s: dict) -> list[str]:
     if s["assessment_unavailable"]:
         out += ["### Assessment unavailable (the model request failed)", ""]
         out += [f"- {name}" for name in s["assessment_unavailable"]] + [""]
+    return out
+
+
+def _study_notes(notes: dict | None) -> list[str]:
+    """The detailed notes per topic, then "Not taught in this lecture"."""
+    if notes is None:
+        return []
+    out = ["## Study notes (AI, from the transcript)", ""]
+    out += ["Written from what the teacher said, topic by topic.", ""]
+    for topic in notes["detailed"]:
+        name = topic["topic"] + (
+            " (taught, not in the plan)" if topic["discovered"] else ""
+        )
+        out += [f"### {name}", ""]
+        for section in topic["sections"]:
+            out += [f"#### {section['heading']}", ""]
+            out += [f"- {point}" for point in section["points"]] + [""]
+    if notes["unavailable"]:
+        out += [
+            "Notes unavailable (the model request failed): "
+            + ", ".join(notes["unavailable"]),
+            "",
+        ]
+    taught = notes["not_taught"]
+    out += ["## Not taught in this lecture", ""]
+    if not taught["not_covered"] and not taught["planned_for_later"]:
+        return out + ["Nothing the assessment expected was left out.", ""]
+    if taught["not_covered"]:
+        out += ["### Not covered (AI: what to study)", ""]
+        out += [
+            f"- {c['topic']}: {c['concept']}. {c['what_it_is']}"
+            for c in taught["not_covered"]
+        ] + [""]
+    if taught["planned_for_later"]:
+        out += ["### Planned for a later class", ""]
+        out += [
+            f"- {c['topic']}: {c['concept']}" for c in taught["planned_for_later"]
+        ] + [""]
     return out
 
 

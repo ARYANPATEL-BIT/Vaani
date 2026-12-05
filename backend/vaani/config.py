@@ -424,8 +424,6 @@ class LectureSettings(BaseModel):
     max_concurrent_chunks: int
     # Seconds to wait before the one retry of a failed chunk.
     retry_delay_s: float
-    # A gap between two transcript segments longer than this is dead time.
-    dead_time_s: float
     # A segment this many dB louder than the lecture's median is flagged.
     loud_db_over_median: float
     # The transcript goes to the language model in windows this long, so
@@ -466,6 +464,20 @@ class LectureSettings(BaseModel):
     answer_excerpt_chars: int
     # Where chunk audio waits to be transcribed; relative to backend/.
     audio_dir: str
+
+
+class HistorySettings(BaseModel):
+    """The history page's API (vaani/history.py), under [history]."""
+
+    # Mounted only with [db].enabled too: history is read from the database.
+    enabled: bool = True
+    # Items in one page of GET /api/history when no limit is asked for...
+    page_size: int
+    # ...and the most one page can hold, whatever limit is asked for.
+    max_page_size: int
+    # A conversation's first line is cut, at a word, to about this many
+    # characters in the list.
+    first_line_chars: int
 
 
 class FrontendSettings(BaseModel):
@@ -559,6 +571,7 @@ class Settings(BaseSettings):
     reply_language: ReplyLanguageSettings
     db: DbSettings = DbSettings()
     lecture: LectureSettings
+    history: HistorySettings
     auth: AuthSettings = AuthSettings()
     # Persona key -> system prompt. session.start's "persona" must be a key.
     personas: dict[str, str]

@@ -1,7 +1,7 @@
 # Vaani: the whole system, as it is on `dev`
 
 This file describes the code on `dev` as it is today (after
-`feat/database`, `fix/frontend-demo`, `fix/cut-turn-race`, `feat/guardrails`, `feat/reply-language`, `feat/google-auth`, `feat/frontend-auth`, `feat/render-deploy`, `feat/lecture-mode-core`, `feat/lecture-quality`, `feat/observe-analysis` and `feat/observe-ui`). It is built from the code, not from older learning
+`feat/database`, `fix/frontend-demo`, `fix/cut-turn-race`, `feat/guardrails`, `feat/reply-language`, `feat/google-auth`, `feat/frontend-auth`, `feat/render-deploy`, `feat/lecture-mode-core`, `feat/lecture-quality`, `feat/observe-analysis`, `feat/observe-ui` and `feat/notes-history`). It is built from the code, not from older learning
 documents. If this file and the code disagree, the code is right and this file
 needs fixing. Every PR that changes the flow, the stack or the database updates
 this file in the same PR.
@@ -12,7 +12,7 @@ this file in the same PR.
 2. The browser streams the microphone to a Python server over one WebSocket (a connection that stays open so both sides can send at any time). Only Google accounts on the server's allowlist can sign in and open it (section c, step 0b).
 3. The server detects speech, decides when you have finished, transcribes it, asks a hosted language model for a reply and speaks the reply with a local voice.
 4. You can interrupt it (barge-in): once 200 ms of your speech is heard over it, it goes silent and listens to you. In push-to-talk mode (section d2) you press "speak" and "stop" instead, and a press interrupts it.
-5. Every session and turn is recorded in a SQLite file (section f), for latency statistics; nothing reads it back into a conversation. Phase 2's voice studio is built (section d3): you enrol your own voice and get a typed script back as audio in it, from a second server process; the lip-synced video is not built.
+5. Every session and turn is recorded in a SQLite file (section f), for latency statistics and, since `feat/notes-history`, for the signed-in user's history page (section d6: a past conversation read as a chat, or deleted); nothing reads it back into a live conversation. Phase 2's voice studio is built (section d3): you enrol your own voice and get a typed script back as audio in it, from a second server process; the lip-synced video is not built.
 6. Lecture mode, called **Vaani Observe** in docs and user-facing text (the code keeps the `lectures` names), is built (section d4): upload a lecture recording, and the server transcribes it with timestamps and reports, against the lecture's plan (topics, each with an optional "today's scope"), audience and expectations, what code measured (late start, minutes and share per topic, a timeline of speech and pauses, questions and how each was handled, dead time and raised voice) and, apart from that and marked as AI, a class summary (per topic the concepts covered, not covered or planned for later; topics taught outside the plan; the Q&A with the teacher's own answers) and feedback for the educator, from three model stages. It downloads as Markdown or prints to PDF. The agent never speaks in it. Its browser page is built too (`/lecture`, section d4).
 
 ## b. The stack
@@ -55,7 +55,7 @@ From the user's voice in the mic to the agent's voice in the speaker. "Turn"
 means one user utterance; its `turn_id` is made when speech starts, and the
 transcript, the reply text and the reply audio all carry it.
 
-0. **Server start.** File: `backend/vaani/app.py`. What: loads the Silero model (checks its sha256), loads and warms up Whisper (or, with `[asr].engine = "groq"`, never imports faster-whisper and only checks that `VAANI_GROQ_API_KEY` is set and partials are off, `asr/__init__.py`), builds the provider chain (refuses to start if a listed provider has no API key) loads every persona's two Piper voices, and opens the SQLite database (`db.py`): a file that cannot be opened stops the server, naming `[db].enabled = false`; then starts the one database writer thread. When: once, when the server starts; every session shares these. Database query (`db.py`, `open_db`): `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`, `PRAGMA user_version` (must be 0 to 5), then every migration script above the file's version (feat/lecture-mode-core): `vaani/schema.sql` for a new file (`CREATE TABLE IF NOT EXISTS sessions (...)`, `CREATE TABLE IF NOT EXISTS turns (...)`, `CREATE INDEX IF NOT EXISTS turns_by_session ON turns(session_id)`, `PRAGMA user_version = 1`), then `vaani/schema_v2.sql` (section f), which ends `PRAGMA user_version = 2`. With `[lecture].enabled` and `[db].enabled` the lecture router is mounted, and at startup the lecture worker re-queues every chunk still `queued` (section d4). Before all of that, with `[auth] enabled = true`, `check_settings` (`auth.py`) refuses to start if `VAANI_AUTH__GOOGLE_CLIENT_ID` or `VAANI_AUTH__SESSION_SECRET` is missing (or the secret is under 32 characters), or the allowlist or origin list is empty, naming the variable, never its value.
+0. **Server start.** File: `backend/vaani/app.py`. What: loads the Silero model (checks its sha256), loads and warms up Whisper (or, with `[asr].engine = "groq"`, never imports faster-whisper and only checks that `VAANI_GROQ_API_KEY` is set and partials are off, `asr/__init__.py`), builds the provider chain (refuses to start if a listed provider has no API key) loads every persona's two Piper voices, and opens the SQLite database (`db.py`): a file that cannot be opened stops the server, naming `[db].enabled = false`; then starts the one database writer thread. When: once, when the server starts; every session shares these. Database query (`db.py`, `open_db`): `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`, `PRAGMA user_version` (must be 0 to 6), then every migration script above the file's version (feat/lecture-mode-core): `vaani/schema.sql` for a new file (`CREATE TABLE IF NOT EXISTS sessions (...)`, `CREATE TABLE IF NOT EXISTS turns (...)`, `CREATE INDEX IF NOT EXISTS turns_by_session ON turns(session_id)`, `PRAGMA user_version = 1`), then `vaani/schema_v2.sql` (section f), which ends `PRAGMA user_version = 2`. With `[lecture].enabled` and `[db].enabled` the lecture router is mounted, and at startup the lecture worker re-queues every chunk still `queued` (section d4). Before all of that, with `[auth] enabled = true`, `check_settings` (`auth.py`) refuses to start if `VAANI_AUTH__GOOGLE_CLIENT_ID` or `VAANI_AUTH__SESSION_SECRET` is missing (or the secret is under 32 characters), or the allowlist or origin list is empty, naming the variable, never its value.
 0b. **Sign in.** Files: `backend/vaani/auth.py` (`google_sign_in`, `verify_google`, `sign_cookie`), `app.py` (CORS). What: the browser posts the ID token Google's button gave it to `POST /auth/google`. The route refuses an `Origin` not in `[auth] allowed_origins` (`AUTH_BAD_ORIGIN`); checks the token with google-auth on a worker thread (`asyncio.to_thread`: google-auth downloads Google's certificates on every call, with our 5 s timeout), giving `AUTH_INVALID_TOKEN` (401) or `AUTH_UNAVAILABLE` (503); requires `email_verified` (`AUTH_EMAIL_UNVERIFIED`) and the lowercased email in `[auth] allowed_emails` (`AUTH_NOT_ALLOWED`); then sets the `vaani_session` cookie: `sub|email|expiry|name`, base64url, plus an HMAC-SHA256 under the session secret. `GET /auth/me` returns `{email, name}` or 401 `AUTH_REQUIRED`; `POST /auth/logout` clears the cookie. Browser side (feat/login-page): `/login` (`frontend/src/login/LoginPage.jsx`) first asks `GET /auth/me` and goes on to `/talk` if already in (or if auth is off: `{email: null}`); otherwise it shows Google's button (`GoogleButton.jsx`), posts the token it gets, and turns the answer into a view (`loginState.js`: onair, refused or error). On air, it opens `/talk` after 1.5 s (`LOGIN_ONAIR_HOLD_MS`). Before `/talk` or any sidebar page is drawn, the gate (`frontend/src/login/requireSignIn.js`, a React Router loader wired in `src/router.jsx`) asks `GET /auth/me`: 401 sends the visitor to `/login`; a user, or nulls when auth is off, is handed to the page; no answer within 5 s (`AUTH_CHECK_TIMEOUT_MS`), or a 5xx, lets the visitor in as nobody. The sidebar, the `/talk` rail and the phone sheet show that user's name and initial ("Operator" when auth is off) and a Sign out that posts `/auth/logout`, then opens `/login`; with auth off there is no Sign out. The public landing page's header (`frontend/src/landing/HeaderAuth.jsx`, from `Hero.jsx`'s own `GET /auth/me`) shows the first name and a Log out button when signed in (Log out posts `/auth/logout`, asks `/auth/me` again and stays on `/`), nothing when auth is off, and a Sign in link for anything else, a 401, a 5xx, the dev proxy's 502 or no answer within 5 s (fix/language-and-login; before, only a 401 showed it). If the `/ws/session` handshake fails before the socket opens, `useAudioCapture.js` asks `/auth/me`: 401 opens `/login`, anything else shows the usual connection error. When: before the first session, then about once every `cookie_days` (7). Database query: none.
 1. **Connect.** File: `frontend/src/hooks/useAudioCapture.js`, called from `src/pages/ConversationPage.jsx`. What: asks for the mic with echo cancellation, noise suppression and auto gain on, opens an `AudioContext` at 16 kHz, loads the worklet, opens the WebSocket to `/ws/session` and sends `session.start` with the persona, the input mode chosen in the page's mode picker (`vad` or `ptt`), the reply language chosen in its "Reply" picker (`any`, `en` or `hi`, protocol v0.10; the message is built by `buildSessionStart` in `src/turnState/turnContracts.js`) and the audio format. The UI then follows the mode and the reply language `session.started` confirms. The mic part (permission, `AudioContext`, worklet) is built and taken apart by `src/hooks/micGraph.js` (feat/sign-and-text-input), so a session can also open without it: see section d5 step 0a. When: the user clicks Talk on the conversation page (`/talk`; the landing page at `/` links there). Database query: none.
 2. **Session start.** File: `backend/vaani/gateway.py`. What: before accepting the socket, `handshake_refusal` (`auth.py`) checks the `Origin` header is in `[auth] allowed_origins` and the `vaani_session` cookie is signed, unexpired and for an email still on the allowlist; if not, the gateway closes before `accept()`, uvicorn answers HTTP 403 and no socket opens (protocol v0.11; 0.017 ms p50, `docs/findings/google-auth/handshake_20261116.txt`). Then it checks the audio format matches `config.toml`, the persona is a key of `[personas]`, and it is one this server serves (`served_personas`; otherwise `PERSONA_NOT_SERVED`, protocol v0.12, and no session starts) (an unknown `mode` or `reply_language` already failed validation in `protocol.py`: `BAD_MESSAGE`), then creates the `Session` (`session.py`, which keeps the mode and the reply language for the whole session), its `Telemetry` and its `TurnPipeline` (`turns.py`) with the persona's voices and its `TurnLog` (`turn_log.py`), and replies `session.started`, which echoes the mode and the reply language. A second `session.start` gets the same `session.started` and changes nothing. When: once per connection. Database query (queued by `TurnLog.__init__`, `turn_log.py`; run by the writer thread): `INSERT INTO sessions (id, started_at, persona, mode) VALUES (:id, :started_at, :persona, :mode)`.
@@ -144,7 +144,7 @@ in `studio/`). The voice agent never calls it and is not changed by it. Routes:
    embedding, consent, generated audio) and any pending phrase. `provenance.jsonl` keeps its
    lines: they hold no voice data, and the daily cap is counted from them.
 
-## d4. Lecture mode, Vaani Observe (LECTURE API v0.4)
+## d4. Lecture mode, Vaani Observe (LECTURE API v0.5)
 
 Listen only: the agent never speaks. HTTP routes, not the WebSocket: the live voice path
 (`gateway.py`, `turns.py`, barge-in, TTS) is not touched. Routes:
@@ -192,24 +192,32 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    (`lectures/expectations.py`): typed ones are used as they are; left empty, one request on the plan
    alone (never the transcript) infers them, and every judge gets that one text; if it fails twice,
    the judges infer a bar each and the report says the expectations were unavailable. **Facts** (code,
-   `metrics.py`): timing and late start, dead time, the timeline of speech blocks and pauses
-   (`pause_s`, 20), minutes and share per topic, the planned topics not found, off-topic minutes,
+   `metrics.py`): timing and late start; the pauses, one rule (feat/notes-history): every gap of
+   at least `pause_s` (20 s), listed with start, end and length, counted and totalled; the timeline
+   of speech blocks and those pauses; minutes and share per topic, the planned topics not found, off-topic minutes,
    open items, raised voice. **Stage 2, judge** (`lectures/judge.py`): one request per topic that has
    segments (discovered ones too), with only that topic's lines, its scope note, its Q&A pairs, the
    audience, the expectations and the other topics' names; it lists the concepts the topic should
    include, each covered (with segment ids), not covered or planned for later, plus a verdict per
    question and up to 3 tips. Code marks a covered concept with no valid ids `unverified`, turns
    "planned for later" without a scope note into not covered, and sets `needs_more_time` exactly when
-   a concept is not covered. **Stage 3, notes** (`lectures/notes.py`): one request on the results
-   above, never the transcript, for key points per topic, strengths and top improvements.
-   **Sections** (code, `lectures/sections.py`): the class summary (concepts, topics not found, key
-   points, the Q&A list with the teacher's answer copied from the transcript, cut at
+   a concept is not covered; each concept also gets a one-line `what_it_is`. **Study notes**
+   (`lectures/study_notes.py`, feat/notes-history): one request per topic with segments, given only
+   that topic's lines, its scope note and the audience, told to write only what the teacher said
+   ("[unclear in recording]" where unclear): sections with headings and points, each citing its
+   segments; a section citing another topic's lines is dropped. "Not taught in this lecture" is code,
+   from stage 2: the not-covered concepts with their `what_it_is` line, and those planned for later.
+   **Stage 3, notes** (`lectures/notes.py`): one request on the results above, never the transcript,
+   for strengths and top improvements (the study notes replaced its key points).
+   **Sections** (code, `lectures/sections.py`): the class summary (concepts, topics not found, the
+   Q&A list with the teacher's answer copied from the transcript, cut at
    `answer_excerpt_chars`, 300) and the educator feedback (topics that needed more time with their
    missing concepts, answers to improve, deferred questions, tips, strengths, top improvements).
    Every stage's evidence check drops a claim citing a segment it was not given. A failed stage 1
-   skips stages 2 and 3; a failed topic is `assessment_unavailable`; a failed stage 3 leaves no
-   key points or strengths. At most 3 + (topics with segments) requests (2 + with typed expectations) plus one retry each; the
-   count is logged and stored as `llm_calls`. Database query: `UPDATE lectures SET status = 'ready',
+   skips stages 2 and 3; a failed topic is `assessment_unavailable`; a failed study-notes topic is in
+   `notes.unavailable`; a failed stage 3 leaves no strengths. At most 3 + 2 x (topics with segments)
+   requests (one less with typed expectations) plus one retry each; the count and the budget are
+   logged, and the count stored as `llm_calls`. Database query: `UPDATE lectures SET status = 'ready',
    report_json = ...` (report version 3: `expectations`, `measured`, `class_summary`, `educator_feedback`).
 5. **Read and delete.** `GET /api/lectures`, `GET .../{id}` (plan, chunk counts, report),
    `GET .../{id}/transcript`, and `GET .../{id}/summary.md` (`lectures/summary.py`: the report v3 as
@@ -232,7 +240,8 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    every 3 s until ready or failed. One `Deck.jsx` draws the tape deck on every screen and in the
    intro; its state (rec, fast, rew, failed) picks its CSS motion. `reportView.js` turns the report
    v3 into what `ReportScreen.jsx` draws (feat/observe-ui, frontend-learning/30): the measured strip
-   and minutes per topic (`ReportTopics.jsx`), "Class summary" (`ReportSummary.jsx`) and "Feedback
+   and minutes per topic (`ReportTopics.jsx`), the "Pauses" list (`ReportPauses`), the "Study notes"
+   and "Not taught in this lecture" (`ReportNotes.jsx`, feat/notes-history), "Class summary" (`ReportSummary.jsx`) and "Feedback
    for the educator" (`ReportFeedback.jsx`), both labelled AI assessment; "Download (Markdown)" is a
    link to `summary.md`, and "Download (PDF)" opens `/observe?id=&print=1` (`PrintReport.jsx`, the
    same sections on a white page) in a new tab, which calls `window.print()`. A report older than
@@ -244,6 +253,29 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    The plan form defaults to today (next 5 minutes, 50 minutes long) and refuses an end on another
    day or more than `LECTURE_MAX_SPAN_MIN` (180) after the start; the report drops "Late by" for a
    recording more than 180 min off the scheduled start, and shows minutes over 90 as "2 h 10 min".
+
+## d6. History (HISTORY API v0.1)
+
+The signed-in user's past conversations and lectures, at `/history` (the rail's History icon, the
+phone bar and the sidebar; feat/notes-history). Routes: [`docs/contracts.md` section 6](../contracts.md).
+
+1. **Recording the owner.** `gateway.py` reads the account's email from the cookie the WebSocket
+   handshake already checked (`auth.owner_of`, one HMAC, at connect time, never per turn; `local`
+   with sign-in off), `session.py` keeps it, and `turn_log.py` writes it on the session's row
+   (schema v6). Each turn's row already held the user's words (`user_text`) and the model's whole
+   reply (`reply_generated`): nothing more is written per turn.
+2. **Reading it.** `vaani/history.py`: `GET /api/history` (my conversations, those with at least one
+   turn with words, and my lectures, newest first, a page at a time), `GET` and `DELETE
+   /api/history/conversations/{id}`. Owner-only through the lecture routes' dependency
+   (`lectures/api.py` `signed_in`); someone else's id, or a session from before v6, is `404
+   HISTORY_NOT_FOUND`. Settings: `[history]` (`page_size` 20, `max_page_size` 100,
+   `first_line_chars` 120).
+3. **The page.** `frontend/src/history/`: `HistoryPage.jsx` picks the screen from the query string
+   (`?tab=lectures`, `?conversation=<id>`, `?lecture=<id>`) inside the same On Air shell, with a
+   one-line note that conversations are saved to the account and can be deleted. `HistoryLists.jsx`
+   holds the two tabs, "Show more" and the inline delete confirm; `ConversationView.jsx` shows a
+   conversation as a chat (You / Vaani); a lecture opens `lecture/LectureDetail.jsx`, so its report,
+   Markdown and PDF downloads are the Observe page's own.
 
 ## d5. Text input (protocol v0.13)
 
@@ -320,13 +352,15 @@ SQLite, one file: `[db].path` in `config.toml` (`backend/data/vaani.db`, gitigno
 WAL mode (a write is appended to a side file, so a reader can read while the server
 writes). Schema in `backend/vaani/schema.sql` (v1), `schema_v2.sql` (v2, lecture mode),
 `schema_v3.sql` (v3, `turns.input`), `schema_v4.sql` (v4, `lectures.purpose` and
-`expectations`) and `schema_v5.sql` (v5, `lecture_topics.scope_note`, `planned_minutes` dropped),
-version 5 in `PRAGMA user_version`; `db.py`'s `MIGRATIONS` runs each script once, in order.
+`expectations`), `schema_v5.sql` (v5, `lecture_topics.scope_note`, `planned_minutes` dropped) and
+`schema_v6.sql` (v6, `sessions.owner_email`, for the history page), version 6 in `PRAGMA
+user_version`; `db.py`'s `MIGRATIONS` runs each script once, in order.
 Every write runs on ONE writer thread (`DbWriter`, `db.py`), in the order queued; the
 event loop only queues. A failed write logs a warning (statement and error, never the
 row's text) and the writer goes on. `[db].enabled = false` runs without it.
 
-Tables: `sessions` (id, started_at, ended_at, persona, mode, end_reason) and `turns`
+Tables: `sessions` (id, started_at, ended_at, persona, mode, end_reason; since v6 owner_email,
+the signed-in account or `local`, NULL before v6) and `turns`
 (id, session_id, turn_index, outcome, user_text, user_script, reply_script,
 reply_generated, reply_heard, llm_provider, llm_model, error_code, and five timings in
 ms: end_to_asr_ms, asr_ms, llm_first_token_ms, tts_first_chunk_ms,
@@ -346,6 +380,8 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 | lectures, lecture_topics, lecture_chunks, lecture_segments | `schema_v2.sql`: `BEGIN; CREATE TABLE ...; CREATE INDEX lectures_by_owner ...; PRAGMA user_version = 2; COMMIT;` | `db.py` `open_db` | Server start, version 1 only | One transaction: a crash halfway leaves v1, and the next start runs it again |
 | turns | `schema_v3.sql`: `BEGIN; ALTER TABLE turns ADD COLUMN input TEXT NOT NULL DEFAULT 'voice' CHECK (input IN ('voice', 'text')); PRAGMA user_version = 3; COMMIT;` | `db.py` `open_db` | Server start, version 2 only | `ALTER TABLE ADD COLUMN` keeps every row; the default marks the old ones `voice`, which they all were |
 | lectures | `schema_v4.sql`: `BEGIN; ALTER TABLE lectures ADD COLUMN purpose TEXT NOT NULL DEFAULT 'classroom'; ALTER TABLE lectures ADD COLUMN expectations TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 4; COMMIT;` | `db.py` `open_db` | Server start, version 3 only | No CHECK on `purpose`: SQLite cannot change a CHECK without rebuilding the table, and `caregiving` is to come; the API refuses other values |
+| sessions | `schema_v6.sql`: `BEGIN; ALTER TABLE sessions ADD COLUMN owner_email TEXT; CREATE INDEX sessions_by_owner ON sessions(owner_email, started_at); PRAGMA user_version = 6; COMMIT;` | `db.py` `open_db` | Server start, version 5 only | Older sessions stay NULL: nobody can be shown as their owner, so the history page never lists them |
+| sessions, turns | `SELECT s.id, ... (SELECT COUNT(*) FROM turns ...) ... FROM sessions s WHERE s.owner_email = :owner AND EXISTS (... user_text IS NOT NULL) ORDER BY s.started_at DESC LIMIT :limit OFFSET :offset`; `DELETE FROM turns WHERE session_id = :id`, `DELETE FROM sessions WHERE id = :id` | `history.py` `HistoryStore` | `GET /api/history`, `DELETE /api/history/conversations/{id}` | Reads on their own read-only connection; the delete through the writer thread in one transaction, turns first (they reference the session) |
 | lecture_topics | `schema_v5.sql`: `BEGIN; ALTER TABLE lecture_topics ADD COLUMN scope_note TEXT NOT NULL DEFAULT ''; ALTER TABLE lecture_topics DROP COLUMN planned_minutes; PRAGMA user_version = 5; COMMIT;` | `db.py` `open_db` | Server start, version 4 only | `DROP COLUMN` (SQLite 3.35+) removes the column in place, no hand-written table copy; stored reports are JSON and keep their old shape |
 | lectures, lecture_topics | `INSERT INTO lectures ...`; `INSERT INTO lecture_topics ...` per topic | `lectures/store.py` `create` | `POST /api/lectures` | One transaction, so a plan is never half stored |
 | lecture_chunks | `INSERT OR IGNORE INTO lecture_chunks ... 'queued'` | `store.py` `add_chunks` | Upload or chunk | `OR IGNORE` makes a re-sent `seq` a no-op (idempotent) |

@@ -37,7 +37,7 @@ STRUCTURE = structure(
 # which is not one of topic 1's segments: kept, but marked unverified.
 JUDGE_0 = judgement([("what inertia is", "covered", [0, 1])])
 JUDGE_1 = judgement([("F = ma", "covered", [0])], verdicts=[([1000], "deferred")])
-NOTES = notes([(0, "inertia", [0])])
+NOTES = notes()
 
 
 def wav_bytes(seconds: float) -> bytes:
@@ -103,8 +103,9 @@ def test_upload_finish_and_the_report(tmp_path) -> None:
     assert report["version"] == 3
     assert report["errors"] == {}
     assert report["note"] == "only speech the microphone picked up clearly is analysed"
-    # 1 structure + 2 topics + 1 notes: the 2 + topics budget, no retries.
-    assert len(llm.calls) == report["llm_calls"] == 4
+    # 1 structure + 2 judges + 2 study notes + 1 stage 3, no retries: the
+    # 2 + 2 x topics budget (no inference: expectations were typed).
+    assert llm.total == report["llm_calls"] == 6
     measured = report["measured"]
     assert [t["segment_ids"] for t in measured["topics"]] == [[0, 1], [1000, 2000]]
     assert [t["actual_minutes"] for t in measured["topics"]] == [0.1, 0.1]
@@ -131,6 +132,7 @@ def test_upload_finish_and_the_report(tmp_path) -> None:
             "concept": "F = ma",
             "status": "unverified",
             "segment_ids": [],
+            "what_it_is": "what F = ma is",
             "ai_generated": True,
         }
     ]

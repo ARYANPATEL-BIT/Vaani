@@ -100,6 +100,7 @@ def test_a_vad_turn_writes_its_session_and_turn_rows(tmp_path) -> None:
     [session] = rows(tmp_path, "sessions")
     assert (session["persona"], session["mode"]) == ("default", "vad")
     assert session["end_reason"] == "client_end" and session["ended_at"]
+    assert session["owner_email"] == "local"  # sign-in off in tests: auth.LOCAL_OWNER
     [turn] = rows(tmp_path, "turns")
     assert turn["session_id"] == session["id"] and turn["turn_index"] == 1
     assert turn["outcome"] == "replied" and turn["error_code"] is None

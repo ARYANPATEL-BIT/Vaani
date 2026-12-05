@@ -3,7 +3,7 @@
  * positions come from tapeStrip.js):
  *   pins above      one per question (red)
  *   the strip       topic blocks (numbered), "off the plan" (hatched),
- *                   silences (dark, dashed) and parts that could not be
+ *                   pauses (dark, dashed) and parts that could not be
  *                   transcribed (red hatch) laid over them
  *   marks below     one per louder moment (a triangle)
  *   playhead        a red line that sweeps the tape once (lectureMotion.css)
@@ -29,7 +29,7 @@ export default function TapeStrip({ strip, onJump }) {
       <div className="tk-mono lc-tapebox-head">
         <span className="lc-tapebox-title">The tape · {formatMinutes(strip.totalMs / 60000)} · click any mark</span>
         <span aria-hidden="true" className="tk-wide-only">
-          ▮ topic · ▨ off the plan · ■ silence · <span className="lc-red">▥ not transcribed · ● question</span> · ▲ louder
+          ▮ topic · ▨ off the plan · ■ pause · <span className="lc-red">▥ not transcribed · ● question</span> · ▲ louder
         </span>
       </div>
       <div className="lc-strip-pins">

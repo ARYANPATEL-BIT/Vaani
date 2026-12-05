@@ -4,7 +4,10 @@
  *   measured            the lecture line, the verdict ("Late by 4 min."),
  *                       three numbers (length, topics taught, pauses), the
  *                       tape strip and the minutes per topic
+ *   Pauses              every silence of 20 s or more (ReportTopics.jsx)
  *   Class summary       ReportSummary.jsx (AI assessment)
+ *   Study notes         ReportNotes.jsx (AI, from the transcript), and
+ *                       "Not taught in this lecture"
  *   Feedback            ReportFeedback.jsx (AI assessment)
  *   then                questions carried from earlier lectures, and notes
  * Two downloads: "Download (Markdown)" is the server's summary.md (built in
@@ -23,8 +26,9 @@ import { Fragment, useMemo, useState } from 'react';
 import { LECTURE_MAX_SPAN_MIN, LECTURE_TAPE_JOIN_MS, OBSERVE_PATH } from '../config.js';
 import LectureHeader from './LectureHeader.jsx';
 import ReportFeedback from './ReportFeedback.jsx';
+import ReportNotes from './ReportNotes.jsx';
 import ReportSummary from './ReportSummary.jsx';
-import ReportTopics, { SectionHead } from './ReportTopics.jsx';
+import ReportTopics, { ReportPauses, SectionHead } from './ReportTopics.jsx';
 import TapeStrip from './TapeStrip.jsx';
 import TranscriptView from './TranscriptView.jsx';
 import { summaryUrl } from './lectureApi.js';
@@ -85,7 +89,7 @@ export function Downloads({ id }) {
 
 export default function ReportScreen({ lecture, segments, error }) {
   const [highlight, setHighlight] = useState(null);
-  const view = useMemo(() => buildReportView(lecture.report, lecture.id, { maxOffMin: LECTURE_MAX_SPAN_MIN }), [lecture]);
+  const view = useMemo(() => buildReportView(lecture.report, lecture.id, { maxOffMin: LECTURE_MAX_SPAN_MIN }, segments), [lecture, segments]);
   const strip = useMemo(() => (view.outdated ? null : buildTapeStrip(lecture.report.measured, segments, { joinGapMs: LECTURE_TAPE_JOIN_MS })), [view, lecture, segments]);
   const jump = (id) => setHighlight((h) => ({ id, n: (h?.n ?? 0) + 1 }));
 
@@ -121,7 +125,9 @@ export default function ReportScreen({ lecture, segments, error }) {
               {view.sectionErrors.map((m) => <p key={m} className="lc-alert" role="alert">{m}</p>)}
               <TapeStrip strip={strip} onJump={jump} />
               <ReportTopics measured={view.measured} onJump={jump} />
+              <ReportPauses pauses={view.measured.pauses} onJump={jump} />
               <ReportSummary summary={view.summary} onJump={jump} />
+              <ReportNotes study={view.study} onJump={jump} />
               <ReportFeedback feedback={view.feedback} onJump={jump} />
               {view.carried.length > 0 && (
                 <section aria-label="Open items" className="lc-section">

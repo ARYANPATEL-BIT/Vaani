@@ -51,7 +51,7 @@ from fastapi import APIRouter, WebSocket
 from pydantic import ValidationError
 from starlette.websockets import WebSocketDisconnect
 
-from vaani.auth import handshake_refusal
+from vaani.auth import COOKIE_NAME, handshake_refusal, owner_of
 from vaani.config import AudioSettings, Settings
 from vaani.protocol import (
     ErrorCode,
@@ -149,6 +149,9 @@ async def session_endpoint(websocket: WebSocket) -> None:
         return
     if settings.auth.enabled:
         log.info("handshake auth ok in %.3fms", (perf_counter() - auth_started) * 1000)
+    # Whose conversation this is, for the history page: the cookie the check
+    # above just accepted (one more HMAC, at connect time, never per turn).
+    owner = owner_of(websocket.cookies.get(COOKIE_NAME), settings.auth)
     await websocket.accept()
 
     session: Session | None = None
@@ -256,6 +259,7 @@ async def session_endpoint(websocket: WebSocket) -> None:
                     persona=start.persona,
                     mode=start.mode,
                     reply_language=start.reply_language,
+                    owner_email=owner,
                 )
                 telemetry = Telemetry(session.session_id)
                 # Fresh per-session VAD / endpointing / ASR / reply state. The

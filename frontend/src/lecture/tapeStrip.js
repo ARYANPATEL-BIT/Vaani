@@ -12,7 +12,8 @@
  *      Two neighbouring segments of the same topic become one block only
  *      when the pause between them is shorter than joinGapMs (a breath, not
  *      a break);
- *   3. silences (timing.dead_time) and parts that could not be transcribed
+ *   3. pauses (pauses.items: every gap of pause_s, 20 s, or more; a report
+ *      before LECTURE API v0.5 has timing.dead_time instead) and parts that could not be transcribed
  *      (gaps_not_transcribed) are laid over the blocks, where they happened;
  *   4. questions become pins above the strip and louder moments marks below.
  * Every position is a % of the whole tape, so the strip stretches to any
@@ -33,12 +34,16 @@ const MAX_TICKS = 11;
 
 const span = (a, b) => `${formatTimestamp(a)} to ${formatTimestamp(b)}`;
 
+/** The pauses to lay over the tape: the one pause list, or an older
+ *  report's dead time. */
+const pausesIn = (report) => report.pauses?.items ?? report.timing.dead_time ?? [];
+
 /** joinGapMs: config.js LECTURE_TAPE_JOIN_MS, passed in so node can test this. */
 export function buildTapeStrip(report, segments, { joinGapMs }) {
   const ends = [
     ...segments.map((s) => s.end_ms),
     ...(report.gaps_not_transcribed ?? []).map((g) => g.end_ms),
-    ...(report.timing.dead_time ?? []).map((d) => d.end_ms),
+    ...pausesIn(report).map((d) => d.end_ms),
   ];
   const totalMs = Math.max(1, ...ends);
   const pct = (ms) => (Math.min(Math.max(ms, 0), totalMs) / totalMs) * 100;
@@ -115,7 +120,7 @@ export function buildTapeStrip(report, segments, { joinGapMs }) {
   return {
     totalMs,
     blocks: tapeBlocks,
-    silences: over(report.timing.dead_time, 'silence', 'Silence'),
+    silences: over(pausesIn(report), 'silence', 'Pause'),
     gaps: over(report.gaps_not_transcribed, 'gap', 'Not transcribed'),
     pins,
     louds,

@@ -4,7 +4,8 @@
  *   per topic   its minutes, "today's scope" if the plan gave one, and its
  *               concepts as a checklist, each with a chip: covered, not
  *               covered, planned for later or unverified; a discovered
- *               topic is marked "Taught, not in the plan"; the key points
+ *               topic is marked "Taught, not in the plan" (the study
+ *               notes, ReportNotes.jsx, replaced the key points)
  *   then        the planned topics not found in the recording, and the ones
  *               whose assessment failed
  *   Q&A         each question with the teacher's real answer (copied from
@@ -16,7 +17,7 @@
 
 import { DiscoveredMark, Jump, SectionHead } from './ReportTopics.jsx';
 
-function Topic({ t, keyPoints, onJump }) {
+function Topic({ t, onJump }) {
   return (
     <div className="lc-sum-topic">
       <Jump target={t.target} onJump={onJump} className="lc-sum-head" label={`${t.no} ${t.name}, ${t.minutes}`}>
@@ -35,14 +36,6 @@ function Topic({ t, keyPoints, onJump }) {
           </li>
         ))}
       </ul>
-      {keyPoints.length > 0 && (
-        <div className="lc-sum-points">
-          <span className="tk-mono lc-label">Key points taught</span>
-          {keyPoints.map((p) => (
-            <Jump key={p.point} target={p.target} onJump={onJump} className="lc-point" label={p.point}>{p.point}</Jump>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -70,15 +63,13 @@ export function QaRow({ q, onJump, children }) {
 
 export default function ReportSummary({ summary, onJump }) {
   if (!summary) return null; // stage 1 failed: sectionErrors says why
-  const points = summary.keyPoints ?? [];
   return (
     <section aria-label="Class summary" className="lc-section lc-pr-break">
       <SectionHead title="Class summary" ai />
       {summary.topics.length === 0 && <p className="tk-mono lc-meta">No topic could be assessed.</p>}
       {summary.topics.map((t) => (
-        <Topic key={t.idx} t={t} keyPoints={points.filter((p) => p.topic === t.name)} onJump={onJump} />
+        <Topic key={t.idx} t={t} onJump={onJump} />
       ))}
-      {summary.keyPoints === null && <p className="tk-mono lc-meta">Key points are missing: the notes step failed.</p>}
       {summary.notFound.length > 0 && (
         <div className="lc-notfound-cards">
           {summary.notFound.map((name) => (

@@ -4,7 +4,7 @@
  *
  * Shared by /talk and /observe (OnAirShell.jsx). Every item of the old
  * sidebar that is visible today is here: Talk (was "Conversation"),
- * Observe (lecture mode), History (disabled), the theme toggle (here "Ink
+ * Observe (lecture mode), History (src/history/), the theme toggle (here "Ink
  * mode") and the operator avatar. Sign out (feat/login-page) posts
  * /auth/logout and opens /login (src/login/useSignOut.js).
  */
@@ -14,7 +14,7 @@ import { CassetteTape, History, LogOut, Mic, Moon, Sun } from 'lucide-react';
 import useSignOut from '../login/useSignOut.js';
 import { operatorFor } from '../login/loginState.js';
 import { TEXT } from './talkContent.js';
-import { OBSERVE_PATH } from '../config.js';
+import { HISTORY_PATH, OBSERVE_PATH } from '../config.js';
 import { VaaniIcon } from '../components/brand/VaaniLogo.jsx';
 
 const ICON = 20; // px, lucide takes a number
@@ -38,12 +38,9 @@ export default function RailNav({ ink, onToggleInk }) {
         <NavLink to={OBSERVE_PATH} className="tk-rail-btn" aria-label={TEXT.rail.lecture} title={TEXT.rail.lecture}>
           <CassetteTape size={ICON} strokeWidth={1.8} aria-hidden="true" />
         </NavLink>
-        {/* aria-disabled, not disabled: it stays focusable, so a keyboard
-            or screen-reader user can still find out what it is. */}
-        <button type="button" className="tk-rail-btn" aria-disabled="true"
-          aria-label={TEXT.rail.history} title={TEXT.rail.history}>
+        <NavLink to={HISTORY_PATH} className="tk-rail-btn" aria-label={TEXT.rail.history} title={TEXT.rail.history}>
           <History size={ICON} strokeWidth={1.8} aria-hidden="true" />
-        </button>
+        </NavLink>
       </div>
       <div className="tk-rail-group tk-rail-foot">
         {/* The label names what a click does, like the old sidebar toggle. */}
