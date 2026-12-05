@@ -137,3 +137,9 @@ export const SIGN_WORD_MAX_CHARS = 40;
 /** A topic name shorter than this many words gets a warning (not an error)
  *  on the lecture form: short names match the transcript poorly. */
 export const LECTURE_TOPIC_MIN_WORDS = 3;
+/** The plan form's limits, the same as the server's [lecture] max_topics,
+ *  max_expectations_chars and max_scope_note_chars (backend/config.toml):
+ *  checked here first so the teacher sees the problem beside its field. */
+export const LECTURE_MAX_TOPICS = 12;
+export const LECTURE_MAX_EXPECTATIONS_CHARS = 1000;
+export const LECTURE_MAX_SCOPE_CHARS = 300;

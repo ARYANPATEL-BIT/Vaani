@@ -7,12 +7,17 @@ docs/findings/lecture-mode/truth_example.txt):
 
     lecture: <audio file, relative to the truth file>
     audience: <who the session is for>          (optional)
-    expectations: <what they should be able to do>   (optional)
+    expectations: <what they should be able to do>   (optional: left out,
+                                                the report must infer them)
+    scheduled: <minutes from 10:00>             (optional, 60)
     plan:
-      <topic> | <planned minutes>
+      <topic>
+      <topic> | scope: <today's scope note>
     truth:
       <topic>: about <n> min
       <topic>: not taught
+    not covered:                                (optional)
+      <topic>: <a concept this audience needed that was not taught>
     questions:
       <mm:ss> <short text> -> answered | deferred | not answered
 
@@ -22,18 +27,25 @@ database in a temporary folder (scripts/lecture_real_run.py). The report is
 then scored against the truth:
 
   topic minutes    within 20% or 2 min of the truth, whichever is looser
-  not found        no taught topic marked not_found_in_recording
+  not found        no taught topic listed as not found in the recording
+  more time        every judged topic: needs_more_time is true exactly when
+                   the truth lists a concept not covered for it
+  later            every judged topic with a scope note has at least one
+                   concept planned_for_later
   questions        80% or more found: a report question within 30 s
   deferrals        every deferred question found, with outcome "deferred"
   evidence         every finding cites segments that exist in the transcript
   ai evidence      every AI claim that cites segment ids cites ids that exist
   deferred verdict every deferred question's stage 2 verdict is "deferred"
+  expectations     typed ones are reported as "user"; none in the truth file:
+                   reported as "ai_inferred", with a text (shown on the card)
 
 Prints the scorecard (ASCII only) and writes it, UTF-8, to
 docs/findings/lecture-mode/eval_<name>_<yyyymmdd>.txt, where <name> is the
 truth file's name without "truth_". With a second argument, the full
-report is also written there (JSON, UTF-8). Spends real requests: one
-recogniser request per chunk (Groq), and at most 2 + one per topic analysis
+report is also written there (JSON, UTF-8), and the summary.md download
+next to it (<report>.md). Spends real requests: one
+recogniser request per chunk (Groq), and at most 3 + one per topic analysis
 requests (more when the transcript needs stage 1's windows).
 """
 
@@ -57,9 +69,11 @@ def parse_truth(path: Path) -> dict:
     out: dict = {
         "lecture": None,
         "audience": path.stem,  # its own class: no open items carried in
-        "expectations": "(not given)",
-        "plan": [],
+        "expectations": "",  # left empty: the analysis infers them
+        "scheduled": 60,
+        "plan": [],  # (name, scope note)
         "truth": {},
+        "not_covered": {},  # topic -> [concepts]
         "questions": [],
     }
     section = None
@@ -73,11 +87,16 @@ def parse_truth(path: Path) -> dict:
             elif line.startswith(("audience:", "expectations:")):
                 key, value = line.split(":", 1)
                 out[key] = value.strip()
-            elif line in ("plan:", "truth:", "questions:"):
+            elif line.startswith("scheduled:"):
+                out["scheduled"] = int(line.split(":", 1)[1])
+            elif line in ("plan:", "truth:", "not covered:", "questions:"):
                 section = line[:-1]
             elif section == "plan":
-                name, minutes = line.rsplit("|", 1)
-                out["plan"].append((name.strip(), int(minutes)))
+                name, _, scope = line.partition("| scope:")
+                out["plan"].append((name.strip(), scope.strip()))
+            elif section == "not covered":
+                name, concept = (x.strip() for x in line.split(":", 1))
+                out["not_covered"].setdefault(name, []).append(concept)
             elif section == "truth":
                 name, value = (x.strip() for x in line.rsplit(":", 1))
                 if value == "not taught":
@@ -99,14 +118,20 @@ def parse_truth(path: Path) -> dict:
     planned = {name for name, _ in out["plan"]}
     if out["lecture"] is None or set(out["truth"]) != planned:
         raise ValueError("needs lecture:, and one truth: line per plan: topic")
+    if not set(out["not_covered"]) <= planned:
+        raise ValueError("not covered: names a topic that is not in plan:")
     return out
 
 
 def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
     """Scorecard lines: (passed, text). passed None = information only."""
     lines: list[tuple] = []
+    lines += expectation_checks(truth, report)
     measured = report["measured"]
+    summary = report["class_summary"] or {}
     topics = {t["name"]: t for t in measured["topics"] or []}
+    judged = {t["name"]: t for t in summary.get("topics", [])}
+    not_found = summary.get("topics_not_found") or []
     for name, minutes in truth["truth"].items():
         row = topics.get(name)
         if row is None:
@@ -120,19 +145,26 @@ def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
             (
                 abs(got - minutes) <= allowed,
                 f"topic minutes  {name}: report {got:g}, truth {said} "
-                f"(allowed +-{allowed:g}); status {row['status']}",
+                f"(allowed +-{allowed:g})",
             )
         )
         if minutes:
             lines.append(
                 (
-                    row["status"] != "not_found_in_recording",
-                    f"not found      {name}: taught, report says {row['status']}",
+                    name not in not_found,
+                    f"not found      {name}: taught, report "
+                    f"{'lists it as not found' if name in not_found else 'found it'}",
                 )
+            )
+        lines += topic_checks(name, judged.get(name), truth)
+    for t in summary.get("topics", []):
+        if t["discovered"]:
+            lines.append(
+                (None, f"discovered     {t['name']}: {t['actual_minutes']:g} min")
             )
     found = 0
     unused = list(measured["questions"] or [])
-    verdicts = (report["ai_assessment"] or {}).get("qa_verdicts") or []
+    verdicts = summary.get("qa") or []
     for at_ms, text, outcome in truth["questions"]:
         near = [q for q in unused if abs(q["at_ms"] - at_ms) <= MATCH_MS]
         match = min(near, key=lambda q: abs(q["at_ms"] - at_ms), default=None)
@@ -171,14 +203,61 @@ def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
     )
     dropped = report["dropped_findings"]
     lines.append((None, f"dropped        {dropped} model findings the check removed"))
+    lines.append(
+        (None, f"unverified     {report['unverified_concepts']} covered concepts")
+    )
     lines.append((None, f"model calls    {report['llm_calls']} for this report"))
     for section, why in report["errors"].items():
         lines.append((False, f"section        {section} failed: {why}"))
     return lines
 
 
+def expectation_checks(truth: dict, report: dict) -> list[tuple]:
+    """Typed expectations come back as "user"; none typed: "ai_inferred", with
+    a text. The text is shown, so a reader can judge the bar itself."""
+    got = report["expectations"]
+    want = "user" if truth["expectations"] else "ai_inferred"
+    return [
+        (
+            got["source"] == want and bool(got["text"]),
+            f"expectations   source {got['source']} (want {want}), "
+            f"{len(got['text'] or '')} characters",
+        ),
+        (None, f"expectations   text: {got['text']}"),
+    ]
+
+
+def topic_checks(name: str, topic: dict | None, truth: dict) -> list[tuple]:
+    """The needs_more_time and planned_for_later checks for one topic."""
+    if topic is None:
+        return [(None, f"more time      {name}: not judged")]
+
+    def status(wanted: str) -> list[str]:
+        return [c["concept"] for c in topic["concepts"] if c["status"] == wanted]
+
+    missing = bool(truth["not_covered"].get(name))
+    out = [
+        (
+            topic["needs_more_time"] == missing,
+            f"more time      {name}: report {topic['needs_more_time']}, truth "
+            f"{missing}; model's not covered: "
+            f"{', '.join(status('not_covered')) or 'none'}",
+        )
+    ]
+    if dict(truth["plan"])[name]:  # the topic has a scope note
+        later = status("planned_for_later")
+        out.append(
+            (
+                bool(later),
+                f"later          {name}: planned for later: "
+                f"{', '.join(later) or 'none'}",
+            )
+        )
+    return out
+
+
 def verdict_of(question: dict, verdicts: list[dict]) -> str | None:
-    """Stage 2's verdict on a report question: the one sharing its ids."""
+    """Stage 2's verdict on a report question: the Q&A entry sharing its ids."""
     ids = set(question["question_segment_ids"])
     found = [v for v in verdicts if ids & set(v["question_segment_ids"])]
     return found[0]["verdict"] if found else None
@@ -186,15 +265,16 @@ def verdict_of(question: dict, verdicts: list[dict]) -> str | None:
 
 def ai_claims(report: dict, ids: set[int]) -> tuple[int, int]:
     """(AI claims citing segment ids, how many cite none or an unknown one):
-    covered points, Q&A verdicts and notes' key points. The notes' Q&A list
-    is copied from the transcript in code, so it is not counted."""
-    ai = report["ai_assessment"] or {}
+    covered concepts and key points. Verdicts cite stage 1's question ids,
+    checked in "evidence"; the Q&A list is copied from the transcript."""
+    summary = report["class_summary"] or {}
     cited = [
-        p["segment_ids"] for t in ai.get("topics", []) for p in t["covered_points"]
+        c["segment_ids"]
+        for t in summary.get("topics", [])
+        for c in t["concepts"]
+        if c["status"] == "covered"
     ]
-    cited += [v["question_segment_ids"] for v in ai.get("qa_verdicts", [])]
-    notes = report["notes"] or {}
-    cited += [p["segment_ids"] for p in notes.get("key_points") or []]
+    cited += [p["segment_ids"] for p in summary.get("key_points") or []]
     return len(cited), sum(not c or not set(c) <= ids for c in cited)
 
 
@@ -228,7 +308,6 @@ def main(truth_file: str, report_file: str | None = None) -> int:
     path = Path(truth_file).resolve()
     truth = parse_truth(path)
     start = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0)
-    total = sum(m for _, m in truth["plan"])
     plan = {
         "title": f"eval {path.stem}",
         "subject": "eval",
@@ -236,11 +315,11 @@ def main(truth_file: str, report_file: str | None = None) -> int:
         "audience": truth["audience"],
         "expectations": truth["expectations"],
         "scheduled_start": start.isoformat(),
-        "scheduled_end": (start + timedelta(minutes=total)).isoformat(),
-        "topics": [{"name": n, "planned_minutes": m} for n, m in truth["plan"]],
+        "scheduled_end": (start + timedelta(minutes=truth["scheduled"])).isoformat(),
+        "topics": [{"name": n, "scope_note": note} for n, note in truth["plan"]],
     }
     with tempfile.TemporaryDirectory() as work:
-        body, transcript, elapsed = run_pipeline(
+        body, transcript, elapsed, summary = run_pipeline(
             truth["lecture"], Path(work), plan, start.isoformat()
         )
     if body["status"] != "ready":
@@ -252,7 +331,10 @@ def main(truth_file: str, report_file: str | None = None) -> int:
             encoding="utf-8",
             newline="\n",
         )
-        print(f"wrote {report_file}")
+        Path(report_file).with_suffix(".md").write_text(
+            summary or "", encoding="utf-8", newline="\n"
+        )
+        print(f"wrote {report_file} and its .md")
     lines = score(truth, body["report"], transcript)
     gated = [ok for ok, _ in lines if ok is not None]
     name = path.stem.removeprefix("truth_")

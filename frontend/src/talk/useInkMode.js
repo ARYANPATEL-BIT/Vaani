@@ -16,7 +16,8 @@ import { INK, PAPER, TAPE } from './talkContent.js';
 // PAPER.bg -> --tk-bg, TAPE.colors.rule -> --tk-tape-rule, and so on.
 const toVars = (obj, prefix) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [`${prefix}${k}`, v]));
 const TAPE_VARS = toVars(TAPE.colors, '--tk-tape-');
-const vars = (palette) => ({ ...toVars(palette, '--tk-'), ...TAPE_VARS });
+// Exported for /lecture's print view, which is always on paper.
+export const vars = (palette) => ({ ...toVars(palette, '--tk-'), ...TAPE_VARS });
 
 export default function useInkMode() {
   const [ink, setInk] = useState(() => document.documentElement.dataset.theme === 'dark');

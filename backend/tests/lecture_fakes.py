@@ -129,8 +129,8 @@ PLAN = {
     "scheduled_start": "2026-12-03T10:00:00+05:30",
     "scheduled_end": "2026-12-03T10:05:00+05:30",
     "topics": [
-        {"name": "First law", "planned_minutes": 2},
-        {"name": "Second law", "planned_minutes": 2},
+        {"name": "First law"},
+        {"name": "Second law", "scope_note": "only the definition today"},
     ],
 }
 
@@ -187,10 +187,13 @@ def _as_format(planar: np.ndarray, fmt: str) -> np.ndarray:
 # --- valid model replies for the three analysis stages ------------------------
 
 
-def structure(labels: dict[int, int], pairs: list[dict] = ()) -> str:
-    """Stage 1: {segment id: topic idx}, and Q&A pairs as given."""
+def structure(
+    labels: dict[int, int], pairs: list[dict] = (), new_topics: list[str] = ()
+) -> str:
+    """Stage 1: {segment id: topic idx}, Q&A pairs and new topics as given."""
     return json.dumps(
         {
+            "new_topics": list(new_topics),
             "labels": [{"segment_id": k, "topic_idx": v} for k, v in labels.items()],
             "qa_pairs": list(pairs),
             "addressed_open_items": [],
@@ -208,18 +211,17 @@ def pair(question: list[int], answer: list[int], outcome: str, topic: int) -> di
 
 
 def judgement(
-    suggested: float = 1.0,
-    points: list[tuple[str, list[int]]] = (),
+    concepts: list[tuple[str, str, list[int]]] = (("an example", "not_covered", []),),
     verdicts: list[tuple[list[int], str]] = (),
+    tips: list[str] = ("tip one",),
 ) -> str:
-    """Stage 2 for one topic: covered points and verdicts as given."""
+    """Stage 2 for one topic: concepts (name, status, ids) and verdicts."""
     return json.dumps(
         {
-            "difficulty_for_audience": "medium",
-            "suggested_minutes": suggested,
-            "depth": {"score": 3, "reason": "explained once, no example"},
-            "covered_points": [{"point": p, "segment_ids": ids} for p, ids in points],
-            "missing_points": ["a worked example"],
+            "concepts": [
+                {"concept": c, "status": status, "segment_ids": ids}
+                for c, status, ids in concepts
+            ],
             "qa_verdicts": [
                 {
                     "question_segment_ids": ids,
@@ -229,7 +231,7 @@ def judgement(
                 }
                 for ids, verdict in verdicts
             ],
-            "improvement_tips": ["tip one", "tip two"],
+            "improvement_tips": list(tips),
         }
     )
 
@@ -242,6 +244,6 @@ def notes(points: list[tuple[int, str, list[int]]] = ()) -> str:
                 {"topic_idx": t, "point": p, "segment_ids": ids} for t, p, ids in points
             ],
             "strengths": ["clear start", "good pace"],
-            "improvements": ["add an example"],
+            "top_improvements": ["add an example"],
         }
     )

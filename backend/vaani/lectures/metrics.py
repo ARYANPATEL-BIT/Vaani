@@ -81,18 +81,18 @@ def dead_time(segments: list[dict], dead_time_s: float) -> list[dict]:
 
 
 def topic_minutes(
-    topics: list[dict],
-    labels: dict[int, int],
-    segments: list[dict],
-    cfg: LectureSettings,
-) -> tuple[list[dict], dict, float]:
-    """Minutes per planned topic, coverage, and off-topic minutes.
+    topics: list[dict], labels: dict[int, int], segments: list[dict]
+) -> tuple[list[dict], float]:
+    """Minutes and share of the session per topic, and off-topic minutes.
 
-    `labels` maps segment id -> topic idx (-1 off-topic). A segment the
-    model left unlabelled counts as off-topic. A topic's minutes are the sum
-    of its segments' durations (speech time, not wall-clock time between
-    them). Its share of the session is those minutes over the session's
-    length, first speech to last (timing's actual_minutes), as a percentage.
+    `topics`: the planned ones, then the ones stage 1 discovered, each
+    {idx, name, scope_note, discovered}. `labels` maps segment id -> topic idx (-1 off
+    topic). A segment the model left unlabelled counts as off topic. A
+    topic's minutes are the sum of its segments' durations (speech time, not
+    wall-clock time between them). Its share of the session is those
+    minutes over the session's length, first speech to last (timing's
+    actual_minutes), as a percentage. There is no "planned" to compare with:
+    a plan says which topics, not how long each should take.
     """
     session_ms = segments[-1]["end_ms"] - segments[0]["start_ms"] if segments else 0
     spent = {t["idx"]: 0 for t in topics}
@@ -106,40 +106,34 @@ def topic_minutes(
             ids[idx].append(segment["id"])
         else:
             off_topic_ms += duration
-    rows = []
-    for t in topics:
-        actual = minutes(spent[t["idx"]])
-        planned = t["planned_minutes"]
-        # Worded as what the recording shows, never as a verdict on the
-        # teacher: a topic taught where the microphone heard nothing clearly
-        # is "not found in the recording", not "missed".
-        if actual >= cfg.coverage_ratio * planned:
-            status = "found"
-        elif actual < cfg.missed_ratio * planned:
-            status = "not_found_in_recording"
-        else:
-            status = "partly_found"
-        rows.append(
-            {
-                "idx": t["idx"],
-                "name": t["name"],
-                "planned_minutes": planned,
-                "actual_minutes": actual,
-                "share_of_session_pct": (
-                    round(100 * spent[t["idx"]] / session_ms, 1) if session_ms else 0.0
-                ),
-                "status": status,
-                "segment_ids": ids[t["idx"]],
-            }
-        )
-    coverage = {
-        "found": sum(r["status"] == "found" for r in rows),
-        "total": len(rows),
-        "not_found": [
-            r["name"] for r in rows if r["status"] == "not_found_in_recording"
-        ],
-    }
-    return rows, coverage, minutes(off_topic_ms)
+    rows = [
+        {
+            "idx": t["idx"],
+            "name": t["name"],
+            "discovered": t["discovered"],
+            "scope_note": t["scope_note"],  # the plan's, carried for the reader
+            "actual_minutes": minutes(spent[t["idx"]]),
+            "share_of_session_pct": (
+                round(100 * spent[t["idx"]] / session_ms, 1) if session_ms else 0.0
+            ),
+            "segment_ids": ids[t["idx"]],
+        }
+        for t in topics
+    ]
+    return rows, minutes(off_topic_ms)
+
+
+def not_found(rows: list[dict], questions: list[dict]) -> list[str]:
+    """Planned topics the recording shows nothing of: no segment labelled
+    with them and no question about them. Worded as what the recording
+    shows, never as a verdict on the teacher: a topic taught where the
+    microphone heard nothing clearly is "not found in the recording"."""
+    asked = {q["topic_idx"] for q in questions}
+    return [
+        r["name"]
+        for r in rows
+        if not r["discovered"] and not r["segment_ids"] and r["idx"] not in asked
+    ]
 
 
 def timeline(
@@ -229,7 +223,8 @@ def check_labels(
 ) -> tuple[dict[int, int], int]:
     """Evidence check for topic labels: keep (segment_id, topic_idx) pairs
     whose id is in this window and whose idx is a topic or -1. Returns the
-    kept labels and how many were dropped."""
+    kept labels and how many were dropped. topic_count: planned topics plus
+    the ones discovered so far."""
     kept = {
         sid: idx for sid, idx in raw if sid in window_ids and -1 <= idx < topic_count
     }
@@ -239,7 +234,7 @@ def check_labels(
 def check_question(q: QaPair, window_ids: set[int], topic_count: int) -> bool:
     """Evidence check for one Q&A pair: it must point at segments of this
     window, an answered or deferred one must point at its answer, and its
-    topic must be a planned one or -1."""
+    topic must be a topic of this lecture (planned or discovered) or -1."""
     if not q.question_segment_ids or not -1 <= q.topic_idx < topic_count:
         return False
     if q.outcome != "no_answer" and not q.answer_segment_ids:

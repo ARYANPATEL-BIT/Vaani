@@ -9,12 +9,15 @@
 # lecture: the audio file (webm, wav, mp3 or m4a), relative to THIS file.
 lecture: recordings/class9a_physics_2026-12-01.m4a
 
-# plan: the topics as planned for this class, "<topic> | <planned minutes>",
-# exactly as you would type them into the lecture form.
+# scheduled: how long the class was scheduled for, in minutes (optional, 60).
+scheduled: 50
+
+# plan: the topics as typed into the lecture form, one a line. A topic with a
+# "today's scope" note: "<topic> | scope: <the note>".
 plan:
-  Integration by parts | 20
-  Substitution | 15
-  Partial fractions | 10
+  Integration by parts
+  Substitution
+  Partial fractions | scope: only the idea today, the methods next class
 
 # truth: one line per plan topic, same names. "about <n> min" is how long the
 # teacher actually spent on it (a decimal is fine: about 7.5 min), counting
@@ -30,6 +33,13 @@ truth:
 # is when the question starts, counted from the start of the recording
 # (minutes may pass 59: 75:10). deferred = the answer was postponed
 # ("I'll tell you tomorrow", "kal batayenge").
+# not covered (optional): concepts this audience needed that the teacher did
+# not teach, "<topic>: <concept>", one a line. A taught topic with no line
+# here counts as fully covered: the report must then say it needed no more
+# time. A concept the scope note leaves for later does not go here.
+not covered:
+  Substitution: choosing the substitution from the integrand
+
 questions:
   12:40 why do we pick u as the log -> answered
   31:05 does this work for definite integrals -> deferred

@@ -77,15 +77,15 @@
   display: inline-block; font-size: 9.5px; padding: 4px 9px; border-radius: 999px; white-space: nowrap;
   border: 1.5px solid var(--tk-text); text-align: center;
 }
-.lc .lc-chip-ready, .lc .lc-chip-found, .lc .lc-chip-answer_found, .lc .lc-chip-closed {
+.lc .lc-chip-ready, .lc .lc-chip-answer_found, .lc .lc-chip-closed {
   background: var(--tk-text); color: var(--tk-bg);
 }
-.lc .lc-chip-failed, .lc .lc-chip-not_found_in_recording, .lc .lc-chip-no_answer_found {
+.lc .lc-chip-failed, .lc .lc-chip-no_answer_found {
   background: var(--tk-red); color: var(--tk-onRed); border-color: var(--tk-red);
 }
 .lc .lc-chip-processing { color: var(--tk-redText); border-color: var(--tk-red); }
 .lc .lc-chip-recording { color: var(--tk-muted); border-color: var(--tk-muted); }
-.lc .lc-chip-partly_found, .lc .lc-chip-deferred, .lc .lc-chip-open { border-style: dashed; }
+.lc .lc-chip-deferred, .lc .lc-chip-open { border-style: dashed; }
 .lc .lc-chip-wrap { display: inline-flex; align-items: center; gap: 4px; }
 .lc .lc-chip-reel { width: 14px; height: 14px; }
 

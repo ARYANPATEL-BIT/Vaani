@@ -1,0 +1,31 @@
+/* lecturePrint.css -- the report's print view (PrintReport.jsx), used by
+   "Download (PDF)". On screen: a plain centred document with two buttons on
+   top. In print: a white page, no buttons, no animation, and each AI
+   section (class summary, feedback) starting on a new page. The section
+   components keep their report-page classes; only what differs is here. */
+
+/* .tk is a fixed, full-window frame for the On Air pages; a document must
+   scroll and flow onto several pages instead. */
+.tk.lc-print { position: static; display: block; overflow: visible; min-height: 100vh; }
+.lc.lc-print .lc-pr-bar { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 24px 0; }
+.lc.lc-print .lc-pr-page {
+  max-width: 820px; margin: 0 auto; padding: 16px 24px 40px;
+  display: flex; flex-direction: column; gap: 24px;
+}
+.lc.lc-print .lc-pr-head { display: flex; flex-direction: column; gap: 8px; }
+.lc.lc-print .lc-pr-head p { margin: 0; }
+.lc.lc-print .lc-h1 { font-size: 56px; line-height: 0.95; }
+.lc.lc-print .lc-pr-foot { margin: 0; padding-top: 12px; border-top: 1.5px solid var(--tk-line); font-size: 10px; }
+/* Bars appear at once: a print is a still picture. */
+.lc.lc-print .lc-grow { animation: none; }
+
+@media print {
+  @page { margin: 16mm; }
+  html, body { background: #ffffff; }
+  .lc.lc-print .lc-pr-bar { display: none; }
+  .lc.lc-print .lc-pr-page { max-width: none; padding: 0; }
+  .lc.lc-print .lc-pr-break { break-before: page; }
+  /* A row (a concept, a question with its answer) is never cut in two. */
+  .lc.lc-print .lc-item, .lc.lc-print .lc-card-red { break-inside: avoid; }
+  .lc.lc-print .lc-h2, .lc.lc-print .lc-h3 { break-after: avoid; }
+}

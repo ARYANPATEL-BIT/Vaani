@@ -3,14 +3,14 @@
  * lecture.test.js -- the pure logic of lecture mode, on the REAL modules.
  * No server, no browser. Run with:  node frontend/src/lecture/lecture.test.js
  *
- * Covers: timestamp formatting; form validation, the request body, the
- * planned-minutes bar and the error summary; the chunk retry queue and its
+ * Covers: timestamp formatting; form validation (topics without minutes,
+ * today's scope, expectations), the request body and the error summary; the chunk retry queue and its
  * per-chunk states; the API calls with a fake fetch and a fake
  * XMLHttpRequest. The report view and tape strip are in lectureReport.test.js.
  */
 
 import { formatClock, formatHourMinute, formatMinutes, formatTimestamp, formatWhen } from './timeFormat.js';
-import { emptyForm, errorSummary, planDateNote, plannedMinutes, toPayload, topicNameWarning, validateLecture } from './lectureForm.js';
+import { emptyForm, errorSummary, planDateNote, toPayload, topicNameWarning, validateLecture } from './lectureForm.js';
 import { isWakeLockSupported, keepAwake } from './wakeLock.js';
 import { createChunkQueue } from './chunkQueue.js';
 import { OFFLINE, createLecture, postChunk, uploadRecording } from './lectureApi.js';
@@ -22,9 +22,9 @@ function assert(description, condition) {
   else { failed += 1; console.log(`  FAIL ${description}`); }
 }
 
-// The app passes config.js LECTURE_MAX_SPAN_MIN (180); the tests pass the same.
-const MAX = 180;
-const check = (form) => validateLecture(form, { maxSpanMin: MAX });
+// The app passes config.js's LECTURE_MAX_* values; the tests pass the same.
+const LIMITS = { maxSpanMin: 180, maxTopics: 12, maxExpectations: 1000, maxScope: 300 };
+const check = (form) => validateLecture(form, LIMITS);
 
 // --- time formatting ---
 assert('0 ms is 00:00', formatTimestamp(0) === '00:00');
@@ -44,8 +44,8 @@ assert('hour and minute', formatHourMinute('2026-12-03T09:05') === '09:05');
 
 // --- form validation ---
 const good = {
-  title: 'Newton', subject: 'Physics', audience: 'Class 9', start: '2026-12-03T10:00',
-  end: '2026-12-03T10:05', topics: [{ name: 'First law', minutes: '2' }], consent: true,
+  title: 'Newton', subject: 'Physics', audience: 'Class 9', expectations: 'explain and apply the laws',
+  start: '2026-12-03T10:00', end: '2026-12-03T10:05', topics: [{ name: 'First law', scope: '' }], consent: true,
 };
 assert('a good form is valid', check(good).valid);
 {
@@ -80,19 +80,25 @@ assert('blank title is refused', check({ ...good, title: '  ' }).errors.title);
 assert('end before start is refused', check({ ...good, end: '2026-12-03T09:00' }).errors.end);
 assert('end equal to start is refused', check({ ...good, end: good.start }).errors.end);
 assert('no topics is refused', check({ ...good, topics: [] }).errors.topics);
-const rows = check({ ...good, topics: [{ name: '', minutes: '0' }, { name: 'ok', minutes: '5' }] }).errors.rows;
-assert('row errors are per row', rows[0].name && rows[0].minutes && !rows[1].name && !rows[1].minutes);
-assert('minutes "abc" is refused', check({ ...good, topics: [{ name: 'a', minutes: 'abc' }] }).errors.rows[0].minutes);
-const payload = toPayload({ ...good, title: ' Newton ' });
-assert('payload trims and renames fields',
-  payload.title === 'Newton' && payload.scheduled_start === good.start
-  && payload.topics[0].planned_minutes === 2 && payload.topics[0].name === 'First law');
-
-const bar = plannedMinutes({ ...good, end: '2026-12-03T10:50', topics: [{ minutes: '12' }, { minutes: '' }, { minutes: '5' }] });
-assert('planned minutes skip empty rows; scheduled is end - start', bar.planned === 17 && bar.scheduled === 50);
-assert('no scheduled length before both times are picked', plannedMinutes({ ...good, end: '' }).scheduled === null);
+const long = 'x'.repeat(301);
+const rows = check({ ...good, topics: [{ name: '', scope: long }, { name: 'ok', scope: 'only the idea today' }] }).errors.rows;
+assert('row errors are per row: a name, and a scope over 300', rows[0].name && rows[0].scope && !rows[1].name && !rows[1].scope);
+assert('a topic needs no minutes: name only is valid', check({ ...good, topics: [{ name: 'First law', scope: '' }] }).valid);
+assert('a 300-character scope is allowed', check({ ...good, topics: [{ name: 'a', scope: 'y'.repeat(300) }] }).valid);
+assert('at most 12 topics', check({ ...good, topics: Array.from({ length: 13 }, () => ({ name: 'a', scope: '' })) }).errors.topics === 'At most 12 topics.'
+  && check({ ...good, topics: Array.from({ length: 12 }, () => ({ name: 'a', scope: '' })) }).valid);
+assert('expectations are optional: empty is valid', check({ ...good, expectations: ' ' }).valid);
+assert('expectations over 1000 characters are refused', check({ ...good, expectations: 'e'.repeat(1001) }).errors.expectations);
+assert('a fresh form has one empty topic, no minutes', JSON.stringify(emptyForm().topics) === '[{"name":"","scope":""}]');
+const payload = toPayload({ ...good, title: ' Newton ', topics: [{ name: ' First law ', scope: ' only the definition ' }] });
+assert('payload trims, adds purpose and expectations, sends scope_note',
+  payload.title === 'Newton' && payload.scheduled_start === good.start && payload.purpose === 'classroom'
+  && payload.expectations === 'explain and apply the laws'
+  && JSON.stringify(payload.topics) === '[{"name":"First law","scope_note":"only the definition"}]');
+assert('no planned minutes anywhere in the body', !JSON.stringify(payload).includes('minutes'));
 assert('error summary names the field and the row',
-  errorSummary({ rows: [{}, {}, {}, { minutes: 'x' }] }) === '1 thing to fix: topic 04 minutes');
+  errorSummary({ rows: [{}, {}, {}, { scope: 'x' }] }) === '1 thing to fix: topic 04 scope');
+assert('error summary names expectations', errorSummary({ expectations: 'x' }) === '1 thing to fix: expectations');
 assert('error summary counts several', errorSummary({ title: 'x', consent: 'y' }) === '2 things to fix: title, consent');
 assert('no errors, no summary', errorSummary({}) === '');
 
@@ -203,8 +209,8 @@ assert('1 word: warning', topicNameWarning('Inertia', 3) === 'Under 3 words. Nam
 assert('2 words: warning', topicNameWarning('  First   law ', 3) !== null);
 assert("3 words: none (\"Newton's first law\")", topicNameWarning("Newton's first law", 3) === null);
 assert('empty: none (that is the error\'s job)', topicNameWarning('   ', 3) === null);
-const shortTopic = { ...good, topics: [{ name: 'Inertia', minutes: '10' }] };
-assert('a short topic name still validates', validateLecture(shortTopic, { maxSpanMin: 180 }).valid === true);
+const shortTopic = { ...good, topics: [{ name: 'Inertia', scope: '' }] };
+assert('a short topic name still validates', check(shortTopic).valid === true);
 
 // --- the screen wake lock (fakes for navigator and document) ---
 function fakeDoc() {

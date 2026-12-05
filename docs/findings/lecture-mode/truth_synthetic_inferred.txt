@@ -1,0 +1,26 @@
+# The synthetic lecture (backend/scripts/make_lecture_audio.py), labelled from
+# its own ground truth, backend/tests/fixtures/synthetic_lecture.json.
+# first law: teaching lines 18.4-73.4 s plus the friction question and its
+# answer (74.9-91.7 s), about 1.1 min of audio; second law 93.2-145.5 s, about
+# 0.8 min. The third law is only named in the deferral, never taught, and the
+# plan says so: its scope note puts the full topic in the next class.
+# Expectations are left out on purpose: the report infers them (feat/observe-ui).
+#
+# Not covered: none listed. The script defines both laws, gives everyday
+# examples, the unit (newton) and a worked calculation for the second, which
+# is "explain and apply" at class 9 level. A reader who judges otherwise
+# (e.g. momentum for the second law) adds a "not covered:" line.
+lecture: ../../../backend/tests/fixtures/synthetic_lecture.webm
+audience: class 9 physics
+scheduled: 3
+plan:
+  Newton's first law
+  Newton's second law
+  Newton's third law | scope: only mention today, full topic next class
+truth:
+  Newton's first law: about 1.1 min
+  Newton's second law: about 0.8 min
+  Newton's third law: not taught
+questions:
+  01:15 is friction also an external force -> answered
+  02:27 how do rockets move in space -> deferred

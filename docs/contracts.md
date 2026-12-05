@@ -518,7 +518,7 @@ Notes:
 
 ---
 
-## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.3 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis; backend only)
+## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.4 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui)
 
 Vaani Observe (lecture mode in the code) listens to a session and reports on it
 against its plan; the agent never speaks. Design: `docs/design/lecture-mode-lld.md`. Served by the backend
@@ -543,28 +543,31 @@ timezone` (`Asia/Kolkata`); times are returned with their offset.
 
 | Route | Request | Success | Errors |
 |---|---|---|---|
-| `POST /api/lectures` | JSON `{ "title", "subject", "purpose", "audience", "expectations", "scheduled_start", "scheduled_end", "topics": [{ "name", "planned_minutes" (> 0) }] }`. `purpose`: `"classroom"` (the only value today; anything else gets FastAPI's 422). `audience` and `expectations`: non-empty free text, `expectations` at most `[lecture] max_expectations_chars` (1000). One to `[lecture] max_topics` (12) topics | `201 { "id" }`, status `recording` | `422 LECTURE_BAD_PLAN` (end not after start, more than `max_topics` topics, or `expectations` too long) |
+| `POST /api/lectures` | JSON `{ "title", "subject", "purpose", "audience", "expectations", "scheduled_start", "scheduled_end", "topics": [{ "name", "scope_note" (optional) }] }`. `purpose`: `"classroom"` (the only value today; anything else gets FastAPI's 422). `audience`: non-empty free text. `expectations`: optional free text (`""` or left out), at most `[lecture] max_expectations_chars` (1000); empty, the analysis infers them (see the report's `expectations`). One to `[lecture] max_topics` (12) topics. `scope_note`: what part of the topic this session covers ("only the introduction today, the rest next class"), `""` when absent, at most `[lecture] max_scope_note_chars` (300). A topic has no planned minutes | `201 { "id" }`, status `recording` | `422 LECTURE_BAD_PLAN` (end not after start, more than `max_topics` topics, `expectations` or a `scope_note` too long) |
 | `POST /api/lectures/{id}/upload?recording_started_at=` | the whole recording as the raw request body (not multipart; any `Content-Type`): webm/opus, wav, mp3 or m4a. `recording_started_at` (optional): wall clock at the recording's first sample | `202 { "chunks", "duration_ms" }`; split into chunks and queued. Each chunk is cut in a pause (`[lecture] split_min_pause_ms` without speech) after `chunk_seconds` (30), never longer than `max_chunk_seconds` (45): with no pause by then, it is cut there | `409 LECTURE_CONFLICT` (not `recording`, or audio already sent); `413 LECTURE_TOO_LONG` (over `max_upload_mb` or `max_lecture_minutes`); `422 LECTURE_BAD_AUDIO` (empty, or not decodable) |
 | `POST /api/lectures/{id}/chunks?seq=&offset_ms=&recording_started_at=` | one chunk as the raw body. **Each chunk must be a complete, decodable file** (a WAV, or a whole webm with its header): MediaRecorder's timeslice blobs after the first are not. `seq` from 0, `offset_ms` where it starts in the lecture | `202 { "seq", "duplicate" }`; a `seq` already received is ignored and answers `duplicate: true` | `409 LECTURE_CONFLICT` (not `recording`); `413 LECTURE_TOO_LONG` (`offset_ms` past `max_lecture_minutes`, or body over `max_upload_mb`); `422 LECTURE_BAD_AUDIO` (empty body). A chunk that does not decode is not refused here: it fails in the background and is reported as a gap |
 | `POST /api/lectures/{id}/finish` | no body | `202 { "status": "processing" }`; analysis starts once every chunk is done or failed | `409 LECTURE_NOT_READY` (no audio yet); `409 LECTURE_CONFLICT` (already finished) |
 | `GET /api/lectures` | the cookie | `200 [{ "id", "title", "subject", "purpose", "audience", "status", "scheduled_start", "created_at" }]`, newest first | none |
-| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "purpose", "audience", "expectations", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "planned_minutes" }], "chunks": { "queued", "done", "failed" }, "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready` | `404 LECTURE_NOT_FOUND` |
+| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "purpose", "audience", "expectations", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "scope_note" }], "chunks": { "queued", "done", "failed" }, "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready` | `404 LECTURE_NOT_FOUND` |
 | `GET /api/lectures/{id}/transcript` | the cookie | `200 [{ "id", "start_ms", "end_ms", "text", "language", "loudness_db" }]` in time order; grows while chunks are transcribed | `404 LECTURE_NOT_FOUND` |
+| `GET /api/lectures/{id}/summary.md` | the cookie | `200`, `text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="<title slug>-<date>.md"`: the whole report v3 as Markdown, built in code from the stored report (no model request): title, date, audience, timing, minutes per topic, class summary, Q&A with the teacher's answers, educator feedback, and the closing line "AI assessment, check against the transcript." | `404 LECTURE_NOT_FOUND`; `409 LECTURE_NOT_READY` (no report yet, or a report older than version 3) |
 | `DELETE /api/lectures/{id}` | no body | `200 { "deleted": true }`: plan, chunks, transcript, report and any audio left | `404 LECTURE_NOT_FOUND` |
 
-**The report** (`report` above), version 2. Three sections. `measured` is computed
-by the server's code from the transcript and from the topic and question structure the
-model finds (stage 1). `ai_assessment` is the model's opinion (stages 2 and 3). `notes`
-holds the model's key points and a Q&A list copied from the transcript. **Every object
-the model wrote carries `"ai_generated": true`**; show those as AI assessment. The
-entries of `notes.qa` carry `"ai_generated": false`: their words are the transcript's. Times are ms from the recording's first sample. A segment `id` is the
-evidence reference: the UI shows quotes from the transcript by id, never the model's
-text.
+**The report** (`report` above), version 3. Three sections. `measured` is computed
+by the server's code from the transcript and from the structure the model finds
+(stage 1: which topic each segment is, the Q&A pairs, topics taught that are not in
+the plan). `class_summary` and `educator_feedback` hold the model's checked opinions
+(stages 2 and 3), arranged by code. **Every object the model wrote carries
+`"ai_generated": true`**; show those as AI assessment. Entries whose words are copied
+from the transcript (`class_summary.qa`, `educator_feedback.deferred_questions`)
+carry `"ai_generated": false`. Times are ms from the recording's first sample. A
+segment `id` is the evidence reference.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "note": "only speech the microphone picked up clearly is analysed",
+  "expectations": { "text" (or null), "source": "user" | "ai_inferred", "ai_generated" },
   "measured": {
     "timing": { "scheduled_start", "scheduled_end", "scheduled_minutes", "first_speech_ms",
                 "actual_start" (null if recording_started_at is unknown),
@@ -573,10 +576,8 @@ text.
     "timeline": [{ "kind": "speech", "start_ms", "end_ms", "topic_idx", "segment_ids": [] }
                | { "kind": "pause", "start_ms", "end_ms" }],
     "pauses": { "min_s", "count", "total_minutes" },
-    "topics": [{ "idx", "name", "planned_minutes", "actual_minutes", "share_of_session_pct",
-                 "status": "found" | "partly_found" | "not_found_in_recording",
-                 "segment_ids": [] }],
-    "coverage": { "found", "total", "not_found": ["<topic name>"] },
+    "topics": [{ "idx", "name", "discovered", "scope_note", "actual_minutes",
+                 "share_of_session_pct", "segment_ids": [] }],
     "off_topic_minutes": 0.4,
     "questions": [{ "outcome": "answer_found" | "deferred" | "no_answer_found", "topic_idx",
                     "question_segment_ids": [], "answer_segment_ids": [], "at_ms" }],
@@ -585,78 +586,101 @@ text.
     "raised_voice": [{ "segment_id", "at_ms", "db_over_median" }],
     "gaps_not_transcribed": [{ "start_ms", "end_ms" }]
   },
-  "ai_assessment": {
-    "topics": [{ "idx", "name", "difficulty_for_audience": "easy" | "medium" | "hard",
-                 "suggested_minutes", "actual_minutes",
-                 "time_mismatch": "too_short" | "too_long" | null,
-                 "depth_score" (1-5), "depth_reason",
-                 "covered_points": [{ "point", "segment_ids": [], "ai_generated": true }],
-                 "missing_points": ["..."], "improvement_tips": ["..."],
-                 "ai_generated": true }],
-    "not_found_in_recording": ["<topic name>"],
-    "assessment_unavailable": ["<topic name>"],
-    "qa_verdicts": [{ "question_segment_ids": [], "at_ms", "topic_idx",
-                      "verdict": "correct" | "partly_correct" | "incorrect" | "deferred" | "not_answered",
-                      "explanation", "complete_answer_should_include", "ai_generated": true }],
-    "overall": { "strengths": ["..."], "improvements": ["..."], "ai_generated": true } | null
-  },
-  "notes": {
-    "key_points": [{ "topic_idx", "topic", "point", "segment_ids": [], "ai_generated": true }],
+  "class_summary": {
+    "topics": [{ "idx", "name", "discovered", "scope_note", "actual_minutes",
+                 "concepts": [{ "concept", "status": "covered" | "not_covered"
+                                | "planned_for_later" | "unverified",
+                                "segment_ids": [], "ai_generated": true }],
+                 "needs_more_time", "ai_generated": true }],
     "topics_not_found": ["<topic name>"],
-    "key_points" is null when stage 3 failed,
-    "qa": [{ "question_segment_ids": [], "question", "answer_segment_ids": [],
-             "answer" (or null), "verdict" (or null), "ai_generated": false }]
+    "assessment_unavailable": ["<topic name>"],
+    "key_points": [{ "topic_idx", "topic", "point", "segment_ids": [], "ai_generated": true }]
+                  | null,
+    "qa": [{ "question_segment_ids": [], "at_ms", "topic_idx", "outcome", "question",
+             "answer_segment_ids": [], "answer" (or null), "verdict" (or null),
+             "ai_generated": false }]
+  },
+  "educator_feedback": {
+    "needs_more_time": [{ "idx", "name", "not_covered": ["<concept>"], "ai_generated": true }],
+    "answers_to_improve": [{ "question_segment_ids": [], "at_ms", "question",
+                             "answer_segment_ids": [], "answer", "verdict":
+                             "partly_correct" | "incorrect", "explanation",
+                             "complete_answer_should_include", "ai_generated": true }],
+    "deferred_questions": [{ "question_segment_ids": [], "at_ms", "question",
+                             "answer_segment_ids": [], "answer", "ai_generated": false }],
+    "improvement_tips": [{ "topic_idx", "topic", "tip", "ai_generated": true }],
+    "overall": { "strengths": ["..."], "top_improvements": ["..."], "ai_generated": true }
+               | null
   },
   "llm_calls": 5,
   "dropped_findings": 0,
-  "errors": { "structure" | "assessment.<topic idx>" | "notes": "<why it is missing>" }
+  "unverified_concepts": 0,
+  "errors": { "structure" | "expectations" | "assessment.<topic idx>" | "notes": "<why it is missing>" }
 }
 ```
 
-- Status words say what was found in the recording, never a verdict on the teacher:
-  a topic taught where the microphone heard nothing clearly is
-  `not_found_in_recording`. Show `note` with every report.
-- `measured.topics[].status`: `found` at `actual_minutes` >= `[lecture] coverage_ratio`
-  x planned, `not_found_in_recording` below `missed_ratio` x planned, else
-  `partly_found`. `coverage.not_found` lists the `not_found_in_recording` topics.
-  `share_of_session_pct` is the topic's speech over `timing.actual_minutes`.
+- **Expectations.** The one bar every topic is judged against. Typed by the owner:
+  `source` `"user"`, `ai_generated` false. Left empty: one model request after stage 1
+  and before stage 2 infers them from the plan only (title, subject, audience, planned
+  topics and scope notes; never the transcript), cut at a word to about `[lecture]
+  inferred_expectations_max_chars` (600): `source` `"ai_inferred"`, `ai_generated` true.
+  Show these as "Expectations (AI-inferred)". `text` is null when that request failed
+  twice (`errors.expectations` says why; the judges were then told to infer a sensible
+  bar each) or when stage 1 failed (nothing was judged).
+- **Topics.** `measured.topics` lists the plan's topics (`discovered: false`, in plan
+  order), then the topics stage 1 found taught that are not in the plan
+  (`discovered: true`, `scope_note` `""`), numbered after them. Show a discovered topic
+  as "taught, not in the plan". A discovered topic is kept only with at least
+  `[lecture] discovered_min_minutes` (1.0) of speech; a shorter one stays off topic.
+  `actual_minutes` is the topic's speech time; `share_of_session_pct` is it over
+  `timing.actual_minutes`. There are no planned minutes, statuses or coverage counts.
+- **Not found.** `class_summary.topics_not_found`: plan topics with no segment and no
+  question in the recording. Worded as what the recording shows, never as a verdict
+  on the teacher. They get no model request.
+- **Concepts.** Stage 2 lists, per topic with segments, the concepts that topic should
+  include for this audience and expectations. `covered` cites the segments that teach
+  it. `planned_for_later` is kept only when the topic has a `scope_note` (else it
+  becomes `not_covered`). A `covered` concept citing no segment, or one outside its
+  topic's request, becomes `unverified` with no ids, and is counted in
+  `unverified_concepts`.
+- **needs_more_time** is set by code, never by the model: true exactly when at least one
+  concept is `not_covered` (`planned_for_later` and `unverified` do not count).
+  `educator_feedback.needs_more_time` lists those topics with exactly their
+  `not_covered` concepts. For any other topic, show no time comment at all.
+- **Q&A.** `class_summary.qa`: one entry per `measured.questions` entry, in time order.
+  `question` and `answer` are the segments' text, joined, from the transcript, never a
+  model summary; `answer` is cut at the last word before `[lecture]
+  answer_excerpt_chars` (300) characters, with `...` after it, and is null when no
+  answer segment was found. `verdict` is stage 2's (an AI opinion), null when that
+  question's topic was not judged (off topic, not found, or its request failed).
+  `answers_to_improve` holds the `partly_correct` and `incorrect` ones, with why and what
+  a complete answer includes; `deferred_questions` the ones stage 1 found deferred.
 - `timeline`: the session in order. A `pause` is a gap of at least `[lecture]
   pause_s` (20 s) between segments; a `speech` block is a run with no pause and one
   topic (`topic_idx` -1 is off topic; null when stage 1 failed). `dead_time` keeps its
   own, longer threshold (`dead_time_s`).
-- `questions` are in time order, one per question. `topic_idx` is the topic the
-  question is about, or -1.
-- `ai_assessment.topics` holds only topics the model judged. A topic with no segments
-  gets no model request and is listed in `not_found_in_recording`; a topic whose request
-  failed twice is listed in `assessment_unavailable` (and in `errors`).
-  `time_mismatch` is computed by code, never by the model: `too_short` when
-  `actual_minutes` is under (1 - `[lecture] mismatch_ratio`) x `suggested_minutes`,
-  `too_long` when over (1 + ratio) x it.
-- Evidence: every `segment_ids` / `question_segment_ids` in `ai_assessment` and `notes`
-  names segments of this lecture's transcript. A model claim citing anything else is
-  dropped and counted in `dropped_findings`.
-- `notes.qa`: one entry per `measured.questions` entry, in time order. `question` is the
-  question segments' text and `answer` the answer segments' text, joined, from the
-  transcript, never a model summary; `answer` is cut at the last word before `[lecture]
-  answer_excerpt_chars` (300) characters, with `...` after it, and is null when no
-  answer segment was found. `verdict` is the matching `ai_assessment.qa_verdicts`
-  entry's (an AI opinion), null when that question's topic was not judged.
-- When stage 1 fails: `measured.topics`, `coverage`, `off_topic_minutes`, `questions`
-  and `open_items` are null, the timeline has no topics, and `ai_assessment` and
-  `notes` are null. When stage 3 fails: `notes.key_points` and `ai_assessment.overall`
-  are null; `notes.qa` and `notes.topics_not_found` are still there.
-  `errors` names each failure; it is `{}` when nothing failed.
-- `llm_calls`: model requests this report cost, retries included. At most 2 + the
-  number of topics with segments, plus one retry each, when the transcript fits in one
-  stage 1 request (`[lecture] stage1_max_tokens`); a longer one costs one stage 1
-  request per window instead of one.
+- **Failures.** When stage 1 fails: `measured.topics`, `off_topic_minutes`, `questions`
+  and `open_items` are null, the timeline has no topics, and `class_summary` and
+  `educator_feedback` are null. A topic whose stage 2 request failed twice is in
+  `assessment_unavailable` (and in `errors`). When stage 3 fails: `key_points` and
+  `overall` are null; everything else is still there. `errors` is `{}` when nothing
+  failed.
+- Evidence: every `segment_ids` / `question_segment_ids` an AI object carries names
+  segments of this lecture's transcript. A label, pair, verdict or key point citing
+  anything else is dropped and counted in `dropped_findings`.
+- `llm_calls`: model requests this report cost, retries included. At most 3 + the
+  number of topics with segments (discovered ones included; 2 + when the owner typed
+  expectations), plus one retry each,
+  when the transcript fits in one stage 1 request (`[lecture] stage1_max_tokens`); a
+  longer one costs one stage 1 request per window instead of one.
 - `raised_voice` is loudness only (`[lecture] loud_db_over_median` dB over the
   lecture's median). Never label it as an emotion.
 - `open_items`: this lecture's deferred questions (`open`), plus open ones carried from
   earlier `ready` lectures of the same owner, subject and audience, `closed` when this
   lecture answered them. `text` is copied from the transcript, never from the model.
-- Reports written before v0.3 (version 1, no `version` field) keep their old shape
-  (v0.2 above in git history); they are not rewritten.
+- Reports written before v0.4 (version 2, or version 1 with no `version` field) keep
+  their old shape (in git history); they are not rewritten, and `summary.md` refuses
+  them. Topics created before v0.4 have `scope_note` `""`.
 
 ---
 
@@ -687,3 +711,4 @@ text.
 | 2026-12-03 | Aryan   | LECTURE API v0.2 (feat/lecture-quality): report `note`; topic `status` `found` / `partly_found` / `not_found_in_recording` (was `covered` / `partial` / `missed`); `coverage` `{ found, total, not_found }` (was `{ covered, total, missed }`); question `outcome` `answer_found` / `deferred` / `no_answer_found` (was `answered` / `deferred` / `not_answered`); questions in time order, one per question across overlapping windows; uploads cut at pauses (30 to 45 s chunks). SHARED PROTOCOL version unchanged |
 | 2026-12-03 | Aryan   | Shared protocol v0.13 (feat/lecture-quality): `user.text`, a finished typed or signed message answered like a spoken turn, barging in like speech; `BAD_MESSAGE` for empty, over `[gateway] max_user_text_chars`, under `min_text_interval_ms` since the last one, or while the user is speaking; §2.10 |
 | 2026-12-05 | Aryan   | LECTURE API v0.3 (feat/observe-analysis), product name Vaani Observe: `POST /api/lectures` requires `purpose` (`"classroom"`) and `expectations` (at most 1000 characters), at most 12 topics (`LECTURE_BAD_PLAN`); `GET` returns them. Report version 2: `measured` (adds `timeline`, `pauses`, `share_of_session_pct`, question `topic_idx`; drops `asked_by`), `ai_assessment` (per-topic judgement, Q&A verdicts, overall) and `notes` (key points; Q&A list with the teacher's answer copied from the transcript, `ai_generated: false`), every model object tagged `ai_generated: true`; `llm_calls`; `errors` keys `structure`, `assessment.<idx>`, `notes`. SHARED PROTOCOL version unchanged |
+| 2026-12-05 | Aryan   | LECTURE API v0.4 (feat/observe-ui), schema v5: topics are `{ name, scope_note }` (at most `max_scope_note_chars`, 300); `planned_minutes` removed from the API, the database (`lecture_topics.scope_note` added, `planned_minutes` dropped) and the report. Report version 3: `measured` (topics with `discovered` and no status; no `coverage`), `class_summary` (concepts covered / not covered / planned for later / unverified, discovered topics, topics not found, key points, Q&A) and `educator_feedback` (needs more time with the missing concepts, answers to improve, deferred questions, tips, strengths and top improvements); `needs_more_time` set by code; `unverified_concepts`. `expectations` optional in `POST /api/lectures`; report `expectations` `{ text, source: user | ai_inferred, ai_generated }`, inferred by one request before stage 2 when empty (error key `expectations`); at most 3 + topics requests. `GET /api/lectures/{id}/summary.md`. SHARED PROTOCOL version unchanged |

@@ -51,6 +51,9 @@ export const getLecture = (id, { fetchFn } = {}) => call(base(id), { method: 'GE
 export const getTranscript = (id, { fetchFn } = {}) => call(`${base(id)}/transcript`, { method: 'GET' }, fetchFn);
 export const finishLecture = (id, { fetchFn } = {}) => call(`${base(id)}/finish`, { method: 'POST' }, fetchFn);
 export const deleteLecture = (id, { fetchFn } = {}) => call(base(id), { method: 'DELETE' }, fetchFn);
+/** The report as Markdown, built by the server in code. A plain link to it
+ *  downloads it: the server answers with Content-Disposition: attachment. */
+export const summaryUrl = (id) => `${base(id)}/summary.md`;
 
 /** One chunk: a COMPLETE audio file as the raw body (not multipart). */
 export function postChunk(id, { seq, offsetMs, blob, recordingStartedAt }, { fetchFn } = {}) {

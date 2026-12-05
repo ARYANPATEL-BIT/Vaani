@@ -33,10 +33,10 @@ STRUCTURE = structure(
     {0: 0, 1: 0, 1000: 1, 1001: -1, 2000: 1, 2001: 9},
     [pair([1000], [1001], "deferred", 1), pair([5555], [], "no_answer", 1)],
 )
-# Stage 2, topic 0 then topic 1. Topic 1's point cites segment 0, which is
-# not one of topic 1's segments: dropped.
-JUDGE_0 = judgement(points=[("what inertia is", [0, 1])])
-JUDGE_1 = judgement(points=[("F = ma", [0])], verdicts=[([1000], "deferred")])
+# Stage 2, topic 0 then topic 1. Topic 1's covered concept cites segment 0,
+# which is not one of topic 1's segments: kept, but marked unverified.
+JUDGE_0 = judgement([("what inertia is", "covered", [0, 1])])
+JUDGE_1 = judgement([("F = ma", "covered", [0])], verdicts=[([1000], "deferred")])
 NOTES = notes([(0, "inertia", [0])])
 
 
@@ -100,19 +100,19 @@ def test_upload_finish_and_the_report(tmp_path) -> None:
     # Clamped to the chunk: it ends where the audio does, at 65 s.
     assert transcript[-1]["end_ms"] == 65000
     report = body["report"]
-    assert report["version"] == 2
+    assert report["version"] == 3
     assert report["errors"] == {}
     assert report["note"] == "only speech the microphone picked up clearly is analysed"
     # 1 structure + 2 topics + 1 notes: the 2 + topics budget, no retries.
     assert len(llm.calls) == report["llm_calls"] == 4
     measured = report["measured"]
     assert [t["segment_ids"] for t in measured["topics"]] == [[0, 1], [1000, 2000]]
-    # 0.1 min of 2 planned: under missed_ratio, worded as what the audio shows.
-    assert {t["status"] for t in measured["topics"]} == {"not_found_in_recording"}
-    assert measured["coverage"]["not_found"] == ["First law", "Second law"]
+    assert [t["actual_minutes"] for t in measured["topics"]] == [0.1, 0.1]
+    assert "planned_minutes" not in measured["topics"][0]
     assert measured["off_topic_minutes"] == 0.1  # 1001 (-1) and 2001 (dropped)
-    # Label for topic 9, pair 5555, topic 1's point citing segment 0.
-    assert report["dropped_findings"] == 3
+    # Label for topic 9 and pair 5555 dropped; topic 1's concept unverified.
+    assert report["dropped_findings"] == 2
+    assert report["unverified_concepts"] == 1
     assert measured["questions"] == [
         {
             "outcome": "deferred",
@@ -124,15 +124,29 @@ def test_upload_finish_and_the_report(tmp_path) -> None:
     ]
     # The open item quotes OUR transcript, not the model.
     assert measured["open_items"][0]["text"] == "call 2 part one"
-    ai = report["ai_assessment"]
-    assert [t["name"] for t in ai["topics"]] == ["First law", "Second law"]
-    assert ai["topics"][1]["covered_points"] == []
-    assert [v["verdict"] for v in ai["qa_verdicts"]] == ["deferred"]
-    assert ai["overall"]["strengths"] == ["clear start", "good pace"]
+    summary = report["class_summary"]
+    assert [t["name"] for t in summary["topics"]] == ["First law", "Second law"]
+    assert summary["topics"][1]["concepts"] == [
+        {
+            "concept": "F = ma",
+            "status": "unverified",
+            "segment_ids": [],
+            "ai_generated": True,
+        }
+    ]
+    assert summary["topics"][1]["scope_note"] == "only the definition today"
+    feedback = report["educator_feedback"]
+    assert feedback["overall"]["strengths"] == ["clear start", "good pace"]
+    assert [q["question"] for q in feedback["deferred_questions"]] == [
+        "call 2 part one"
+    ]
     # The Q&A list is our transcript, not model text: question AND answer.
-    assert report["notes"]["qa"] == [
+    assert summary["qa"] == [
         {
             "question_segment_ids": [1000],
+            "at_ms": 31000,
+            "topic_idx": 1,
+            "outcome": "deferred",
             "question": "call 2 part one",
             "answer_segment_ids": [1001],
             "answer": "call 2 part two",
@@ -249,7 +263,7 @@ def test_an_invalid_structure_is_retried_once_then_the_model_stages_stop(
     assert "Your previous reply was not valid" in llm.calls[1][-1].content
     assert "invalid twice" in report["errors"]["structure"]
     # No structure: nothing to judge, but the code-only facts are still there.
-    assert report["ai_assessment"] is None and report["notes"] is None
+    assert report["class_summary"] is None and report["educator_feedback"] is None
     assert report["measured"]["topics"] is None
     assert [e["kind"] for e in report["measured"]["timeline"]] == ["speech"]
     assert report["measured"]["timeline"][0]["topic_idx"] is None
@@ -299,7 +313,7 @@ def test_a_bad_plan_is_refused_and_sign_in_off_means_owner_local(tmp_path) -> No
         "expectations": "e",
         "scheduled_start": "2026-12-03T10:00:00",
         "scheduled_end": "2026-12-03T09:00:00",  # before the start
-        "topics": [{"name": "x", "planned_minutes": 1}],
+        "topics": [{"name": "x"}],
     }
     with TestClient(make_app(tmp_path, auth=False)) as client:
         response = client.post("/api/lectures", json=plan)

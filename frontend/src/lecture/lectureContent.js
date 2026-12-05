@@ -1,11 +1,9 @@
 /**
  * lectureContent.js -- the words of the /lecture "On Air" screens
  * (docs/design/lecture-on-air/). Components read them from here, like
- * talkContent.js for /talk. Report words follow LECTURE API v0.2 and live
- * in reportView.js (STATUS_LABEL, OUTCOME_LABEL).
+ * talkContent.js for /talk. Report words follow LECTURE API v0.4 (report
+ * v3) and live in reportView.js (CONCEPT_LABEL, VERDICT_LABEL, OUTCOME_LABEL).
  */
-
-import { formatMinutes } from './timeFormat.js';
 
 export const STEPS = ['Plan', 'Tape', 'Processing', 'Report'];
 
@@ -48,16 +46,24 @@ export const TEXT = {
   form: {
     title: 'The plan',
     lede: 'The report is scored against this. Write topics the way you would say them in class.',
-    fields: { title: 'Title', subject: 'Subject', audience: 'Audience (class or group)', start: 'Scheduled start', end: 'Scheduled end' },
-    planned: (p, s) => (s ? `Planned ${formatMinutes(p)} of ${formatMinutes(s)}` : `Planned ${formatMinutes(p)}`),
-    order: 'Running order',
+    fields: {
+      title: 'Title',
+      subject: 'Subject',
+      audience: 'Audience (class or group)',
+      expectations: 'Expectations (optional)',
+      start: 'Scheduled start',
+      end: 'Scheduled end',
+    },
+    expectationsExample: 'Leave empty and Vaani will infer them from the subject, topics and audience',
+    order: 'Topics to cover',
     topics: (n) => `${String(n).padStart(2, '0')} topics`,
     topicName: (i) => `Topic ${i} name`,
-    topicExample: 'e.g. Newton\'s first law · 15 min',
-    topicMinutes: (i) => `Topic ${i} planned minutes`,
+    topicExample: 'Name each topic the way you would say it in class. Today\'s scope is optional: use it when only part of a topic is meant for this session.',
+    topicScope: (i) => `Topic ${i}: today's scope (optional)`,
+    scopeExample: 'Today\'s scope (optional), e.g. only the introduction today',
     remove: (i) => `Remove topic ${i}`,
-    min: 'min',
     add: '＋ Add topic',
+    full: (n) => `${n} topics is the most one lecture can have.`,
     label: 'Tape label',
     untitled: 'Untitled tape',
     labelHint: 'The label writes itself as you type the title.',
@@ -67,8 +73,7 @@ export const TEXT = {
   },
   source: { group: 'Audio source', record: '● Record here', upload: '↥ Upload a file' },
   aside: {
-    order: 'Running order',
-    min: (m) => formatMinutes(m),
+    order: 'Topics to cover',
     record: 'Topics are matched after the lecture, from the transcript. Nothing is judged while you teach.',
     upload: 'A recording can be sent once per lecture. To try again with another file, make a new lecture.',
     processing: 'Two phases: every chunk is transcribed (or marked failed), then one analysis pass builds the report.',

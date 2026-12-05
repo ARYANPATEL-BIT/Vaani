@@ -1,31 +1,41 @@
 /**
- * LectureForm -- "The plan.": title, subject, audience, scheduled start and
- * end, the planned-minutes bar, and the running order (one row per topic:
- * a name and planned minutes). The aside shows the cassette label, which
- * writes itself from the title as it is typed, the consent box and the
- * buttons.
+ * LectureForm -- "The plan.": title, subject, audience, expectations,
+ * scheduled start and end, and "Topics to cover" (one row per topic: a name
+ * and an optional "today's scope" note, e.g. "only the introduction today,
+ * the rest next class"). No planned minutes: the report measures each
+ * topic's time, and says a topic needed more only when concepts were left
+ * out. The aside shows the cassette label, which writes itself from the
+ * title as it is typed, the consent box and the buttons.
  *
  * Checked by lectureForm.js before anything is sent. Each problem shows
  * under its own field (red border, one sentence), and one line under the
  * buttons says how many there are and where. Start and end come filled in
  * (today, from the next 5 minutes, 50 minutes long); a start on another day
  * gets a note under the dates ("Planned for 2 Dec, 2 days ago") that does
- * not block anything. On success the lecture exists
- * (status "recording") and the page asks for its audio.
+ * not block anything. On success the lecture exists (status "recording")
+ * and the page asks for its audio.
  */
 
 import { useState } from 'react';
-import { LECTURE_MAX_SPAN_MIN, LECTURE_TOPIC_MIN_WORDS } from '../config.js';
+import {
+  LECTURE_MAX_EXPECTATIONS_CHARS, LECTURE_MAX_SCOPE_CHARS, LECTURE_MAX_SPAN_MIN, LECTURE_MAX_TOPICS, LECTURE_TOPIC_MIN_WORDS,
+} from '../config.js';
 import cassetteUrl from '../assets/lecture/cassette.webp';
 import LectureHeader from './LectureHeader.jsx';
 import { createLecture } from './lectureApi.js';
 import { LAMP, TEXT } from './lectureContent.js';
 import {
-  CONSENT_TEXT, emptyForm, errorSummary, planDateNote, plannedMinutes, toPayload, topicNameWarning, validateLecture,
+  CONSENT_TEXT, emptyForm, emptyTopic, errorSummary, planDateNote, toPayload, topicNameWarning, validateLecture,
 } from './lectureForm.js';
 
 const T = TEXT.form;
 const pad = (n) => String(n).padStart(2, '0');
+const LIMITS = {
+  maxSpanMin: LECTURE_MAX_SPAN_MIN,
+  maxTopics: LECTURE_MAX_TOPICS,
+  maxExpectations: LECTURE_MAX_EXPECTATIONS_CHARS,
+  maxScope: LECTURE_MAX_SCOPE_CHARS,
+};
 
 function Field({ label, error, children }) {
   return (
@@ -34,28 +44,6 @@ function Field({ label, error, children }) {
       {children}
       {error && <span className="tk-mono lc-err" role="alert">{error}</span>}
     </label>
-  );
-}
-
-/** The planned-minutes bar: one block per topic, as wide as its share of
- *  the scheduled time (or of the plan, if the plan is longer). */
-function PlanBar({ form }) {
-  const { planned, scheduled } = plannedMinutes(form);
-  const scale = Math.max(planned, scheduled ?? 0) || 1;
-  return (
-    <div className="lc-field">
-      <span className="tk-mono lc-label">{T.planned(planned, scheduled)}</span>
-      <div className="lc-planbar" aria-hidden="true">
-        {form.topics.map((t, i) => {
-          const m = Number(t.minutes);
-          if (!(m > 0)) return null;
-          return (
-            <span key={i} className={`tk-mono lc-planbar-block lc-grow${i % 2 ? ' lc-alt' : ''}`}
-              style={{ width: `${(m / scale) * 100}%`, animationDelay: `${i * 120}ms` }} title={`Topic ${i + 1}`}>{pad(i + 1)}</span>
-          );
-        })}
-      </div>
-    </div>
   );
 }
 
@@ -82,12 +70,12 @@ export default function LectureForm({ onCreated, onCancel }) {
     ...form,
     topics: form.topics.map((t, n) => (n === i ? { ...t, [field]: e.target.value } : t)),
   });
-  const addRow = () => setForm({ ...form, topics: [...form.topics, { name: '', minutes: '' }] });
+  const addRow = () => setForm({ ...form, topics: [...form.topics, emptyTopic()] });
   const removeRow = (i) => setForm({ ...form, topics: form.topics.filter((_, n) => n !== i) });
 
   async function submit(e) {
     e.preventDefault();
-    const { valid, errors: found } = validateLecture(form, { maxSpanMin: LECTURE_MAX_SPAN_MIN });
+    const { valid, errors: found } = validateLecture(form, LIMITS);
     setErrors(found);
     if (!valid) return;
     setBusy(true);
@@ -119,10 +107,14 @@ export default function LectureForm({ onCreated, onCancel }) {
             <p className="tk-mono lc-lede lc-lede-right">{T.lede}</p>
           </div>
           <div className="lc-grid3">{input('title')}{input('subject')}{input('audience')}</div>
+          <Field label={T.fields.expectations} error={errors.expectations}>
+            <textarea className={`lc-input lc-textarea${bad(errors.expectations)}`} rows={3}
+              maxLength={LECTURE_MAX_EXPECTATIONS_CHARS} placeholder={T.expectationsExample}
+              value={form.expectations} onChange={set('expectations')} />
+          </Field>
           <div className="lc-grid3">
             {input('start', 'datetime-local')}
             {input('end', 'datetime-local')}
-            <PlanBar form={form} />
           </div>
           {/* Not an error, so not red and not role=alert. Always in the page,
               empty when the start is today: a screen reader only announces
@@ -148,15 +140,17 @@ export default function LectureForm({ onCreated, onCancel }) {
                     {warnings[i] && <span className="tk-mono lc-note">{warnings[i]}</span>}
                   </div>
                   <div className="lc-field">
-                    <input className={`lc-input lc-input-mono${bad(rowErrors[i]?.minutes)}`} aria-label={T.topicMinutes(i + 1)}
-                      type="number" min="1" step="any" placeholder={T.min} value={t.minutes} onChange={setRow(i, 'minutes')} />
-                    {rowErrors[i]?.minutes && <span className="tk-mono lc-err" role="alert">{rowErrors[i].minutes}</span>}
+                    <input className={`lc-input lc-input-mono${bad(rowErrors[i]?.scope)}`} aria-label={T.topicScope(i + 1)}
+                      maxLength={LECTURE_MAX_SCOPE_CHARS} placeholder={T.scopeExample} value={t.scope} onChange={setRow(i, 'scope')} />
+                    {rowErrors[i]?.scope && <span className="tk-mono lc-err" role="alert">{rowErrors[i].scope}</span>}
                   </div>
                   <button type="button" className="lc-x" onClick={() => removeRow(i)} aria-label={T.remove(i + 1)}>×</button>
                 </li>
               ))}
             </ol>
-            <button type="button" className="tk-mono lc-text-btn lc-add" onClick={addRow}>{T.add}</button>
+            {form.topics.length < LECTURE_MAX_TOPICS
+              ? <button type="button" className="tk-mono lc-text-btn lc-add" onClick={addRow}>{T.add}</button>
+              : <p className="tk-mono lc-note">{T.full(LECTURE_MAX_TOPICS)}</p>}
           </section>
         </main>
         <aside className="lc-aside" aria-label={T.label}>

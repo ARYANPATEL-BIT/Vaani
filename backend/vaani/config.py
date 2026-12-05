@@ -428,11 +428,6 @@ class LectureSettings(BaseModel):
     dead_time_s: float
     # A segment this many dB louder than the lecture's median is flagged.
     loud_db_over_median: float
-    # A topic is "found" at actual >= coverage_ratio * planned minutes...
-    coverage_ratio: float
-    # ..."not_found_in_recording" below missed_ratio * planned, and
-    # "partly_found" in between.
-    missed_ratio: float
     # The transcript goes to the language model in windows this long, so
     # each request stays under the free tier's tokens-per-minute limit.
     window_minutes: int
@@ -452,16 +447,21 @@ class LectureSettings(BaseModel):
     max_topics: int
     # Longest "expectations" text accepted, in characters.
     max_expectations_chars: int
+    # Expectations inferred when the owner left them empty are cut, at a
+    # word, to about this many characters.
+    inferred_expectations_max_chars: int
+    # Longest "today's scope" note on one topic, in characters.
+    max_scope_note_chars: int
+    # A topic stage 1 finds that is not in the plan is reported only with at
+    # least this many minutes of speech; shorter, its lines stay off-topic.
+    discovered_min_minutes: float
     # A gap between segments at least this long is a pause in the timeline.
     pause_s: float
     # Stage 1 (structure) sends the whole transcript in ONE request when its
     # estimated size (characters / 4) is under this; otherwise it falls back
     # to the overlapping windows above.
     stage1_max_tokens: int
-    # A topic's time is flagged when the actual minutes differ from the
-    # model's suggested minutes by more than this share of the suggestion.
-    mismatch_ratio: float
-    # The notes' Q&A list shows the teacher's answer from the transcript,
+    # The class summary's Q&A list shows the teacher's answer from the transcript,
     # cut to about this many characters (at a word, then "...").
     answer_excerpt_chars: int
     # Where chunk audio waits to be transcribed; relative to backend/.
