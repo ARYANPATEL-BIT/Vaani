@@ -20,11 +20,20 @@
  * `highlight`, and TranscriptView scrolls to that line and marks it.
  * highlight is { id, n }: n changes on every click, so clicking the same
  * item twice scrolls twice.
+ *
+ * The side-panel button (PanelButton, docs/design/observe-report/README.md)
+ * shows or hides the transcript column; transcriptPref.js keeps the choice
+ * per user. A jump turns the column on first, without saving that: only
+ * the button changes the saved choice.
  */
 
 import { Fragment, useMemo, useState } from 'react';
-import { LECTURE_MAX_SPAN_MIN, LECTURE_TAPE_JOIN_MS, OBSERVE_PATH } from '../config.js';
+import { useLoaderData } from 'react-router-dom';
+import {
+  LECTURE_MAX_SPAN_MIN, LECTURE_TAPE_JOIN_MS, LECTURE_TRANSCRIPT_KEY, LECTURE_TRANSCRIPT_MIN_WIDTH, OBSERVE_PATH,
+} from '../config.js';
 import LectureHeader from './LectureHeader.jsx';
+import ReportExpectations from './ReportExpectations.jsx';
 import ReportFeedback from './ReportFeedback.jsx';
 import ReportNotes from './ReportNotes.jsx';
 import ReportSummary from './ReportSummary.jsx';
@@ -32,10 +41,13 @@ import ReportTopics, { ReportPauses, SectionHead } from './ReportTopics.jsx';
 import TapeStrip from './TapeStrip.jsx';
 import TranscriptView from './TranscriptView.jsx';
 import { summaryUrl } from './lectureApi.js';
-import { LAMP } from './lectureContent.js';
+import { LAMP, TEXT } from './lectureContent.js';
 import { buildReportView } from './reportView.js';
 import { buildTapeStrip } from './tapeStrip.js';
 import { formatHourMinute as hm, formatWhen } from './timeFormat.js';
+import { readTranscriptOn, saveTranscriptOn } from './transcriptPref.js';
+
+const TRANSCRIPT_ID = 'lc-transcript';
 
 /** "2 h 10 min" -> the numbers big and the units small, as in the other
  *  boxes. Each "number unit" pair is one unbreakable piece, so a narrow box
@@ -67,12 +79,27 @@ function Stats({ m }) {
   );
 }
 
-/** Under the setup line: the bar every topic was judged against. */
-export function Expectations({ e }) {
+/** The side-panel button. It is drawn ONCE, in .lc-body and outside both
+ *  columns, at a fixed spot (lectureReport.css .lc-panel-btn): the right end
+ *  of the transcript's heading row when the column is shown, the right end
+ *  of the lecture line when it is hidden. Because it is the same element in
+ *  the same place in the page either way, React never re-creates it, so
+ *  keyboard focus stays on it after a click with no extra code.
+ *  aria-pressed: a screen reader says "Hide transcript, toggle button,
+ *  pressed". The icon: a rounded square with a bar on its right, the bar
+ *  filled while the transcript is shown and a line while it is hidden. */
+function PanelButton({ on, onChange }) {
+  const label = on ? TEXT.report.hideTranscript : TEXT.report.showTranscript;
   return (
-    <p className="lc-expect">
-      <span className={`tk-mono lc-label${e.inferred ? ' lc-red' : ''}`}>{e.label}</span> {e.text}
-    </p>
+    <button type="button" className="lc-panel-btn" aria-pressed={on} aria-label={label} title={label}
+      aria-controls={TRANSCRIPT_ID} onClick={() => onChange(!on)}>
+      <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <rect x="1" y="1" width="18" height="16" rx="3.5" />
+        {on
+          ? <path d="M12 1h3.5A3.5 3.5 0 0 1 19 4.5v9a3.5 3.5 0 0 1-3.5 3.5H12z" fill="currentColor" />
+          : <path d="M12.5 1v16" />}
+      </svg>
+    </button>
   );
 }
 
@@ -89,14 +116,30 @@ export function Downloads({ id }) {
 
 export default function ReportScreen({ lecture, segments, error }) {
   const [highlight, setHighlight] = useState(null);
+  // What the sign-in gate returned for this route (LecturePage.jsx): the key is per user.
+  const me = useLoaderData();
+  const prefs = { prefix: LECTURE_TRANSCRIPT_KEY, minWidth: LECTURE_TRANSCRIPT_MIN_WIDTH };
+  // Read once, when the report opens (a function, so not on every render).
+  const [showTranscript, setShowTranscript] = useState(() => readTranscriptOn(me, window.innerWidth, prefs));
+  const toggleTranscript = (on) => {
+    setShowTranscript(on);
+    saveTranscriptOn(me, on, LECTURE_TRANSCRIPT_KEY);
+  };
   const view = useMemo(() => buildReportView(lecture.report, lecture.id, { maxOffMin: LECTURE_MAX_SPAN_MIN }, segments), [lecture, segments]);
   const strip = useMemo(() => (view.outdated ? null : buildTapeStrip(lecture.report.measured, segments, { joinGapMs: LECTURE_TAPE_JOIN_MS })), [view, lecture, segments]);
-  const jump = (id) => setHighlight((h) => ({ id, n: (h?.n ?? 0) + 1 }));
+  // Both updates land in one render: the column appears with the line
+  // already marked, then TranscriptView's effect scrolls to it.
+  const jump = (id) => {
+    setShowTranscript(true);
+    setHighlight((h) => ({ id, n: (h?.n ?? 0) + 1 }));
+  };
 
   return (
     <>
       <LectureHeader step={3} lamp={LAMP.ready} />
-      <div className="lc-body">
+      <div className={`lc-body lc-body-report${showTranscript ? '' : ' lc-tx-off'}`}>
+        {/* First in the page order: the first thing Tab reaches after the header. */}
+        <PanelButton on={showTranscript} onChange={toggleTranscript} />
         <main className="lc-main lc-report">
           {view.outdated ? (
             <p className="lc-alert" role="alert">
@@ -105,13 +148,13 @@ export default function ReportScreen({ lecture, segments, error }) {
             </p>
           ) : (
             <>
+              <span className="tk-mono lc-meta lc-line-block lc-report-line">
+                {lecture.title} · {lecture.subject} · {lecture.audience} · {formatWhen(lecture.scheduled_start)},
+                scheduled {hm(lecture.scheduled_start)}–{hm(lecture.scheduled_end)}
+              </span>
+              <ReportExpectations e={view.expectations} />
               <div className="lc-verdict-row">
                 <div>
-                  <span className="tk-mono lc-meta lc-line-block">
-                    {lecture.title} · {lecture.subject} · {lecture.audience} · {formatWhen(lecture.scheduled_start)},
-                    scheduled {hm(lecture.scheduled_start)}–{hm(lecture.scheduled_end)}
-                  </span>
-                  <Expectations e={view.expectations} />
                   <h1 className={`tk-cd lc-h1 lc-verdict${view.measured.verdict.long ? ' lc-verdict-long' : ''}`}>
                     {view.measured.verdict.lead} <span className="lc-red lc-verdict-accent">{view.measured.verdict.accent}</span>
                   </h1>
@@ -146,7 +189,7 @@ export default function ReportScreen({ lecture, segments, error }) {
             </>
           )}
         </main>
-        <TranscriptView segments={segments} highlight={highlight} />
+        <TranscriptView id={TRANSCRIPT_ID} hidden={!showTranscript} segments={segments} highlight={highlight} />
       </div>
     </>
   );

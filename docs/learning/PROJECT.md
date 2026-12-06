@@ -249,7 +249,15 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    parts, questions and louder moments along the recording's time line from each topic's
    `segment_ids` and the transcript's times (a topic block covers its segments' own start to end;
    same-topic neighbours join only across a pause under `LECTURE_TAPE_JOIN_MS`, 5 s); a click on
-   any item scrolls the transcript to its segment. The list numbers lectures from the oldest (001).
+   any item scrolls the transcript to its segment, turning the transcript column on first if it
+   was off. A side-panel button (`ReportScreen.jsx` `PanelButton`, one fixed spot at the top right:
+   the transcript heading's row, or the lecture line when the column is hidden) shows or hides that
+   column at once; the choice is kept per user in localStorage (`transcriptPref.js`, key prefix
+   `LECTURE_TRANSCRIPT_KEY`), and with nothing stored it is on from `LECTURE_TRANSCRIPT_MIN_WIDTH`
+   (1200 px) up, off below. The expectations sit in a box under the lecture line, folded to their
+   first point (`ReportExpectations.jsx`; `expectationPoints.js` splits numbered text into points)
+   with "Show all N" / "Show less", two columns when the box is 900 px or wider; the PDF view always
+   shows them in full (feat/observe-report-fixes, docs/design/observe-report, frontend-learning/32). The list numbers lectures from the oldest (001).
    The plan form defaults to today (next 5 minutes, 50 minutes long) and refuses an end on another
    day or more than `LECTURE_MAX_SPAN_MIN` (180) after the start; the report drops "Late by" for a
    recording more than 180 min off the scheduled start, and shows minutes over 90 as "2 h 10 min".
