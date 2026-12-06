@@ -1,0 +1,102 @@
+# deploy/vultr/docker-compose.cpu.yml - Vaani on one CPU-only server
+# (4 vCPU, 8 GB, no GPU). The GPU variant is docker-compose.yml beside it.
+#
+# Two containers, as in the GPU variant:
+#   app    the backend and the built browser app, from the SAME ../../Dockerfile
+#          Render uses, but with every persona's voices. Speech to text runs
+#          on Groq; VAD (Silero) and speech synthesis (Piper) run here on the
+#          CPU. Published on 127.0.0.1:8000 only: not reachable from the
+#          internet, only from the server itself (for curl and debugging).
+#   caddy  the only public entry, on 80 and 443: gets and renews the HTTPS
+#          certificate and proxies everything, the WebSocket included, to app.
+# Secrets and per-host choices come from ./.env (names in .env.example), which
+# on this server must contain COMPOSE_FILE=docker-compose.cpu.yml: compose
+# reads that line itself, so plain `docker compose ...` and backup.sh use
+# this file and not the GPU one.
+# Run from this folder:  docker compose up -d --build
+# Runbook: docs/deploy/vultr-cpu.md
+
+services:
+  app:
+    build:
+      # The repo root, so the image sees backend/ and frontend/ (the root
+      # .dockerignore still decides what it may see).
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        # Baked into the browser app at build time (Vite). Public value.
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}
+        # Download the voices of these personas (config.toml keys) instead of
+        # Render's "default" only: four voices, sha256-checked at build time.
+        # Keep in step with VAANI_SERVED_PERSONAS below.
+        PIPER_PERSONAS: "default tutor support"
+    image: vaani-cpu
+    restart: unless-stopped
+    # Secrets (API keys, the cookie secret, the client ID) are read from
+    # .env into the container's environment; nothing is written to the image.
+    env_file: .env
+    environment:
+      # --- Speech recognition: Groq, always ---------------------------------
+      # The image has no Whisper model and this server no GPU. Every turn's
+      # audio is sent to Groq with VAANI_GROQ_API_KEY (also the language
+      # model's key). The image already sets this; written out so the
+      # choice is visible here.
+      VAANI_ASR__ENGINE: groq
+      # --- Personas ---------------------------------------------------------
+      # The image says ["default"] (Render's). An image's environment can be
+      # overridden but not removed, so every persona is listed. Must match
+      # PIPER_PERSONAS above: a listed persona without its voice file stops
+      # the server at startup.
+      VAANI_SERVED_PERSONAS: '["default","tutor","support"]'
+      # --- Threads, for 4 vCPUs ---------------------------------------------
+      # Three syntheses at once, one ONNX Runtime thread each: three cores
+      # for Piper, the fourth left for the event loop, VAD and Caddy.
+      # Chosen, not measured on this server.
+      VAANI_TTS__MAX_CONCURRENT: ${VAANI_TTS__MAX_CONCURRENT:-3}
+      VAANI_TTS__PIPER__INTRA_OP_THREADS: ${VAANI_TTS__PIPER__INTRA_OP_THREADS:-1}
+      # --- Sign-in behind HTTPS ---------------------------------------------
+      VAANI_AUTH__ENABLED: "true"
+      VAANI_AUTH__SECURE_COOKIE: "true"
+      VAANI_AUTH__ALLOWED_ORIGINS: '["https://${VAANI_HOST}"]'
+    volumes:
+      # SQLite database and lecture chunk audio (backend/data). No model
+      # cache volume: the voices are inside the image, and nothing is
+      # downloaded at startup.
+      - vaani-data:/app/backend/data
+    ports:
+      # Host loopback only. Caddy reaches app over the compose network.
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      # The image has no curl; Python's standard library does the request.
+      test: ["CMD", ".venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Startup only loads and warms up the voices; nothing is downloaded.
+      # Not measured on this server.
+      start_period: 2m
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      # The public hostname, read by the Caddyfile as {$VAANI_HOST}.
+      VAANI_HOST: ${VAANI_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # The same Caddyfile as the GPU variant.
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account: kept, so a rebuild does not ask
+      # Let's Encrypt for a new certificate every time (it rate-limits).
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  vaani-data:
+  caddy-data:
+  caddy-config:
