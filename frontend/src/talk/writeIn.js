@@ -1,5 +1,5 @@
 /**
- * writeIn.js -- may this typed (or signed) message be sent now? Pure: Node
+ * writeIn.js -- may this typed message be sent now? Pure: Node
  * tests it (writeIn.test.js).
  *
  * The server refuses a user.text in three cases (docs/contracts.md 2.10):

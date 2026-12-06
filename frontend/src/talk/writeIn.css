@@ -34,13 +34,4 @@
   border: 1.5px solid var(--tk-red); box-sizing: border-box;
 }
 
-/* The dock's Sign button (StudioDock.jsx): a ghost button, dark when on. */
-.tk .tk-sign-btn { display: inline-flex; align-items: center; gap: 9px; }
-.tk .tk-sign-on { background: var(--tk-text); color: var(--tk-bg); }
 .tk .tk-dock-hints { max-width: 340px; }
-
-/* The talk view in the stage (StudioPage.jsx): a transparent wrapper, so
-   its children still lay out in the stage's column; hidden while the Sign
-   panel is open. */
-.tk .tk-stage-talk { display: contents; }
-.tk .tk-stage-talk.tk-hide { display: none; }

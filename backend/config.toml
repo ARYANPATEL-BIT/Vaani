@@ -554,6 +554,48 @@ stage1_max_tokens = 30000
 # from the transcript (never a model summary), cut at the last word before
 # this many characters, with "..." after it.
 answer_excerpt_chars = 300
+# --- Delivery (measured): numbers from the audio, never from the model ---
+# Computed per segment while its chunk is transcribed (the audio is deleted
+# afterwards), summed up in the report's measured.delivery. Wording is
+# factual ("pace 190 wpm on topic 2, session average 135"), never a guess
+# at emotion. Learning doc 34 has the validation of every number below.
+# Pitch tracker (YIN, numpy): human speaking pitch is about 60 to 400 Hz.
+pitch_min_hz = 60.0
+pitch_max_hz = 400.0
+# A frame is voiced when its normalised difference dips under this (YIN's
+# own paper uses 0.1 to 0.15; higher finds more voice and more mistakes).
+pitch_threshold = 0.15
+# One pitch value every 10 ms, the usual rate for speech.
+pitch_hop_ms = 10.0
+# Frames quieter than this (dBFS) are never measured: near-digital silence.
+pitch_min_db = -70.0
+# Frames more than this many dB below the segment's loudest frame are
+# skipped too (breaths, the room). Relative, because classroom recordings
+# can be very quiet: two real clips in tests/fixtures peak at -43 and -37
+# dBFS, and a fixed -50 dBFS gate kept only 15% of one's frames.
+pitch_gate_db = 30.0
+# 20 voiced frames = 0.2 s of voice: less, and the segment has no pitch value.
+pitch_min_voiced_frames = 20
+# Loudness variability is the spread of loudness over 50 ms frames.
+loudness_frame_ms = 50.0
+# A topic's pace is "faster" or "slower than this session's average" when
+# it differs from the session's by more than 25%.
+pace_off_ratio = 0.25
+# A topic with less speech than this gets no pace of its own: a few
+# sentences are too few words for a fair words-a-minute number.
+pace_min_minutes = 1.0
+# Monotone stretch: segments in a row with pitch variability under this
+# many semitones, for at least 3 minutes. Variability is measured inside
+# each segment (a few seconds), which reads lower than over a whole talk:
+# real speech clips in tests/fixtures measure 1.0 to 2.0 per segment, the
+# synthetic lecture 1.9 to 4.2. So 1.0, deliberately strict, until it is
+# calibrated on real classroom recordings (learning doc 34).
+monotone_max_st = 1.0
+monotone_min_minutes = 3.0
+# Low-energy stretch: segments in a row at least 10 dB quieter than the
+# lecture's median loudness, for at least 1 minute.
+low_energy_db_under_median = 10.0
+low_energy_min_minutes = 1.0
 # Chunk audio waiting to be transcribed, relative to backend/ (gitignored
 # under data/). Emptied as chunks finish when keep_audio is false.
 audio_dir = "data/lectures"

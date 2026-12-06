@@ -1,0 +1,36 @@
+# deploy/vultr/Caddyfile - the public entry for Vaani (feat/vultr-gpu).
+#
+# Caddy is a web server that gets and renews a free HTTPS certificate from
+# Let's Encrypt for the hostname below by itself, redirects http:// to
+# https://, and passes every request on to the app container ("reverse
+# proxy"). The hostname comes from VAANI_HOST in .env, e.g.
+# 203-0-113-7.sslip.io or vaani-demo.duckdns.org. Runbook: docs/deploy/vultr-gpu.md
+
+{$VAANI_HOST} {
+	# Largest request body: the backend's [lecture] max_upload_mb = 200,
+	# where the backend counts 1 MB as 1024 * 1024 bytes (vaani/lectures/
+	# api.py), so 200 MiB here. Bigger is refused by Caddy (HTTP 413) before
+	# it reaches the app; the app's own check stays the one that matters.
+	request_body {
+		max_size 200MiB
+	}
+
+	# The live conversation: one long-lived WebSocket per call. Caddy
+	# upgrades and proxies WebSockets on its own; these lines only stop it
+	# from closing a call early.
+	handle /ws/* {
+		reverse_proxy app:8000 {
+			# A call stays open up to 24 hours (Caddy's default is no limit;
+			# written out so the limit is visible and deliberate).
+			stream_timeout 24h
+			# On a config reload, live calls get 5 minutes before Caddy
+			# closes them, instead of being cut at once.
+			stream_close_delay 5m
+		}
+	}
+
+	# Everything else: the browser app, /auth, /api (lecture uploads), /health.
+	handle {
+		reverse_proxy app:8000
+	}
+}

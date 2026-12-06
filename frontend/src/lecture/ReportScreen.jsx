@@ -37,7 +37,7 @@ import ReportExpectations from './ReportExpectations.jsx';
 import ReportFeedback from './ReportFeedback.jsx';
 import ReportNotes from './ReportNotes.jsx';
 import ReportSummary from './ReportSummary.jsx';
-import ReportTopics, { ReportPauses, SectionHead } from './ReportTopics.jsx';
+import ReportTopics, { ReportDelivery, ReportPauses, SectionHead } from './ReportTopics.jsx';
 import TapeStrip from './TapeStrip.jsx';
 import TranscriptView from './TranscriptView.jsx';
 import { summaryUrl } from './lectureApi.js';
@@ -169,6 +169,7 @@ export default function ReportScreen({ lecture, segments, error }) {
               <TapeStrip strip={strip} onJump={jump} />
               <ReportTopics measured={view.measured} onJump={jump} />
               <ReportPauses pauses={view.measured.pauses} onJump={jump} />
+              <ReportDelivery delivery={view.measured.delivery} />
               <ReportSummary summary={view.summary} onJump={jump} />
               <ReportNotes study={view.study} onJump={jump} />
               <ReportFeedback feedback={view.feedback} onJump={jump} />

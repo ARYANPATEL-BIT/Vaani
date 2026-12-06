@@ -1,7 +1,8 @@
 /**
  * WriteIn -- the text box under the Script: type a message and Vaani
  * answers it out loud, like a spoken turn (user.text, contracts.md 2.10).
- * StudioPage.jsx renders it only while the Sign panel is open.
+ * StudioPage.jsx always renders it: under the Script, and on a phone
+ * under the mini Script.
  *
  * Enter sends; Shift+Enter makes a new line. While the IME is composing
  * (Hindi or other input methods), Enter belongs to the IME, not to us.

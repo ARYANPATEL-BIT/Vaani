@@ -20,13 +20,12 @@
  * 12. Reply language (docs/contracts.md §2.3, v0.10): sent in session.start;
  *     the language the server confirms in session.started is kept, as the mode is.
  * 13. Text input (docs/contracts.md §2.10, v0.13): sendUserText() sends a
- *     typed or signed message. While one is in flight, a BAD_MESSAGE is its
+ *     typed message. While one is in flight, a BAD_MESSAGE is its
  *     refusal: the page shows it as a quiet note, so it skips the banner.
- * 14. The mic is optional (talk/signSession.js). startCapture(..., withMic
- *     false) opens the session with no mic: no permission prompt, no frames
- *     (the Sign panel). stopMic() stops the mic and keeps the session open
- *     (Sign turned on during a spoken session). The mic graph itself is
- *     built and taken apart in micGraph.js.
+ * 14. The mic is optional. startCapture(..., withMic false) opens the
+ *     session with no mic: no permission prompt, no frames (a typed message
+ *     sent with no session open, StudioPage.jsx openTextSession). The mic
+ *     graph itself is built and taken apart in micGraph.js.
  */
 
 import { useState, useRef, useCallback, useEffect } from 'react';
@@ -96,8 +95,8 @@ export function useAudioCapture() {
 
   /**
    * Stop the microphone's side only: the FPS counter and the mic graph.
-   * The socket is not touched. The first half of both stopCapture (which
-   * then closes the session) and stopMic (which keeps it).
+   * The socket is not touched. The first half of stopCapture, which then
+   * closes the session.
    */
   const releaseMic = useCallback(() => {
     if (fpsIntervalRef.current) {
@@ -160,21 +159,6 @@ export function useAudioCapture() {
   }, [releaseMic]);
 
   /**
-   * Stop the microphone and keep the session (Sign turned on during a
-   * spoken session, talk/signSession.js micStep). The page only calls this
-   * once no spoken turn or press is open: a turn cut mid-sentence would
-   * never end on the server, which counts silent frames to end it.
-   */
-  const stopMic = useCallback(() => {
-    releaseMic();
-    // No mic, no presses: pttStart refuses from now on (it needs the worklet).
-    if (pressRef.current) pressRef.current.reset();
-    pressRef.current = null;
-    setMicStatus('idle');
-    setFps(0);
-  }, [releaseMic]);
-
-  /**
    * Clear active error message.
    */
   const clearError = useCallback(() => {
@@ -193,8 +177,8 @@ export function useAudioCapture() {
    * @param {function(object): void} [onServerMessage] - callback for JSON messages.
    * @param {'vad'|'ptt'} [mode='vad'] - input mode for session.start (v0.9).
    * @param {'any'|'en'|'hi'} [replyLanguage='any'] - reply language for session.start (v0.10).
-   * @param {boolean} [withMic=true] - false: open the session with no mic (Sign). No
-   *   permission prompt and no frames; typed and signed messages still work.
+   * @param {boolean} [withMic=true] - false: open the session with no mic. No
+   *   permission prompt and no frames; typed messages still work.
    */
   const startCapture = useCallback(async (onBinaryMessage, onFlushCommand, persona = 'default', onServerMessage, mode = 'vad', replyLanguage = 'any', withMic = true) => {
     if (isCapturing) {
@@ -224,7 +208,7 @@ export function useAudioCapture() {
 
     try {
       // Steps A to D: the mic and its audio graph (micGraph.js). Skipped for
-      // a Sign session: workletNode stays null, so no frame is ever produced.
+      // a mic-less session: workletNode stays null, so no frame is ever produced.
       let workletNode = null;
       if (withMic) {
         setMicStatus('requesting');
@@ -399,7 +383,7 @@ export function useAudioCapture() {
       };
 
       // Step F: Listen for frames from AudioWorklet and stream over WebSocket.
-      // No worklet (a Sign session): no handler, so nothing is ever sent here.
+      // No worklet (a mic-less session): no handler, so nothing is ever sent here.
       if (workletNode) workletNode.port.onmessage = (event) => {
         const frameBuffer = event.data;
 
@@ -492,7 +476,7 @@ export function useAudioCapture() {
   }, []);
 
   /**
-   * Send a typed or signed message as user.text (contracts.md 2.10). The
+   * Send a typed message as user.text (contracts.md 2.10). The
    * page checks the limits first (talk/writeIn.js); the server checks again.
    *
    * @returns {boolean} false if no session is open (nothing was sent).
@@ -548,7 +532,6 @@ export function useAudioCapture() {
     clearError,
     startCapture,
     stopCapture,
-    stopMic,
     sessionMode,
     sessionReplyLanguage,
     pressState,

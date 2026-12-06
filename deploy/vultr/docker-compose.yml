@@ -1,0 +1,104 @@
+# deploy/vultr/docker-compose.yml - Vaani on one GPU server (feat/vultr-gpu).
+#
+# Two containers:
+#   app    the backend and the built browser app (../../Dockerfile.gpu), with
+#          the GPU. Published on 127.0.0.1:8000 only: not reachable from the
+#          internet, only from the server itself (for curl and debugging).
+#   caddy  the only public entry, on 80 and 443: gets and renews the HTTPS
+#          certificate and proxies everything, the WebSocket included, to app.
+# Secrets and per-host choices come from ./.env (names in .env.example).
+# Run from this folder:  docker compose up -d --build
+# Runbook: docs/deploy/vultr-gpu.md
+
+services:
+  app:
+    build:
+      # The repo root, so the image sees backend/ and frontend/ (the root
+      # .dockerignore still decides what it may see).
+      context: ../..
+      dockerfile: Dockerfile.gpu
+      args:
+        # Baked into the browser app at build time (Vite). Public value.
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}
+        # The CUDA base; change only if the host's driver is too old.
+        CUDA_TAG: ${CUDA_TAG:-12.9.1-runtime-ubuntu24.04}
+    image: vaani-gpu
+    restart: unless-stopped
+    # Secrets (API keys, the cookie secret, the client ID) are read from
+    # .env into the container's environment; nothing is written to the image.
+    env_file: .env
+    environment:
+      # --- Speech recognition: local Whisper large-v3 on the GPU ---------
+      # Set VAANI_ASR__ENGINE=groq in .env to send audio to Groq instead
+      # (needs VAANI_GROQ_API_KEY, already set for the language model).
+      VAANI_ASR__ENGINE: ${VAANI_ASR__ENGINE:-faster-whisper}
+      VAANI_ASR__WHISPER__MODEL: ${VAANI_ASR__WHISPER__MODEL:-large-v3}
+      VAANI_ASR__WHISPER__DEVICE: ${VAANI_ASR__WHISPER__DEVICE:-cuda}
+      # float16: the type the laptop GPU runs and Hinglish was checked on.
+      VAANI_ASR__WHISPER__COMPUTE_TYPE: ${VAANI_ASR__WHISPER__COMPUTE_TYPE:-float16}
+      # English-or-Hindi pick per turn; config.toml turns it on for large-v3
+      # on a GPU (about 340 ms a turn there).
+      VAANI_ASR__WHISPER__PICK_LANGUAGE: ${VAANI_ASR__WHISPER__PICK_LANGUAGE:-true}
+      # --- Threads, for 3 vCPUs ---------------------------------------------
+      # Two syntheses at once, one ONNX Runtime thread each: two cores for
+      # Piper, the third left for the event loop and VAD.
+      VAANI_TTS__MAX_CONCURRENT: ${VAANI_TTS__MAX_CONCURRENT:-2}
+      VAANI_TTS__PIPER__INTRA_OP_THREADS: ${VAANI_TTS__PIPER__INTRA_OP_THREADS:-1}
+      # Two live transcriptions at once on the GPU, as on the laptop.
+      VAANI_ASR__MAX_CONCURRENT: ${VAANI_ASR__MAX_CONCURRENT:-2}
+      # --- Sign-in behind HTTPS ---------------------------------------------
+      VAANI_AUTH__ENABLED: "true"
+      VAANI_AUTH__SECURE_COOKIE: "true"
+      VAANI_AUTH__ALLOWED_ORIGINS: '["https://${VAANI_HOST}"]'
+      # served_personas is NOT set: every persona is served.
+    volumes:
+      # SQLite database and lecture chunk audio (backend/data).
+      - vaani-data:/app/backend/data
+      # Hugging Face cache (HF_HOME in the image): Whisper downloads once.
+      - vaani-models:/models/hf
+    ports:
+      # Host loopback only. Caddy reaches app over the compose network.
+      - "127.0.0.1:8000:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            # Hand the container the server's GPU (needs the NVIDIA
+            # Container Toolkit on the host).
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      # The image has no curl; Python's standard library does the request.
+      test: ["CMD", ".venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # The first start downloads Whisper large-v3 (about 3 GB) before
+      # /health answers; later starts only load the models.
+      start_period: 15m
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      # The public hostname, read by the Caddyfile as {$VAANI_HOST}.
+      VAANI_HOST: ${VAANI_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account: kept, so a rebuild does not ask
+      # Let's Encrypt for a new certificate every time (it rate-limits).
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  vaani-data:
+  vaani-models:
+  caddy-data:
+  caddy-config:

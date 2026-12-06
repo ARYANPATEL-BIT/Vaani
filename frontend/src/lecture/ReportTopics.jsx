@@ -50,6 +50,20 @@ export function ReportPauses({ pauses, onJump }) {
   );
 }
 
+/** "Delivery (measured)": pace, loudness and pitch as factual sentences,
+ *  computed in code from the audio (never the AI, never a feeling). */
+export function ReportDelivery({ delivery }) {
+  if (!delivery) return null; // a report from before the section existed
+  return (
+    <section aria-label="Delivery (measured)" className="lc-section">
+      <SectionHead title="Delivery (measured)" aside="Measured · pace, loudness and pitch from the audio" />
+      {delivery.lines
+        ? <ul className="lc-fb-list">{delivery.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+        : <p className="tk-mono lc-meta">Not measured for this recording.</p>}
+    </section>
+  );
+}
+
 export function DiscoveredMark() {
   return <span className="tk-mono lc-chip lc-chip-discovered">Taught, not in the plan</span>;
 }

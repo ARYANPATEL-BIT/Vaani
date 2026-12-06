@@ -18,7 +18,7 @@ import { timecode } from './studioState.js';
 const num = (n) => String(n).padStart(2, '0');
 
 // The tag over a user turn: spoken, or sent as user.text (useWriteIn.js).
-const youTag = (source) => (source === 'typed' ? TEXT.youTyped : source === 'signed' ? TEXT.youSigned : TEXT.you);
+const youTag = (source) => (source === 'typed' ? TEXT.youTyped : TEXT.you);
 
 function Turn({ n, who, source, time, children, live, cut }) {
   return (

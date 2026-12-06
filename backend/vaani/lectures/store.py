@@ -27,8 +27,10 @@ SEGMENTS_PER_CHUNK = 1000
 
 _INSERT_SEGMENT = (
     "INSERT OR REPLACE INTO lecture_segments "
-    "(lecture_id, id, start_ms, end_ms, text, language, loudness_db) "
-    "SELECT :lecture_id, :id, :start_ms, :end_ms, :text, :language, :loudness_db "
+    "(lecture_id, id, start_ms, end_ms, text, language, loudness_db, "
+    "wpm, loudness_sd_db, pitch_sd_st) "
+    "SELECT :lecture_id, :id, :start_ms, :end_ms, :text, :language, :loudness_db, "
+    ":wpm, :loudness_sd_db, :pitch_sd_st "
     # Only while the chunk still exists: a lecture deleted mid-transcription
     # leaves no orphan segments behind (the writer runs in order, so this is
     # exact, not a race).
@@ -66,9 +68,10 @@ class LectureStore:
         statements: list[Statement] = [
             (
                 "INSERT INTO lectures (id, owner_email, title, subject, purpose, "
-                "audience, expectations, scheduled_start, scheduled_end, status, "
-                "created_at) VALUES (:id, :owner_email, :title, :subject, :purpose, "
-                ":audience, :expectations, :scheduled_start, :scheduled_end, "
+                "audience, expectations, report_language, scheduled_start, "
+                "scheduled_end, status, created_at) VALUES (:id, :owner_email, "
+                ":title, :subject, :purpose, :audience, :expectations, "
+                ":report_language, :scheduled_start, :scheduled_end, "
                 "'recording', :created_at)",
                 lecture,
             )
@@ -242,7 +245,8 @@ class LectureStore:
 
     async def segments(self, lecture_id: str) -> list[dict]:
         return await self._read(
-            "SELECT id, start_ms, end_ms, text, language, loudness_db "
+            "SELECT id, start_ms, end_ms, text, language, loudness_db, "
+            "wpm, loudness_sd_db, pitch_sd_st "
             "FROM lecture_segments WHERE lecture_id = :id ORDER BY start_ms, id",
             id=lecture_id,
         )

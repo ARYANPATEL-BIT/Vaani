@@ -1,5 +1,7 @@
 # 28. Write in and Sign on /talk
 
+> The Sign part was removed in feat/observe-trust (see git history). Write in stays, now always shown on /talk (backend-learning/34).
+
 Branch: `feat/sign-and-text-input`
 
 ## 1. What

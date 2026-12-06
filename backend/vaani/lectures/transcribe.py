@@ -13,8 +13,10 @@ The slow parts never run on the event loop: decoding is asyncio.to_thread
 thread (faster-whisper) or awaits a socket (Groq).
 
 Per chunk: decode -> transcribe_segments -> shift times by the chunk's
-offset -> loudness per segment -> store segments and 'done' in one
-transaction -> delete the audio (keep_audio = false). Any failure gets ONE
+offset -> loudness and the delivery numbers per segment (delivery.py: pace,
+loudness spread, pitch spread; measured now because the audio is deleted
+next) -> store segments and 'done' in one transaction -> delete the audio
+(keep_audio = false). Any failure gets ONE
 retry after retry_delay_s; a second failure marks the chunk 'failed', and
 the report shows its stretch as not transcribed.
 
@@ -37,7 +39,7 @@ from time import perf_counter
 
 from vaani.asr.base import Recognizer
 from vaani.config import LectureSettings
-from vaani.lectures import audio
+from vaani.lectures import audio, delivery
 from vaani.lectures.analyze import Analyzer
 from vaani.lectures.store import SEGMENTS_PER_CHUNK, LectureStore
 
@@ -205,32 +207,44 @@ class LectureWorker:
         )
         if found is None:
             return False
+        transcribed = perf_counter()
         duration_ms = len(pcm) // 2 * 1000 // audio.SAMPLE_RATE  # 2 bytes a sample
-        rows = []
-        for i, s in enumerate(found):
+        spans = []
+        for s in found:
             # Whisper's end times can run past the end of the audio it was
             # given (seen: 31.9 s in a 30 s chunk). Clamped, or that stretch
             # would be counted twice: here and in the next chunk.
             start = min(s.start_ms, duration_ms)
-            end = min(max(s.end_ms, start), duration_ms)
-            rows.append(
-                {
-                    "id": seq * SEGMENTS_PER_CHUNK + i,
-                    "start_ms": offset + start,
-                    "end_ms": offset + end,
-                    "text": s.text,
-                    "language": s.language,
-                    "loudness_db": audio.loudness_db(pcm, start, end),
-                }
+            spans.append((start, min(max(s.end_ms, start), duration_ms), s.text))
+        # The pitch tracker is numpy work (tens of ms a chunk): a worker
+        # thread, like decoding, so the event loop never waits on it.
+        features = await asyncio.to_thread(
+            delivery.segment_features, pcm, spans, self._cfg
+        )
+        rows = [
+            {
+                "id": seq * SEGMENTS_PER_CHUNK + i,
+                "start_ms": offset + start,
+                "end_ms": offset + end,
+                "text": s.text,
+                "language": s.language,
+                "loudness_db": audio.loudness_db(pcm, start, end),
+                **feature,
+            }
+            for i, (s, (start, end, _), feature) in enumerate(
+                zip(found, spans, features, strict=True)
             )
+        ]
         await self._store.finish_chunk(lecture_id, seq, duration_ms, rows)
         log.info(
-            "lecture %s chunk %d: %d segments, decode %.0f ms, asr %.0f ms",
+            "lecture %s chunk %d: %d segments, decode %.0f ms, asr %.0f ms, "
+            "delivery %.0f ms",
             lecture_id,
             seq,
             len(rows),
             (decoded - started) * 1000,
-            (perf_counter() - decoded) * 1000,
+            (transcribed - decoded) * 1000,
+            (perf_counter() - transcribed) * 1000,
         )
         return True
 

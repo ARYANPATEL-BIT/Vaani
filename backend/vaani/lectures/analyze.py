@@ -60,6 +60,7 @@ from time import perf_counter
 
 from vaani.config import LectureSettings, Settings
 from vaani.lectures import (
+    delivery,
     expectations,
     judge,
     metrics,
@@ -169,6 +170,9 @@ class Analyzer:
             "open_items": None,
             "raised_voice": metrics.raised_voice(segments, cfg.loud_db_over_median),
             "gaps_not_transcribed": metrics.gaps(chunks, cfg.chunk_seconds),
+            # Pace, loudness and pitch (code, from numbers stored at
+            # transcription); per-topic pace is added once stage 1 has topics.
+            "delivery": delivery.summary(segments, None, cfg),
         }
         report: dict = {
             "version": REPORT_VERSION,
@@ -208,6 +212,7 @@ class Analyzer:
                 "open_items": metrics.open_items(
                     lecture_id, found.questions, carried, found.addressed, segments
                 ),
+                "delivery": delivery.summary(segments, rows, cfg),
             }
             # The one bar for every judge: typed, or one inference request
             # on the plan alone (expectations.py). `judged` is the lecture as

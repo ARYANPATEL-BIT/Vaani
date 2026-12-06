@@ -55,6 +55,25 @@ def lines(segments: list[dict]) -> str:
     return "\n".join(f"[{s['id']}] {s['text']}" for s in segments)
 
 
+# The report's language (lectures.report_language): what every prompt that
+# writes words a reader sees is told. Keys and enum values stay English:
+# code reads them.
+LANGUAGE_RULES = {
+    "en": "Write every text value in English.",
+    "hi": (
+        "Write every text value in Hindi, in Devanagari script (a technical "
+        "term may stay in English where a Hindi class would say it in "
+        "English). JSON keys and fixed values such as statuses and verdicts "
+        "stay exactly as the schema gives them, in English."
+    ),
+}
+
+
+def language_rule(lecture: dict) -> str:
+    """The sentence for this lecture's report language."""
+    return LANGUAGE_RULES[lecture["report_language"]]
+
+
 def schema(model: type[BaseModel]) -> str:
     return json.dumps(model.model_json_schema(), separators=(",", ":"))
 

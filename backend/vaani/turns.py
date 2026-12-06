@@ -231,7 +231,7 @@ class TurnPipeline:
         await self._release()
 
     async def on_user_text(self, text: str) -> None:
-        """user.text (v0.13): a typed or signed message, answered like a
+        """user.text (v0.13): a typed message, answered like a
         finished spoken turn whose transcript is `text`. Guardrail, spend cap
         and reply language all apply, because they live in reply.py, which
         this reaches through the same `_reply` as speech. A refusal sends

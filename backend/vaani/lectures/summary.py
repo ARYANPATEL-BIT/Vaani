@@ -7,10 +7,11 @@ for a list item, "|" for a table) that any editor shows as text and any
 Markdown viewer shows formatted.
 
 Order: title and session, timing (measured), minutes per topic (measured),
-the class summary, the questions with the teacher's actual answers, the
-feedback for the educator, and a closing line saying the AI parts are an
-assessment to check against the transcript. Transcript text is copied as
-it is, without escaping: a "*" said in class could show as a Markdown mark.
+delivery (measured), the class summary, the questions with the teacher's
+actual answers, the feedback for the educator, and a closing line saying
+the AI parts are an assessment to check against the transcript.
+Transcript text is copied as it is, without escaping: a "*" said in class
+could show as a Markdown mark.
 """
 
 import re
@@ -64,6 +65,7 @@ def markdown(lecture: dict, report: dict) -> str:
     out = [f"# {lecture['title']}", ""]
     out += _session(lecture, report)
     out += _measured(report["measured"])
+    out += _delivery(report["measured"])
     summary, feedback = report["class_summary"], report["educator_feedback"]
     if summary is None:
         out += ["## Class summary", "", "Not available: " + _why(report), ""]
@@ -134,6 +136,21 @@ def _measured(m: dict) -> list[str]:
             )
         out.append("")
     return out
+
+
+def _delivery(m: dict) -> list[str]:
+    """Delivery (measured): the lines delivery.py wrote, as they are. A
+    report from before feat/observe-trust has no key; a lecture transcribed
+    before schema v7 has None."""
+    if "delivery" not in m:
+        return []
+    if m["delivery"] is None:
+        return ["## Delivery (measured)", "", "Not measured for this recording.", ""]
+    return (
+        ["## Delivery (measured)", ""]
+        + [f"- {line}" for line in m["delivery"]["lines"]]
+        + [""]
+    )
 
 
 def _class_summary(s: dict) -> list[str]:

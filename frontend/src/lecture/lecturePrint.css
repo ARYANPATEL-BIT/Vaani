@@ -16,6 +16,16 @@
 .lc.lc-print .lc-pr-head p { margin: 0; }
 .lc.lc-print .lc-h1 { font-size: 56px; line-height: 0.95; }
 .lc.lc-print .lc-pr-foot { margin: 0; padding-top: 12px; border-top: 1.5px solid var(--tk-line); font-size: 12px; }
+/* PDF text. Archivo, the app's font, is a VARIABLE font: one file holds
+   every width and weight. Chrome's PDF writer cannot embed a variable font
+   as a real font, so it stores every Archivo letter as a small drawing (a
+   "Type 3" font). The spaces are still in the file, but tools that find
+   word breaks from where the letters sit (pdftotext -raw, and many copy,
+   search and screen-reader tools) then read "SYSTEMDESIGN" and
+   "IPaddresses". A static system font is embedded as a real font, and the
+   same tools read "SYSTEM DESIGN". Hindi still falls back to Vaani Tiro,
+   which is static too. Checked by scripts/pdf-check.mjs. */
+.tk.lc-print, .tk.lc-print .tk-cd { font-family: Arial, Helvetica, 'Vaani Tiro', sans-serif; }
 /* Bars appear at once: a print is a still picture. */
 .lc.lc-print .lc-grow { animation: none; }
 
