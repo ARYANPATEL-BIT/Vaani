@@ -14,7 +14,49 @@
 /* ── Verdict and the three numbers ──────────────────────────────────── */
 .lc .lc-verdict-row { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; align-items: end; }
 .lc .lc-line-block { display: block; margin-bottom: 12px; }
-.lc .lc-expect { margin: 0 0 12px; max-width: 70ch; font-size: 14px; line-height: 1.45; }
+/* ── The expectations box (ReportExpectations.jsx, design README) ────
+   A card a little lighter than the page: 6% white mixed into the page
+   colour, so it works on paper and ink alike. It is a size container: the
+   @container rule below looks at the box's own width, not the window's. */
+.lc { --lc-card: color-mix(in srgb, var(--tk-bg) 94%, #fff); }
+.lc .lc-expect {
+  container-type: inline-size; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  padding: 16px 20px; border: 1.5px solid var(--tk-line); border-radius: 18px; background: var(--lc-card);
+}
+/* One heading, left: the title, then the "AI-inferred" note on its baseline. */
+.lc .lc-expect-top { align-self: stretch; display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.lc .lc-expect-title { font-size: 20px; line-height: 1.1; }
+/* Red text, not the red fill colour: --tk-red is about 2.9:1 on paper. */
+.lc .lc-expect-note { font-size: 11px; color: var(--tk-redText); }
+.lc .lc-expect-no { font-size: 20px; line-height: 1; }
+.lc .lc-expect-text { margin: 0; font-size: 16px; line-height: 1.5; }
+/* line-clamp: cut after N lines, the last one ending in "...". */
+.lc .lc-clamp-2, .lc .lc-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.lc .lc-clamp-2 { -webkit-line-clamp: 2; line-clamp: 2; }
+.lc .lc-clamp-3 { -webkit-line-clamp: 3; line-clamp: 3; }
+/* Opened: the <ol> keeps the list's meaning for screen readers; its own
+   markers are off and the "01" spans draw the numbers. */
+.lc .lc-expect-list { align-self: stretch; list-style: none; margin: 0; padding: 0; display: grid; column-gap: 28px; }
+.lc .lc-expect-list li {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: baseline;
+  padding: 10px 0; border-top: 1px solid var(--tk-rule); font-size: 15.5px; line-height: 1.45;
+}
+.lc .lc-expect-list li:first-child { border-top: 0; padding-top: 2px; }
+.lc .lc-expect-list li:last-child .lc-expect-no { color: var(--tk-redText); }
+/* Two columns once the box is wide: a grid filled top to bottom, then the
+   next column (grid-auto-flow: column), with --rows rows (half the points,
+   rounded up, set by ReportExpectations.jsx). Rows line up across the two
+   columns, and the second column's first point loses its top rule. */
+@container (min-width: 900px) {
+  .lc .lc-expect-list { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows), auto); grid-auto-flow: column; }
+  .lc .lc-expect-list li.lc-col2-top { border-top: 0; padding-top: 2px; }
+}
+.lc .lc-expect-btn {
+  min-height: 36px; padding: 0 14px; border: 1.5px solid var(--tk-line); border-radius: 999px;
+  font-size: 11px; color: var(--tk-text); background: transparent; cursor: pointer;
+}
+.lc .lc-expect-btn:hover { background: var(--tk-wash); }
+.lc .lc-expect-btn:focus-visible { outline: 3px solid var(--tk-red); outline-offset: 2px; }
 /* inline-block: the stamp-in (lectureMotion.css) turns the verdict around
    its own text, not around the whole column. */
 .lc .lc-verdict { display: inline-block; font-size: min(150px, 15cqw); }
@@ -151,11 +193,38 @@
 .lc .lc-seg-on { box-shadow: inset 4px 0 0 var(--tk-red); background: var(--tk-wash); }
 @keyframes lcFlash { 0% { background: rgba(255, 59, 28, 0.35); } 100% { background: var(--tk-wash); } }
 .lc .lc-transcript .lc-aside-note { padding-top: 12px; }
+/* The button hid it: .lc-aside's display: flex would otherwise beat the
+   hidden attribute. .lc-main (flex: 1) then takes the full width. */
+.lc .lc-transcript[hidden] { display: none; }
+
+/* ── The side-panel button (ReportScreen.jsx PanelButton) ─────────────
+   One spot that never moves: absolute in .lc-body, which does not scroll
+   (each column scrolls inside it). --tx-top and --tx-right are the
+   transcript column's top and right padding, so the button sits at the
+   right end of its heading row; hidden, the same spot is the right end of
+   the lecture line. Both rows are 44 px tall, centred, so the text lines up. */
+.lc .lc-body-report { position: relative; --tx-top: 26px; --tx-right: 26px; }
+.lc .lc-panel-btn {
+  position: absolute; z-index: 2; top: var(--tx-top); right: var(--tx-right);
+  width: 44px; height: 44px; padding: 0; display: grid; place-items: center; cursor: pointer;
+  border: 1.5px solid var(--tk-line); border-radius: 12px; background: var(--tk-bg); color: var(--tk-text);
+}
+.lc .lc-panel-btn[aria-pressed='true'] { border-color: var(--tk-text); background: var(--lc-card); }
+.lc .lc-panel-btn:focus-visible { outline: 3px solid var(--tk-red); outline-offset: 2px; }
+.lc .lc-body-report .lc-transcript { padding-top: var(--tx-top); padding-right: var(--tx-right); }
+/* The heading row leaves 44 px + 14 px of room for the button. */
+.lc .lc-body-report .lc-transcript .lc-section-head { min-height: 44px; align-items: center; padding: 0 58px 0 0; margin-bottom: 12px; }
+.lc .lc-report-line { min-height: 44px; display: flex; align-items: center; margin-bottom: 0; }
+/* Hidden: the line keeps clear of the button (its left edge, 70 px from
+   the page's right, minus the report's 36 px padding, plus a 14 px gap). */
+.lc .lc-tx-off .lc-report-line { padding-right: 48px; }
 
 /* ── Tablet and phone ───────────────────────────────────────────────── */
 @media (max-width: 1199px) {
   .lc .lc-verdict-row { grid-template-columns: minmax(0, 1fr); }
   .lc .lc-transcript { width: 320px; padding: 18px; }
+  .lc .lc-body-report { --tx-right: 18px; }
+  .lc .lc-tx-off .lc-report-line { padding-right: 40px; }
   .lc .lc-topic-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
   .lc .lc-topic-row .lc-bars { grid-column: 2 / -1; grid-row: 2; }
 }
@@ -172,4 +241,9 @@
   .lc .lc-qa-row { grid-template-columns: 48px minmax(0, 1fr); }
   .lc .lc-qa-chips { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
   .lc .lc-transcript { width: auto; }
+  /* One column: the transcript sits below the report, so the spot is the
+     top right of the page, at the lecture line, in both states. */
+  .lc .lc-body-report { --tx-top: 18px; --tx-right: 16px; }
+  .lc .lc-report-line, .lc .lc-tx-off .lc-report-line { padding-right: 56px; }
+  .lc .lc-body-report .lc-transcript .lc-section-head { padding-right: 0; }
 }

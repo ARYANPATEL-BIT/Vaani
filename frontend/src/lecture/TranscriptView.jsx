@@ -4,6 +4,9 @@
  * (a red edge and a fading wash) and scrolled into view. `highlight` is
  * { id, n }: n changes on every click, so clicking the same item twice
  * scrolls twice, and the row's key includes n so the wash plays again.
+ * id and hidden come from ReportScreen's "Transcript" switch: hidden keeps
+ * the column in the page (the switch's aria-controls names its id) but
+ * not drawn.
  */
 
 import { useEffect } from 'react';
@@ -12,14 +15,14 @@ import { formatTimestamp } from './timeFormat.js';
 
 const T = TEXT.report;
 
-export default function TranscriptView({ segments, highlight }) {
+export default function TranscriptView({ id, hidden, segments, highlight }) {
   useEffect(() => {
     if (!highlight) return;
     document.getElementById(`seg-${highlight.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [highlight]);
 
   return (
-    <aside className="lc-aside lc-transcript" aria-label={T.transcript}>
+    <aside id={id} hidden={hidden} className="lc-aside lc-transcript" aria-label={T.transcript}>
       <div className="lc-section-head lc-section-head-plain">
         <h2 className="tk-cd lc-h2">{T.transcript}</h2>
         <span className="tk-mono lc-count">{T.lines(segments.length)}</span>

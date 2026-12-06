@@ -19,8 +19,8 @@ import { useEffect, useState } from 'react';
 import { LECTURE_MAX_SPAN_MIN } from '../config.js';
 import { PAPER } from '../talk/talkContent.js';
 import { vars } from '../talk/useInkMode.js';
+import ReportExpectations from './ReportExpectations.jsx';
 import ReportFeedback from './ReportFeedback.jsx';
-import { Expectations } from './ReportScreen.jsx';
 import ReportNotes from './ReportNotes.jsx';
 import ReportSummary from './ReportSummary.jsx';
 import ReportTopics, { ReportPauses } from './ReportTopics.jsx';
@@ -68,7 +68,7 @@ export default function PrintReport({ id }) {
             {lecture.subject} · {lecture.audience} · {formatWhen(lecture.scheduled_start)},
             scheduled {hm(lecture.scheduled_start)}–{hm(lecture.scheduled_end)}
           </p>
-          <Expectations e={view.expectations} />
+          <ReportExpectations e={view.expectations} full />
           <p className="tk-mono lc-note">{view.note}.</p>
         </header>
         <section className="lc-section" aria-label="Timing">
