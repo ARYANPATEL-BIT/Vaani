@@ -98,6 +98,13 @@ export const LECTURE_FINISH_PAUSE_MS = 2_000;
  *  drawn as one block only when the pause between them is shorter than this.
  *  A longer pause stays an empty stretch of tape: pauses are not teaching. */
 export const LECTURE_TAPE_JOIN_MS = 5_000;
+/** The report's transcript column (transcriptPref.js): the localStorage key
+ *  prefix (the full key is <prefix><email>, or <prefix>local with auth off),
+ *  and the window width from which the column is on when nothing is stored.
+ *  Values as documented in frontend-learning/32-observe-report-fixes.md and
+ *  PROJECT.md; the exports themselves were missing from that commit (doc 33). */
+export const LECTURE_TRANSCRIPT_KEY = 'vaani.reportTranscript.';
+export const LECTURE_TRANSCRIPT_MIN_WIDTH = 1200;
 /** The longest a planned lecture may run (end minus start), and how far the
  *  recording's start may be from the scheduled start before the report stops
  *  saying "Late by N min" (it was then recorded on another day or time). */
