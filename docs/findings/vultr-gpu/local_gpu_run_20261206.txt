@@ -1,0 +1,95 @@
+Vaani GPU image (Dockerfile.gpu), local run on the laptop GPU - 2026-12-06
+feat/vultr-gpu. NOT the Vultr A16: same image and settings, different GPU.
+
+Machine
+  GPU: NVIDIA GeForce RTX 5070 Laptop GPU, 8151 MiB, driver 592.00
+       (nvidia-smi "CUDA Version" 13.1), Docker Desktop 28.4.0 on WSL2.
+  The local backend was stopped first. GPU memory in use by other desktop
+  apps before start: 1256 MiB; after the container was removed: 1230 MiB.
+  nvidia-smi was not polled while startup was being timed.
+
+Image
+  docker build -f Dockerfile.gpu (VITE_GOOGLE_CLIENT_ID=dummy): exit 0.
+  Base nvidia/cuda:12.9.1-cudnn-runtime-ubuntu24.04, inside:
+    libcublas-12-9 12.9.1.4-1, libcudnn9-cuda-12 9.10.2.21-1
+  Python packages: ctranslate2 4.8.2, faster-whisper 1.2.1 (uv.lock).
+  Size: 9.57 GB (docker image ls), 3.65 GB content size (docker image inspect .Size).
+  Layer cache: with one line appended to backend/vaani/gateway.py (in a
+  scratch copy of the context), step 10/14 (fetch_models.py, 4 voices) was
+  CACHED and steps from 11/14 (COPY backend/) re-ran.
+
+Run settings (docker run, same values as deploy/vultr/docker-compose.yml)
+  VAANI_ASR__ENGINE=faster-whisper, WHISPER__MODEL=large-v3, DEVICE=cuda,
+  COMPUTE_TYPE=float16, PICK_LANGUAGE=true, ASR__MAX_CONCURRENT=2,
+  TTS__MAX_CONCURRENT=2, TTS__PIPER__INTRA_OP_THREADS=1, served_personas unset.
+  VAANI_AUTH__ENABLED=false, VAANI_LLM__ENABLED=false, no secrets.
+  HF_HOME volume pre-filled with the laptop's cached large-v3 (2.9 GB), so
+  no download is in these times.
+
+Startup (server log lines, then wall time)
+  run 1 (fresh container): VAD 66.0 ms; whisper large-v3 on cuda/float16
+    loaded and warmed up in 17.2 s; piper voices 1.19, 1.15, 1.17, 1.54 s.
+    Wall time not captured (the timing script failed: no bc).
+  run 2 (docker restart): VAD 40.3 ms; whisper 5.0 s; piper 1.48, 1.43,
+    1.10, 1.34 s; docker restart -> first /health 200: 14.7 s.
+
+GPU memory after warm-up (nvidia-smi, total used)
+  run 1: 5141 MiB; run 2: 5125 MiB. Minus the 1230-1256 MiB of other apps:
+  about 3.9 GB for Vaani. No live turn or lecture decode was run, so the
+  peak during decoding is not measured.
+
+Libraries mapped into the uvicorn process (/proc/1/maps)
+  libcuda.so.1 (WSL driver), libcublas.so.12.9.1.4, libcublasLt.so.12.9.1.4.
+  libcudnn.so.9 was NOT loaded: CTranslate2's Linux wheels are built with
+  WITH_CUDNN=OFF (its CHANGELOG, 4.6.3: "Conv1d pure CUDA implementation ...
+  makes cuDNN an optional dependency"). Whisper's warm-up decode ran on
+  cuda without it.
+
+Other
+  GET / -> 200 text/html; GET /talk -> 200; process user: vaani (uid 1001).
+  The RTX 5070 is Blackwell; the A16 is Ampere (sm_86), for which
+  CTranslate2's wheel carries ready-made kernels. Times on the A16 will differ.
+
+==========================================================================
+Run B - plain CUDA runtime base, no cuDNN - 2026-12-06
+(Everything above this line is run A, on nvidia/cuda:12.9.1-cudnn-runtime-ubuntu24.04.)
+
+Change
+  Dockerfile.gpu CUDA_TAG default 12.9.1-cudnn-runtime-ubuntu24.04 ->
+  12.9.1-runtime-ubuntu24.04 (and the compose default). Nothing else.
+
+Machine and run settings
+  Same laptop, GPU, driver, Docker and docker run settings as run A. The
+  local backend was not running (no python process on the GPU). GPU memory
+  in use by other apps: 1278 MiB before start, 1240 MiB after removal.
+  HF_HOME volume pre-filled from the laptop's cache again (no download).
+
+Image
+  docker build -f Dockerfile.gpu: exit 0.
+  Size: 7.81 GB (docker image ls), 2.94 GB content size (inspect .Size).
+  Run A was 9.57 GB / 3.65 GB: 1.76 GB less on disk, 0.71 GB less to pull.
+  Inside: libcublas-12-9 12.9.1.4-1; no libcudnn file, no cudnn package.
+  NVIDIA_REQUIRE_CUDA (from the base image): "cuda>=12.9" OR any of the
+  brands unknown, grid, tesla, nvidia, quadro, quadrortx, nvidiartx, vapps,
+  vpc, vcs, vws, cloudgaming on driver branches 535, 550, 560, 565 or 570.
+
+Startup (server log lines; wall time from docker run / docker restart to
+the first /health 200, polled every 0.5 s)
+  fresh container: VAD 81.0 ms; whisper large-v3 on cuda/float16 loaded and
+    warmed up in 18.4 s; piper 1.25, 1.37, 1.37, 1.50 s; /health 29.5 s.
+  docker restart:  VAD 39.2 ms; whisper 7.4 s; piper 1.97, 1.45, 1.29,
+    1.78 s; /health 20.2 s.
+  One run each. Run A's restart took 14.7 s with whisper at 5.0 s; with
+  n = 1 the difference is not attributed to the base image.
+
+GPU memory after warm-up (nvidia-smi, total used)
+  fresh: 5123 MiB; restart: 5130 MiB. Minus the 1240-1278 MiB of other
+  apps: about 3.9 GB for Vaani, the same as run A. Peak during decoding
+  still not measured.
+
+Libraries mapped into the uvicorn process (/proc/1/maps)
+  libcuda.so.1 (WSL driver), libcublas.so.12.9.1.4, libcublasLt.so.12.9.1.4.
+  Same set as run A: Whisper runs on cuda without cuDNN present at all.
+
+Other
+  GET / -> 200. Test container and volume removed afterwards.
