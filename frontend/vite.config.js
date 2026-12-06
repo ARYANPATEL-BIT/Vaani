@@ -18,11 +18,18 @@ export default defineConfig(({ mode }) => {
   // The voice studio is its own process (studio/, port 8100 in
   // studio/config.toml). Same idea: the browser only ever talks to :5173.
   const studioTarget = env.VAANI_STUDIO_PROXY_TARGET || 'http://127.0.0.1:8100'
+  // The sign service (services/sign/, port 8200 in services/sign/config.toml).
+  const signTarget = env.VAANI_SIGN_PROXY_TARGET || 'http://127.0.0.1:8200'
 
   // changeOrigin is left false (the default): the backend gets the browser's
   // own Host and Origin headers. Origin matters: auth.py checks it against
   // [auth] allowed_origins on sign-in, logout and the WebSocket handshake.
   const proxy = {
+    // ISL sign recognition (docs/contracts.md section 7). It MUST come before
+    // '/api': Vite tries the keys in this order and the first prefix that
+    // matches wins, so below '/api' it would never be reached. changeOrigin
+    // stays false: the service checks Origin on its POST.
+    '/api/sign': { target: signTarget },
     '/auth': { target },
     '/health': { target },
     // Lecture mode (docs/contracts.md section 5): served by the backend itself.

@@ -144,7 +144,7 @@ export const WRITE_IN = {
 export const SIGN_BUTTON = {
   off: 'Sign',
   on: 'Sign · on',
-  note: 'Recognises the signs you taught, for you; not full sign language yet.',
+  note: 'Reads single Indian Sign Language words from a fixed list, or the signs you taught; one sign at a time.',
 };
 
 // Personas of backend/config.toml [personas]. dialPct: where each sits on

@@ -42,3 +42,17 @@ backend/models/*.onnx
 tools/voice_clone_eval/audio/
 # Downloaded model weights for the spike (GBs; re-fetched from Hugging Face)
 tools/voice_clone_eval/models/
+
+# --- Sign service (services/sign/): model files are fetched, not committed ---
+# Re-created by: uv run --group spike python scripts/fetch_model.py
+services/sign/models/
+# Webcam clips of a person (scripts/record_clip.py): never commit
+services/sign/spike_data/
+
+# --- Sentence sign service (services/sign_slt/): fetched, not committed ---
+# The ISLiM source (cloned) and its weights (Google Drive, ~900 MB).
+# Re-created by the commands in services/sign_slt/FINDINGS.md.
+services/sign_slt/vendor/
+services/sign_slt/models/
+# Videos and landmarks made during the spike
+services/sign_slt/spike_data/

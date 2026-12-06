@@ -111,16 +111,21 @@ export const LECTURE_INTRO_FADE_MS = 300;
 
 // --- Sign input (src/sign/, docs/design/sign-on-air/README.md) ---
 
-/** The installed @mediapipe/tasks-vision version. The wasm URL below is pinned
- *  to it: the JS in node_modules and the wasm it loads must be the same build.
- *  Change both together with package.json, never "latest". */
-export const MEDIAPIPE_VERSION = '1.3.0';
-/** Where the MediaPipe wasm files are fetched from (the official CDN path). */
-export const MEDIAPIPE_WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
-/** The hand landmark model (about 7.8 MB, Google's official model store). */
-export const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-/** Where the hand model runs: 'CPU' (the project default) or 'GPU'. */
+/** MediaPipe's wasm and models are served by this app itself, from
+ *  public/mediapipe/ (no CDN, no Google storage at run time). They are not
+ *  in git: scripts/fetch-mediapipe.mjs copies the wasm from the installed
+ *  @mediapipe/tasks-vision (so the JS and the wasm are always the same build)
+ *  and downloads the models, hash-checked, before every dev and build run. */
+export const MEDIAPIPE_WASM_URL = '/mediapipe/wasm';
+/** The hand landmark model (about 7.8 MB). */
+export const HAND_MODEL_URL = '/mediapipe/hand_landmarker.task';
+/** Where the hand model runs: 'CPU' (the project default) or 'GPU'. A GPU
+ *  start that throws falls back to CPU (useHandTracker.js). */
 export const HAND_DELEGATE = 'CPU';
+/** This many frames in a row whose detection throws stop the camera and
+ *  show the error. One bad frame is skipped; a run of them means detection
+ *  cannot work here (measured: with WebGL off, every frame throws). */
+export const SIGN_DETECT_FAIL_FRAMES = 30;
 /** k of k-nearest neighbours: how many stored snapshots vote on a guess. */
 export const SIGN_K = 5;
 /** The farthest the nearest snapshot may be (in normalised hand sizes) for a
@@ -141,6 +146,29 @@ export const SIGN_CAMERA_WIDTH = 1280;
 export const SIGN_CAMERA_HEIGHT = 720;
 /** The longest word that can be taught (the word box stops there). */
 export const SIGN_WORD_MAX_CHARS = 40;
+
+// --- ISL mode: Indian Sign Language words (services/sign/, FINDINGS.md) ---
+
+/** Body + both hands in one model (about 13.7 MB, public/mediapipe/ as
+ *  above): the layout the ISL model was trained on. */
+export const HOLISTIC_MODEL_URL = '/mediapipe/holistic_landmarker.task';
+/** Where the holistic model runs: 'CPU' (the project default) or 'GPU',
+ *  with the same fallback to CPU. */
+export const HOLISTIC_DELEGATE = 'CPU';
+/** Above this confidence the top word joins the sentence by itself; at or
+ *  below it the three best are shown to pick from. Measured on 110 INCLUDE
+ *  clips: 0.90 adds 103 by itself, 5 of them wrong (the model is sure of
+ *  itself even when wrong), and leaves 7 to pick, 6 with the right word. */
+export const SIGN_ISL_ACCEPT = 0.9;
+/** A hold shorter than this is not a sign (a tap): nothing is sent. */
+export const SIGN_ISL_MIN_MS = 400;
+/** Recording stops by itself here, under the service's max_clip_ms (6000 in
+ *  services/sign/config.toml). INCLUDE signs last 1.6 to 4.1 s. */
+export const SIGN_ISL_MAX_MS = 5_000;
+/** The least time between two frames kept for a sign (about 33 a second at
+ *  most; the model reads 25). A 60 fps camera would otherwise give 300 in
+ *  5 s, over the service's max_frames (200 in services/sign/config.toml). */
+export const SIGN_ISL_FRAME_GAP_MS = 30;
 
 /** A topic name shorter than this many words gets a warning (not an error)
  *  on the lecture form: short names match the transcript poorly. */

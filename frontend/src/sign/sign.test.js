@@ -15,6 +15,7 @@ import { createHoldRule } from './holdRule.js';
 import { loadSigns, saveSigns, signsKey, toSamples, withWord, withoutWord } from './signStore.js';
 import { placeHand } from './fixtures/hands.js';
 import { flipTransform } from './zoom.js';
+import { errorText, fileProblem } from './modelError.js';
 
 let passed = 0;
 let failed = 0;
@@ -151,6 +152,19 @@ const m = t.match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+), ([\d
 const [dx, dy, sx, sy] = m.slice(1).map(Number);
 assert('FLIP: the full box, transformed, lands on the TV screen (top-left)', full.left + dx === screen.left && full.top + dy === screen.top);
 assert('FLIP: ... and has the screen\'s size', Math.abs(full.width * sx - screen.width) < 1e-9 && Math.abs(full.height * sy - screen.height) < 1e-9);
+
+// --- why MediaPipe did not load (modelError.js) ---
+const FILE = '/mediapipe/holistic_landmarker.task';
+assert('file there: no problem', fileProblem(FILE, 200, 'application/octet-stream') === null);
+assert('404: missing, and says how to fetch it', /missing: run "npm run mediapipe"/.test(fileProblem(FILE, 404, 'text/plain')));
+assert('the app page instead (200 text/html): missing', /missing/.test(fileProblem(FILE, 200, 'text/html; charset=utf-8')));
+assert('another status: named', fileProblem(FILE, 502, null) === `${FILE} answered HTTP 502`);
+assert('Error: its message', errorText(new Error('Failed to fetch')) === 'Failed to fetch');
+assert('Error without a message: its name', errorText(new TypeError()) === 'TypeError');
+assert('a thrown string: itself', errorText('bad model') === 'bad model');
+const loadEvent = { type: 'error', target: { src: 'http://x/mediapipe/wasm/vision_wasm_internal.js' } };
+assert('a script\'s error event: its type and file', errorText(loadEvent) === '"error" event from http://x/mediapipe/wasm/vision_wasm_internal.js');
+assert('anything else: as text', errorText(undefined) === 'undefined');
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -8,9 +8,10 @@
 export const SIGN = {
   headline: 'Sign',
   // Camera off: three numbered steps (an <ol>), then the button, then offNote.
+  // Not the README's: ISL mode is the default now (feat/isl-signs).
   steps: [
-    { n: '01', word: 'Teach', line: 'Show Vaani your signs, once.' },
-    { n: '02', word: 'Sign', line: 'Hold each one for a second.' },
+    { n: '01', word: 'Sign', line: 'Press Start, sign one word, press Stop.' },
+    { n: '02', word: 'Check', line: 'Pick the right word if Vaani is unsure.' },
     { n: '03', word: 'Send', line: 'Vaani answers out loud and in words.' },
   ],
   offNote: 'Camera on only while this panel is open.',
@@ -19,16 +20,18 @@ export const SIGN = {
   tryAgain: 'Try again',
   noCamera: 'No camera found.',
   // Not in the README: the model download failed (offline, or blocked).
-  modelFailed: 'The hand model did not load. Check the connection, then try again.',
+  modelFailed: 'The sign model did not start. Reload the page, then try again. The reason:',
   // Not in the README: shown while the camera or the model is starting.
   starting: 'Starting…',
   camera: 'Camera',
   cam: (hands) => (hands ? 'Cam 2 · 1 hand' : 'Cam 2 · no hand'),
   camPhone: 'Cam 2',
+  camIsl: 'Cam 2 · body and hands', // not in the README (ISL mode)
   capturing: 'Capturing',
   loadingModel: 'Cam 2 · loading the hand model', // not in the README
   switchLabel: 'Sign panel',
-  sign: 'Sign',
+  isl: 'ISL',
+  sign: 'My signs',
   teach: (n) => `Teach · ${String(n).padStart(2, '0')}`,
   hold: (s, of) => `Hold ${s.toFixed(1)} / ${of.toFixed(1)} s`,
   confidence: (p) => `Confidence ${Math.round(p * 100)}%`,
@@ -51,6 +54,27 @@ export const SIGN = {
   wordsLabel: 'Taught signs',
   // Not in the README: saving to this browser's storage failed.
   saveFailed: "Could not save the sign: this browser's storage is full or blocked.",
+  // ISL mode (feat/isl-signs; not in the README).
+  islNote: 'Recognises single Indian Sign Language words from a fixed list, one sign at a time.',
+  islStart: 'Start',
+  islStop: 'Stop',
+  islRecording: 'Signing',
+  islHint: 'Press Start (or Space), sign one word, press Stop.',
+  islReading: 'Reading the sign…',
+  islRecordingLine: 'Press Stop (or Space) when the sign is done.',
+  islTimer: (t, max) => `${t} / ${max}`,
+  islChoose: 'Which one did you sign?',
+  islNone: 'None of these',
+  islAdded: (p) => (p === null ? 'Added' : `Added · ${Math.round(p * 100)}% sure`),
+  islTooShort: 'That was too quick. Press Start, sign the whole word, then press Stop.',
+  islLoadingModel: 'Loading the body and hand model…',
+  islChecking: 'Looking for the sign service…',
+  islOffline: 'The sign service is not running, so ISL words cannot be read right now.',
+  islUseMine: 'Use My signs',
+  islRetry: 'Try again',
+  islSupported: (n) => `Supported signs · ${n}`,
+  islSearch: 'Search supported signs',
+  islNoResults: 'No supported sign matches.',
   tvAlt: 'Camera off',
   noSignal: 'NO SIGNAL',
   cameraOffCard: 'CAMERA OFF · NOTHING IS SEEN',

@@ -8,8 +8,8 @@
  *                   Turn camera on, and one small line under it (or the
  *                   blocked / no camera / model failed words)
  *   the camera box  SignCamera: hidden until the first video frame is ready
- * and under both, the "dock": the Caption strip (Sign) or the word pills
- * (Teach). The dock exists only while the camera is live and the zoom has
+ * and under both, the "dock": the Caption strip (ISL and My signs, with
+ * "Supported signs" under it in ISL) or the word pills (Teach). The dock exists only while the camera is live and the zoom has
  * finished, so with the camera off the TV and the steps get its space.
  * When it appears it grows in over 0.3 s (sign.css .sg-dock), which shrinks
  * the camera box smoothly instead of in one jump.
@@ -31,6 +31,7 @@ import { SIGN_ZOOM_EASE, SIGN_ZOOM_MS } from '../config.js';
 import useReducedMotion from '../landing/useReducedMotion.js';
 import useHandTracker from './useHandTracker.js';
 import useSigns from './useSigns.js';
+import useIsl from './useIsl.js';
 import { zoom } from './zoom.js';
 import { SIGN } from './signContent.js';
 import SignTv from './SignTv.jsx';
@@ -39,6 +40,8 @@ import SignGuess from './SignGuess.jsx';
 import SignTeach from './SignTeach.jsx';
 import SignWords from './SignWords.jsx';
 import SignCaption from './SignCaption.jsx';
+import IslLower from './IslLower.jsx';
+import IslSigns from './IslSigns.jsx';
 import './sign.css';
 
 // What the off layer says under the steps, per tracker status. `quiet`
@@ -59,7 +62,15 @@ export default function SignPanel({ me, writeIn, closing, onClosed, onLive, hone
   const camRef = useRef(null);
   const tvRef = useRef(null);
   const screenRef = useRef(null);
-  const tracker = useHandTracker({ videoRef, canvasRef, onFrame: signs.onFrame });
+  const isl = useIsl({ active: signs.mode === 'isl', onWord: signs.addWord });
+  // Every mode change goes through here, so ISL drops a half-made sign.
+  const setMode = (m) => { isl.reset(); signs.setMode(m); };
+  // ISL mode needs the body and both hands (Holistic); My signs and Teach
+  // one hand (HandLandmarker), as they always have.
+  const tracker = useHandTracker({
+    videoRef, canvasRef, kind: signs.mode === 'isl' ? 'holistic' : 'hand',
+    onFrame: signs.onFrame, onHolistic: isl.onHolistic,
+  });
   const [zoomingIn, setZoomingIn] = useState(false);
   // Set when a close starts, so a zoom-in that finishes during the close
   // does not bring the dock in (it would resize the box mid-zoom-out).
@@ -134,6 +145,7 @@ export default function SignPanel({ me, writeIn, closing, onClosed, onLive, hone
 
   const off = OFF_WORDS[tracker.status] ?? OFF_WORDS.off;
   const teaching = signs.mode === 'teach';
+  const islMode = signs.mode === 'isl';
   // The dock (caption or pills) only once the camera is live and arrived.
   const docked = live && !zoomingIn;
 
@@ -165,6 +177,9 @@ export default function SignPanel({ me, writeIn, closing, onClosed, onLive, hone
                 )}
                 <p className={off.quiet ? 'tk-mono sg-off-note' : 'sg-off-line'} role={off.quiet ? undefined : 'alert'}>
                   {off.line}
+                  {tracker.status === 'modelFailed' && tracker.error && (
+                    <span className="tk-mono sg-off-reason">{tracker.error}</span>
+                  )}
                 </p>
               </div>
             </div>
@@ -172,11 +187,13 @@ export default function SignPanel({ me, writeIn, closing, onClosed, onLive, hone
         )}
         <SignCamera camRef={camRef} videoRef={videoRef} canvasRef={canvasRef} shown={live}
           zooming={zoomingIn} hasHand={signs.hasHand} modelReady={tracker.modelReady}
-          capturing={signs.capture !== null} mode={signs.mode} onMode={signs.setMode}
+          capturing={signs.capture !== null} mode={signs.mode} onMode={setMode}
           taught={words.length} reducedMotion={reducedMotion}>
-          {teaching
-            ? <SignTeach capture={signs.capture} onCapture={signs.startCapture} disabled={!tracker.modelReady} />
-            : <SignGuess live={signs.live} taught={words.length} onTeach={() => signs.setMode('teach')} reducedMotion={reducedMotion} />}
+          {islMode && <IslLower isl={isl} modelReady={tracker.modelReady} onMySigns={() => setMode('sign')} />}
+          {teaching && <SignTeach capture={signs.capture} onCapture={signs.startCapture} disabled={!tracker.modelReady} />}
+          {signs.mode === 'sign' && (
+            <SignGuess live={signs.live} taught={words.length} onTeach={() => setMode('teach')} reducedMotion={reducedMotion} />
+          )}
         </SignCamera>
       </div>
       {docked && (
@@ -185,8 +202,11 @@ export default function SignPanel({ me, writeIn, closing, onClosed, onLive, hone
             {teaching
               ? <SignWords words={words} capture={signs.capture} onForget={signs.forget} />
               : (
-                <SignCaption words={signs.caption} writeIn={writeIn} onClear={signs.clearCaption} reducedMotion={reducedMotion}
-                  ghost={signs.live?.status === 'holding' ? signs.live.word : null} />
+                <>
+                  <SignCaption words={signs.caption} writeIn={writeIn} onClear={signs.clearCaption} reducedMotion={reducedMotion}
+                    ghost={!islMode && signs.live?.status === 'holding' ? signs.live.word : null} />
+                  {islMode && <IslSigns words={isl.words} />}
+                </>
               )}
           </div>
         </div>

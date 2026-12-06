@@ -28,6 +28,8 @@ backend/models/*.onnx
 # Built or installed locally; the image builds its own.
 **/node_modules/
 **/.venv/
+# MediaPipe wasm and models: npm run build fetches and hash-checks them.
+frontend/public/mediapipe/
 **/__pycache__/
 **/.pytest_cache/
 **/.ruff_cache/

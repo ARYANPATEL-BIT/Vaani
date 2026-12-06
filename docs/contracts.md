@@ -735,6 +735,51 @@ and one recorded before v6 (no owner), answer exactly like one that does not exi
 
 ---
 
+## 7. Sign API — SIGN API v0.1 (Implemented: feat/isl-signs)
+
+Indian Sign Language word recognition. The sign service (`services/sign/sign_service/`)
+is a **separate server**, like the studio (section 4): its own process,
+`127.0.0.1:8200` from `services/sign/config.toml`, reached on the page's own origin
+because Vite forwards `/api/sign` to it (`frontend/vite.config.js`; that key comes
+before `/api`, which goes to the backend). The backend never sees these routes, so
+they have their own version; the SHARED PROTOCOL version is unchanged. A recognised
+word reaches the conversation as an ordinary `user.text` (section 2.10).
+
+**Sign-in**, as section 4: every route except `GET /api/sign/health` needs the
+`vaani_session` cookie, checked with the backend's own code and secret, else `401
+AUTH_REQUIRED`; the `POST` also needs an `Origin` in `[auth] allowed_origins`, else
+`403 AUTH_BAD_ORIGIN`. Errors are `{ "type": "error", "code", "message" }`, `message`
+written for the user. The service refuses to start when `[auth] enabled` is false.
+
+**Landmarks only, nothing stored.** The browser sends MediaPipe landmarks, never
+video. They live for one request; the log holds the frame count and the time taken.
+
+| Route | Request | Success | Errors |
+|---|---|---|---|
+| `GET /api/sign/health` | nothing | `200 { "status": "ok", "words": 263 }` | none |
+| `GET /api/sign/vocab` | the cookie | `200 { "words": [...] }`: the 263 words it can read, in the model's output order (`services/sign/vocab.txt`) | `401` |
+| `POST /api/sign/recognize` | JSON `{ "frames", "times_ms", "aspect" }`, below | `200 { "top": [{ "word", "confidence" }, ...] }`: the `top_k` (3) likeliest words, best first; `confidence` is a probability, 0 to 1, rounded to 4 places | `401`, `403`; `413 SIGN_TOO_LARGE` (body over `max_request_bytes`, 400,000; more than `max_frames`, 200; or `times_ms` spanning more than `max_clip_ms`, 6,000); `422 SIGN_TOO_SHORT` (fewer than `min_frames`, 8); `422 SIGN_BAD_CLIP` (not JSON, a field missing, wrong shape, NaN or infinity, `times_ms` going backwards, `aspect` not above 0); `422 SIGN_NO_BODY` (the shoulders were not found in any frame) |
+
+**The clip** (one sign, one person):
+
+- `frames`: `T` frames, each exactly 75 `[x, y]` pairs in MediaPipe Holistic order:
+  body 0-32 (pose numbering), the signer's **left** hand 33-53, **right** hand 54-74
+  (hand numbering). `x` and `y` are MediaPipe's normalised image coordinates, fractions
+  of the video's width and height, unmirrored. A body or hand not found is `[0, 0]`
+  for every one of its points. No `z`, no visibility.
+- `times_ms`: `T` capture times in milliseconds (any origin, never decreasing). The
+  service resamples the clip to 25 frames per second by them (nearest frame).
+- `aspect`: the video's width / height. The service maps `x` of found points about
+  the frame centre into a 16:9 frame (the training videos' shape).
+
+Notes:
+
+- Limits come from `services/sign/config.toml` (overridable as `VAANI_SIGN__<KEY>`).
+- The model: AI4Bharat OpenHands ST-GCN trained on INCLUDE, run with ONNX Runtime on
+  CPU; numbers in `services/sign/FINDINGS.md`. It reads isolated words only.
+
+---
+
 ## Changelog
 
 | Date       | Author  | Change                                                                                  |
@@ -764,3 +809,4 @@ and one recorded before v6 (no owner), answer exactly like one that does not exi
 | 2026-12-05 | Aryan   | LECTURE API v0.3 (feat/observe-analysis), product name Vaani Observe: `POST /api/lectures` requires `purpose` (`"classroom"`) and `expectations` (at most 1000 characters), at most 12 topics (`LECTURE_BAD_PLAN`); `GET` returns them. Report version 2: `measured` (adds `timeline`, `pauses`, `share_of_session_pct`, question `topic_idx`; drops `asked_by`), `ai_assessment` (per-topic judgement, Q&A verdicts, overall) and `notes` (key points; Q&A list with the teacher's answer copied from the transcript, `ai_generated: false`), every model object tagged `ai_generated: true`; `llm_calls`; `errors` keys `structure`, `assessment.<idx>`, `notes`. SHARED PROTOCOL version unchanged |
 | 2026-12-05 | Aryan   | LECTURE API v0.4 (feat/observe-ui), schema v5: topics are `{ name, scope_note }` (at most `max_scope_note_chars`, 300); `planned_minutes` removed from the API, the database (`lecture_topics.scope_note` added, `planned_minutes` dropped) and the report. Report version 3: `measured` (topics with `discovered` and no status; no `coverage`), `class_summary` (concepts covered / not covered / planned for later / unverified, discovered topics, topics not found, key points, Q&A) and `educator_feedback` (needs more time with the missing concepts, answers to improve, deferred questions, tips, strengths and top improvements); `needs_more_time` set by code; `unverified_concepts`. `expectations` optional in `POST /api/lectures`; report `expectations` `{ text, source: user | ai_inferred, ai_generated }`, inferred by one request before stage 2 when empty (error key `expectations`); at most 3 + topics requests. `GET /api/lectures/{id}/summary.md`. SHARED PROTOCOL version unchanged |
 | 2026-12-06 | Aryan   | LECTURE API v0.5 and HISTORY API v0.1 (feat/notes-history), schema v6. Lecture report (still version 3): `notes` (`detailed` study notes per topic from that topic's lines only, `not_taught` split into not covered and planned for later, `unavailable`) replaces `class_summary.key_points`; stage 2 concepts gain `what_it_is`; one pause rule, `pauses: { min_s, count, total_s, items }`, and `timing.dead_time` removed; error key `notes.<idx>`; at most 3 + 2 x topics requests. Section 6: `GET /api/history`, `GET` and `DELETE /api/history/conversations/{id}`, `HISTORY_NOT_FOUND`; `sessions.owner_email`. SHARED PROTOCOL version unchanged |
+| 2026-12-06 | Aryan   | SIGN API v0.1 (feat/isl-signs): section 7, the sign service's HTTP routes on its own server (`/api/sign/health`, `/api/sign/vocab`, `/api/sign/recognize`), the landmark clip format and the `SIGN_TOO_LARGE`, `SIGN_TOO_SHORT`, `SIGN_BAD_CLIP` and `SIGN_NO_BODY` codes. SHARED PROTOCOL version unchanged |

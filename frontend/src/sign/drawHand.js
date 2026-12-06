@@ -1,6 +1,7 @@
 /**
- * drawHand.js -- draws the tracked hand over the video: cream bones, cream
- * joints, red fingertips. Called by useHandTracker.js once per video frame.
+ * drawHand.js -- draws the tracked hands over the video: cream bones, cream
+ * joints, red fingertips. Called by useHandTracker.js once per video frame,
+ * with one hand (My signs, Teach) or up to two (ISL mode).
  *
  * The video is shown with object-fit: cover, so the browser scales it to
  * fill the box and crops the overflow. MediaPipe's x and y are fractions of
@@ -26,16 +27,19 @@ const TIPS = new Set([4, 8, 12, 16, 20]);
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{x:number,y:number}[] | null} hand - 21 landmarks, or null to clear
+ * @param {{x:number,y:number}[][]} hands - each 21 landmarks; [] just clears
  * @param {number} videoW, videoH - the video's own size (videoWidth/videoHeight)
  */
-export function drawHand(canvas, hand, videoW, videoH) {
+export function drawHands(canvas, hands, videoW, videoH) {
   const fit = fitCanvas(canvas, 2);
   if (!fit) return;
   const { g: ctx, w, h } = fit;
   ctx.clearRect(0, 0, w, h);
-  if (!hand || !videoW || !videoH) return;
+  if (!videoW || !videoH) return;
+  for (const hand of hands) drawOne(ctx, hand, w, h, videoW, videoH);
+}
 
+function drawOne(ctx, hand, w, h, videoW, videoH) {
   // object-fit: cover -- the larger of the two scales, centred.
   const scale = Math.max(w / videoW, h / videoH);
   const offX = (w - videoW * scale) / 2;

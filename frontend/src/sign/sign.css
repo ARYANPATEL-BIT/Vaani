@@ -32,6 +32,8 @@
 .tk .sg-step-line { grid-column: 2; margin-top: 4px; font-size: 15px; line-height: 1.35; color: var(--tk-muted); }
 .tk .sg-off-note { margin: 0; font-size: 9.5px; line-height: 1.5; color: var(--tk-muted); }
 .tk .sg-off-line { margin: 0; font-size: 16px; line-height: 1.4; color: var(--tk-redText); }
+/* The real reason MediaPipe did not load (useHandTracker error), under the line. */
+.tk .sg-off-reason { display: block; margin-top: 6px; font-size: 10.5px; line-height: 1.5; color: var(--tk-muted); overflow-wrap: anywhere; text-transform: none; }
 .tk .sg-turn-on {
   height: 58px; padding: 0 28px; border-radius: 999px; display: inline-flex; align-items: center; gap: 10px;
   background: var(--tk-text); color: var(--tk-bg); font-size: 12px; font-weight: 500; box-shadow: 0 4px 0 var(--tk-red);
@@ -162,8 +164,30 @@
 .tk .sg-save-failed { margin: 0; font-size: 9.5px; color: var(--tk-redText); }
 .tk .sg-honest { margin: 0; font-size: 8.5px; line-height: 1.6; color: var(--tk-muted); }
 
+/* ── Lower third: ISL mode (IslLower.jsx) ────────────────────────────── */
+.tk .sg-isl { display: flex; flex-direction: column; gap: 10px; }
+.tk .sg-isl-status { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tk .sg-isl-line { margin: 0; font-size: 16px; line-height: 1.35; color: var(--sg-cream); max-width: 46ch; }
+.tk .sg-isl-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.tk .sg-isl-note { margin: 0; font-size: 9px; color: var(--sg-dim); text-transform: none; }
+.tk .sg-isl-dot { display: inline-block; width: 0.32em; height: 0.32em; margin-right: 0.18em; border-radius: 50%; background: var(--sg-red); vertical-align: middle; }
+/* Signing: the red dot blinks (solid under reduced motion: the rule at the end), the timer
+   counts up to the auto-stop, and the button's dot becomes a Stop square. */
+.tk .sg-isl-dot-on { animation: sg-blink 1s steps(1) infinite; }
+.tk .sg-isl-timer { font-size: 13px; color: var(--sg-cream); font-variant-numeric: tabular-nums; }
+.tk .sg-isl-stop { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+/* "Supported signs" under the caption (IslSigns.jsx): a capped, scrolling list. */
+.tk .sg-isl-signs { margin-top: 10px; }
+.tk .sg-isl-signs summary { cursor: pointer; font-size: 10px; color: var(--tk-muted); padding: 6px 0; }
+.tk .sg-isl-search {
+  width: 100%; max-width: 360px; height: 40px; margin: 6px 0 10px; padding: 0 12px; box-sizing: border-box;
+  border: 1.5px solid var(--tk-text); border-radius: 10px; background: none; color: var(--tk-text); font-size: 15px;
+}
+.tk .sg-isl-list { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow-y: auto; columns: 4 140px; column-gap: 18px; font-size: 14px; line-height: 1.7; }
+
 @keyframes sg-fade-out { to { opacity: 0; } }
 @keyframes sg-fade-in { from { opacity: 0; } }
+@keyframes sg-blink { 50% { opacity: 0.2; } }
 @keyframes sg-pulse { 50% { box-shadow: 0 0 0 5px rgba(255, 59, 28, 0.25), 0 0 20px 7px rgba(255, 59, 28, 0.6); } }
 @keyframes sg-flash { from { opacity: 0.5; } to { opacity: 0; } }
 @keyframes sg-solid { from { color: transparent; } }

@@ -1,11 +1,14 @@
 /**
  * useSigns -- what the Sign panel knows and does with each video frame:
  * the user's taught signs, the live guess, the caption, and Teach captures.
+ * The mode: 'isl' (the default: Indian Sign Language words, useIsl.js),
+ * 'sign' (shown as "My signs": the user's taught signs) or 'teach'. The
+ * caption is shared: ISL words join it through addWord.
  * The camera itself is useHandTracker.js; the maths is in handMath.js and
  * holdRule.js; storage is signStore.js. This hook only joins them.
  *
  * onFrame(hand, aspect, now) runs once per new video frame:
- *   Sign mode   normalise the hand -> nearest taught word (k = 5) -> the
+ *   My signs    normalise the hand -> nearest taught word (k = 5) -> the
  *               1 s hold rule -> on 'accepted', the word joins the caption.
  *   Teach mode  while capturing, keep one snapshot every
  *               SIGN_CAPTURE_MS / SIGN_SNAPSHOTS, but ONLY from frames that
@@ -23,7 +26,7 @@ const SNAPSHOT_GAP_MS = SIGN_CAPTURE_MS / SIGN_SNAPSHOTS;
 export default function useSigns(me) {
   const [signs, setSigns] = useState(() => loadSigns(me));
   const samples = useMemo(() => toSamples(signs), [signs]);
-  const [mode, setModeState] = useState('sign');  // 'sign' | 'teach'
+  const [mode, setModeState] = useState('isl');   // 'isl' | 'sign' | 'teach'
   const [hasHand, setHasHand] = useState(false);
   const [live, setLive] = useState(null);         // holdRule output, or null
   const [caption, setCaption] = useState([]);     // accepted words, in order
@@ -43,6 +46,7 @@ export default function useSigns(me) {
     const vec = hand ? normaliseHand(hand, aspect) : null;
     const { mode: m, samples: s, signs: all } = state.current;
 
+    if (m === 'isl') return; // no hand frames come in ISL mode (useHandTracker)
     if (m === 'teach') {
       const c = captureRef.current;
       if (!c || !vec || now - c.lastAt < SNAPSHOT_GAP_MS) return; // no hand: skip the frame
@@ -88,9 +92,10 @@ export default function useSigns(me) {
   }, [me]);
 
   const clearCaption = useCallback(() => setCaption([]), []);
+  const addWord = useCallback((word) => setCaption((words) => [...words, word]), []);
 
   return {
-    signs, samples, mode, setMode, hasHand, live, caption, clearCaption,
+    signs, samples, mode, setMode, hasHand, live, caption, clearCaption, addWord,
     capture, startCapture, forget, saveFailed, onFrame,
   };
 }

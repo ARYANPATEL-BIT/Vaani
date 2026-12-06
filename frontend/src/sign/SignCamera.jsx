@@ -1,8 +1,8 @@
 /**
  * SignCamera -- the big camera box: the mirrored video, the canvas with the
  * hand points on top (drawn by useHandTracker.js / drawHand.js), and the
- * overlays: lamp and "Cam 2 · 1 hand" top left, the Sign | Teach switch top
- * right, and the lower third (children) at the bottom.
+ * overlays: lamp and "Cam 2 · 1 hand" top left, the ISL | My signs | Teach
+ * switch top right, and the lower third (children) at the bottom.
  *
  * The video element exists from the moment the panel opens (hidden while
  * the camera is off), so the stream has somewhere to play before the zoom.
@@ -16,7 +16,9 @@ export default function SignCamera({
   camRef, videoRef, canvasRef, shown, zooming, hasHand, modelReady, capturing,
   mode, onMode, taught, reducedMotion, children,
 }) {
-  const label = capturing ? SIGN.capturing : modelReady ? SIGN.cam(hasHand) : SIGN.loadingModel;
+  const label = capturing ? SIGN.capturing
+    : !modelReady ? SIGN.loadingModel
+      : mode === 'isl' ? SIGN.camIsl : SIGN.cam(hasHand);
   const lampOn = hasHand || capturing;
   const cls = ['sg-cam', shown ? '' : 'sg-cam-parked', zooming ? 'sg-cam-zoom' : '', capturing && !reducedMotion ? 'sg-cam-flash' : '']
     .filter(Boolean).join(' ');
@@ -34,6 +36,7 @@ export default function SignCamera({
           </span>
         </span>
         <div className="tk-mono sg-switch" role="group" aria-label={SIGN.switchLabel}>
+          <button type="button" aria-pressed={mode === 'isl'} onClick={() => onMode('isl')}>{SIGN.isl}</button>
           <button type="button" aria-pressed={mode === 'sign'} onClick={() => onMode('sign')}>{SIGN.sign}</button>
           <button type="button" aria-pressed={mode === 'teach'} onClick={() => onMode('teach')}>{SIGN.teach(taught)}</button>
         </div>

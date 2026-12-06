@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# MediaPipe wasm and models (about 37 MB): scripts/fetch-mediapipe.mjs puts
+# them here before every dev and build run.
+public/mediapipe/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
