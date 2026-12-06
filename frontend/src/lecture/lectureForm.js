@@ -49,7 +49,8 @@ export function emptyForm(now = new Date()) {
   let end = new Date(start.getTime() + DEFAULT_LENGTH_MIN * 60000);
   if (end.getDate() !== start.getDate()) end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59);
   return {
-    title: '', subject: '', audience: '', expectations: '', start: toLocalInput(start), end: toLocalInput(end),
+    title: '', subject: '', audience: '', expectations: '', reportLanguage: 'en',
+    start: toLocalInput(start), end: toLocalInput(end),
     topics: [emptyTopic()], consent: false,
   };
 }
@@ -131,6 +132,7 @@ export function toPayload(form) {
     purpose: 'classroom',
     audience: form.audience.trim(),
     expectations: form.expectations.trim(),
+    report_language: form.reportLanguage, // 'en' | 'hi' (contracts.md section 5)
     scheduled_start: form.start,
     scheduled_end: form.end,
     topics: form.topics.map((t) => ({ name: t.name.trim(), scope_note: t.scope.trim() })),

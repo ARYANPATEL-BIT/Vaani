@@ -130,7 +130,8 @@ def messages(
         "to add.\n\n"
         f"Questions on this topic:\n{listed or '(none: qa_verdicts is empty)'}\n\n"
         "Never quote the transcript and never invent what was said: refer "
-        "to it only by segment ids from the lines given. Reply with JSON "
+        "to it only by segment ids from the lines given. "
+        f"{prompts.language_rule(lecture)} Reply with JSON "
         "only, no prose and no code fences, matching this JSON Schema:\n"
         f"{prompts.schema(TopicJudgement)}"
     )

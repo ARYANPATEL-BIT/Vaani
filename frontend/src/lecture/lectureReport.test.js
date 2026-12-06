@@ -106,6 +106,13 @@ const m = v.measured;
 assert('late by 2 min, and the big verdict', m.punctuality === 'Late by 2 min' && m.verdict.lead === 'Late by' && m.verdict.accent === '2 min.');
 assert('length in whole minutes of the scheduled', m.actual === '6 min' && m.scheduled === '5 min');
 assert('topics taught / planned: discovered topics are not "planned"', m.taught === 2 && m.planned === 2);
+// Delivery (measured): the server's sentences as they are; absent in older reports.
+const lines = ['Pace 130 wpm over the session.', "Pace 190 wpm on topic 2 (B), session average 130: faster than this session's average."];
+assert('delivery: the server lines, unchanged',
+  JSON.stringify(view({ ...report, measured: { ...report.measured, delivery: { lines } } }).measured.delivery.lines) === JSON.stringify(lines));
+assert('delivery: none measured -> lines null (the page says not measured)',
+  view({ ...report, measured: { ...report.measured, delivery: null } }).measured.delivery.lines === null);
+assert('delivery: a report from before the section -> not shown', m.delivery === undefined);
 assert('pauses: count, total and the threshold', m.pauses.count === 1 && m.pauses.total === '55 s' && m.pauses.minS === 20);
 assert('each pause reads "start to end (length)" and jumps to the line after it',
   m.pauses.items[0].label === '00:10 to 01:05 (55 s)' && m.pauses.items[0].target === 2);

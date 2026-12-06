@@ -4,9 +4,9 @@
  * audio into 640-byte frames (public/audio-processor.js).
  *
  * Moved out of useAudioCapture.js (steps A to D, and teardown steps 2 to 4,
- * unchanged) because the mic is no longer tied to the session: a Sign
- * session opens with no mic at all, and turning Sign on during a spoken
- * session stops the mic while the socket stays open (talk/signSession.js).
+ * unchanged) because the mic is no longer tied to the session: a typed
+ * message sent with no session open opens one with no mic at all
+ * (StudioPage.jsx openTextSession).
  *
  * The graph: mic -> worklet -> a gain of 0 -> speakers. The worklet must be
  * connected to the output or the browser never runs it; the zero gain keeps

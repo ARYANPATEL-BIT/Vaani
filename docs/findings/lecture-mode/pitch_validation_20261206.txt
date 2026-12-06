@@ -1,0 +1,40 @@
+tones (2 s each, -20 dBFS)
+  sine 80 Hz                         voiced 100.0%  median error  0.00%  gross errors  0.00%
+  sine 80 Hz + noise (10 dB SNR)     voiced 100.0%  median error  0.57%  gross errors  0.00%
+  harmonic 80 Hz                     voiced 100.0%  median error  0.00%  gross errors  0.00%
+  harmonic 80 Hz + noise (10 dB SNR) voiced 100.0%  median error  0.25%  gross errors  0.00%
+  sine 100 Hz                        voiced 100.0%  median error  0.00%  gross errors  0.00%
+  sine 100 Hz + noise (10 dB SNR)    voiced 100.0%  median error  0.67%  gross errors  0.00%
+  harmonic 100 Hz                    voiced 100.0%  median error  0.01%  gross errors  0.00%
+  harmonic 100 Hz + noise (10 dB SNR) voiced 100.0%  median error  0.24%  gross errors  0.00%
+  sine 150 Hz                        voiced 100.0%  median error  0.00%  gross errors  0.00%
+  sine 150 Hz + noise (10 dB SNR)    voiced 100.0%  median error  0.54%  gross errors  0.00%
+  harmonic 150 Hz                    voiced 100.0%  median error  0.01%  gross errors  0.00%
+  harmonic 150 Hz + noise (10 dB SNR) voiced 100.0%  median error  0.18%  gross errors  0.00%
+  sine 220 Hz                        voiced 100.0%  median error  0.01%  gross errors  0.00%
+  sine 220 Hz + noise (10 dB SNR)    voiced 100.0%  median error  0.62%  gross errors  0.00%
+  harmonic 220 Hz                    voiced 100.0%  median error  0.00%  gross errors  0.00%
+  harmonic 220 Hz + noise (10 dB SNR) voiced 100.0%  median error  0.13%  gross errors  0.00%
+  sine 300 Hz                        voiced 100.0%  median error  0.01%  gross errors  0.00%
+  sine 300 Hz + noise (10 dB SNR)    voiced 100.0%  median error  0.59%  gross errors  0.00%
+  harmonic 300 Hz                    voiced 100.0%  median error  0.02%  gross errors  0.00%
+  harmonic 300 Hz + noise (10 dB SNR) voiced 100.0%  median error  0.11%  gross errors  0.00%
+  glide 100 -> 200 Hz                voiced 100.0%  median error  0.17%  gross errors  0.00%
+  glide semitone spread 3.41 (exact 3.46)
+  steady 150 Hz semitone spread 0.002 (exact 0)
+  white noise                        voiced   0.0% (should be about 0)
+  silence                            voiced   0.0% (should be about 0)
+synthetic vowels (glottal pulses + formants, 3 s, moving f0)
+  vowel around 110 Hz                voiced  99.7%  median error  0.15%  gross errors  0.00%
+  vowel around 110 Hz + noise (15 dB) voiced  99.7%  median error  0.15%  gross errors  0.00%
+  vowel around 210 Hz                voiced 100.0%  median error  0.17%  gross errors  0.34%
+  vowel around 210 Hz + noise (15 dB) voiced  99.7%  median error  0.18%  gross errors  0.00%
+synthetic lecture fixture (no frame truth; per voice)
+  David  18 lines: median f0   92.4 Hz (lines 88 to 98), voiced 30.2%, semitone spread per line 2.08 to 4.19
+  Zira    2 lines: median f0  180.5 Hz (lines 173 to 189), voiced 39.7%, semitone spread per line 1.88 to 1.96
+  octave slips between neighbouring frames: 2 of 3693 (0.05%)
+real speech clips (no truth; for the monotone threshold)
+  speech_16k_mono.wav        5.5 s, voiced 26.3%, median  91.2 Hz, semitone spread 2.00
+  hinglish_real_16k.wav      7.9 s, voiced 41.4%, median 108.6 Hz, semitone spread 1.15
+  short_answers_16k.wav     34.9 s, voiced 14.2%, median 103.7 Hz, semitone spread 1.02
+all pass rules met

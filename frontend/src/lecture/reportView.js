@@ -143,7 +143,18 @@ function measuredOf(m, maxOffMin, segmentsAfter) {
       target: first(t.segment_ids),
     })),
     offTopic: m.off_topic_minutes == null ? null : formatMinutes(m.off_topic_minutes),
+    delivery: deliveryOf(m),
   };
+}
+
+/** "Delivery (measured)": the sentences the server wrote from the audio
+ *  (lectures/delivery.py), shown as they are, so the page, summary.md and
+ *  the PDF say the same words. undefined: a report from before the section
+ *  existed, not shown. { lines: null }: the recording was transcribed
+ *  before the numbers were taken, so the page says "not measured". */
+function deliveryOf(m) {
+  if (!('delivery' in m)) return undefined;
+  return { lines: m.delivery ? m.delivery.lines : null };
 }
 
 function qaOf(q) {

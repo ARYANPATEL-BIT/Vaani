@@ -462,6 +462,35 @@ class LectureSettings(BaseModel):
     # The class summary's Q&A list shows the teacher's answer from the transcript,
     # cut to about this many characters (at a word, then "...").
     answer_excerpt_chars: int
+    # Delivery (measured), computed per segment while each chunk is
+    # transcribed (lectures/delivery.py), then summed up in the report.
+    # The pitch tracker (lectures/pitch.py, YIN): the pitch range searched,
+    # its dip threshold, one frame every pitch_hop_ms, frames quieter than
+    # pitch_min_db dBFS or pitch_gate_db below the segment's loudest frame
+    # skipped, and a segment needs pitch_min_voiced_frames voiced frames for
+    # a pitch variability value.
+    pitch_min_hz: float
+    pitch_max_hz: float
+    pitch_threshold: float
+    pitch_hop_ms: float
+    pitch_min_db: float
+    pitch_gate_db: float
+    pitch_min_voiced_frames: int
+    # Loudness variability: the spread of loudness over frames this long.
+    loudness_frame_ms: float
+    # A topic's pace is called faster or slower than the session's when it
+    # differs by more than this fraction (0.25: 25%).
+    pace_off_ratio: float
+    # A topic needs this many minutes of speech for its own pace.
+    pace_min_minutes: float
+    # A monotone stretch: segments in a row whose pitch variability is under
+    # monotone_max_st semitones, lasting at least monotone_min_minutes.
+    monotone_max_st: float
+    monotone_min_minutes: float
+    # A low-energy stretch: segments in a row at least low_energy_db_under_median
+    # dB quieter than the lecture's median, lasting at least low_energy_min_minutes.
+    low_energy_db_under_median: float
+    low_energy_min_minutes: float
     # Where chunk audio waits to be transcribed; relative to backend/.
     audio_dir: str
 

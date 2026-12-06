@@ -1,19 +1,18 @@
 /**
- * useWriteIn -- the one send path for text on /talk: the Write in box
- * ("You · typed") and the Sign panel's caption ("You · signed") both go
- * through submit(). It sends user.text on the conversation socket
+ * useWriteIn -- the send path for text on /talk: the Write in box
+ * ("You · typed") goes through submit(). It sends user.text on the conversation socket
  * (docs/contracts.md 2.10) and follows the server's answer.
  *
  * The life of one message:
  *   1. submit(): the page's own checks (writeIn.js). Refused: a note for
  *      that source, nothing sent, the text stays where it is.
- *   2. No session open (Sign is on but the camera is off): the message
- *      WAITS. openSession() asks the page to open the same mic-less session
- *      the camera would (signSession.js), and the message is sent the
+ *   2. No session open: the message WAITS. openSession() asks the page
+ *      to open a mic-less session (StudioPage.jsx openTextSession), and
+ *      the message is sent the
  *      moment session.started arrives (wsStatus 'ready'). If the session
  *      fails to open instead, the message is dropped with the
  *      sessionFailed note; the text is still in the box.
- *   3. Sent: the message is "in flight" (inFlight = 'typed' or 'signed').
+ *   3. Sent: the message is "in flight" (inFlight = 'typed').
  *      inFlight is also set while it waits in step 2, so the box shows
  *      "Sending..." and cannot be edited.
  *   4. The server answers with ONE of:
@@ -31,12 +30,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkWriteIn, WRITE_IN_NOTES } from './writeIn.js';
 
-const NO_NOTES = { typed: null, signed: null };
+const NO_NOTES = { typed: null };
 
 export default function useWriteIn({ sendUserText, wsStatus, turnState, openSession }) {
   const connected = wsStatus === 'ready';
   const [notes, setNotes] = useState(NO_NOTES);
-  const [inFlight, setInFlight] = useState(null); // 'typed' | 'signed' | null
+  const [inFlight, setInFlight] = useState(null); // 'typed' | null
   // Refs: read inside handle(), which runs from the socket's message event.
   const flightRef = useRef(null);      // { source, onAccepted, prevAt }
   const waitingRef = useRef(null);     // { text, source, onAccepted }: waits for session.started
@@ -102,7 +101,7 @@ export default function useWriteIn({ sendUserText, wsStatus, turnState, openSess
     return false;
   }, [land, setNote]);
 
-  /** The source of the turn being finalised ('typed', 'signed' or null for speech), once. */
+  /** The source of the turn being finalised ('typed', or null for speech), once. */
   const takeSource = useCallback(() => {
     const source = finalSourceRef.current;
     finalSourceRef.current = null;

@@ -56,6 +56,10 @@ export const TEXT = {
       end: 'Scheduled end',
     },
     expectationsExample: 'Leave empty and Vaani will infer them from the subject, topics and audience',
+    // The language the AI writes the report's text in; measured labels stay English.
+    reportLanguage: 'Report language',
+    reportLanguages: [{ id: 'en', label: 'English' }, { id: 'hi', label: 'Hindi (हिन्दी)' }],
+    reportLanguageNote: 'Tips, study notes and feedback are written in this language.',
     order: 'Topics to cover',
     topics: (n) => `${String(n).padStart(2, '0')} topics`,
     topicName: (i) => `Topic ${i} name`,

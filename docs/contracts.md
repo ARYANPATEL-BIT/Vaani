@@ -117,7 +117,7 @@ Control messages use JSON text frames (not binary).
 | `session.end`    | `{ "type": "session.end" }`                               | User ends conversation                           |
 | `ptt.start`      | `{ "type": "ptt.start" }`                                 | v0.9, `ptt` sessions only: the user pressed speak (§2.8) |
 | `ptt.end`        | `{ "type": "ptt.end" }`                                   | v0.9, `ptt` sessions only: the user pressed stop, sent after the press's last audio frame (§2.8) |
-| `user.text`      | `{ "type": "user.text", "text": "<string>" }`             | v0.13, either mode: a finished typed or signed message, answered as a turn (§2.10) |
+| `user.text`      | `{ "type": "user.text", "text": "<string>" }`             | v0.13, either mode: a finished typed message, answered as a turn (§2.10) |
 | `flush.ack`      | `{ "type": "flush.ack", "turn_id": "<string>", "client_ts": <number> }` | As soon as the flushed turn's audio has stopped. `client_ts` is the browser's `performance.now()`; the server logs it but never subtracts it from its own clock. v0.7: by then a newer turn is usually current (a barge-in opens one at once); ack the flushed `turn_id` anyway |
 
 `dev.flush` was removed in v0.7: barge-in replaced it. It now gets
@@ -435,10 +435,10 @@ sequenceDiagram
     B->>S: session.start ... (unchanged)
 ```
 
-### 2.10 Text input — SHARED PROTOCOL v0.13 (Implemented: backend feat/lecture-quality; frontend pending)
+### 2.10 Text input — SHARED PROTOCOL v0.13 (Implemented: backend feat/lecture-quality; frontend: the Write in box on `/talk`)
 
-For users who type, or whose sign language is turned into text on their side, instead of
-speaking. `{ "type": "user.text", "text": "<string>" }`, in a `vad` or a `ptt` session.
+For users who type instead of speaking (the browser's sign input that also sent it was
+removed in feat/observe-trust; see git history). `{ "type": "user.text", "text": "<string>" }`, in a `vad` or a `ptt` session.
 
 **What the server does.** It treats `text` (spaces trimmed from both ends) as the finished
 transcript of a turn: no VAD, no endpointing, no ASR. The turn then runs exactly like a spoken
@@ -518,7 +518,7 @@ Notes:
 
 ---
 
-## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.5 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history)
+## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.6 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history, feat/observe-trust)
 
 Vaani Observe (lecture mode in the code) listens to a session and reports on it
 against its plan; the agent never speaks. Design: `docs/design/lecture-mode-lld.md`. Served by the backend
@@ -543,14 +543,14 @@ timezone` (`Asia/Kolkata`); times are returned with their offset.
 
 | Route | Request | Success | Errors |
 |---|---|---|---|
-| `POST /api/lectures` | JSON `{ "title", "subject", "purpose", "audience", "expectations", "scheduled_start", "scheduled_end", "topics": [{ "name", "scope_note" (optional) }] }`. `purpose`: `"classroom"` (the only value today; anything else gets FastAPI's 422). `audience`: non-empty free text. `expectations`: optional free text (`""` or left out), at most `[lecture] max_expectations_chars` (1000); empty, the analysis infers them (see the report's `expectations`). One to `[lecture] max_topics` (12) topics. `scope_note`: what part of the topic this session covers ("only the introduction today, the rest next class"), `""` when absent, at most `[lecture] max_scope_note_chars` (300). A topic has no planned minutes | `201 { "id" }`, status `recording` | `422 LECTURE_BAD_PLAN` (end not after start, more than `max_topics` topics, `expectations` or a `scope_note` too long) |
+| `POST /api/lectures` | JSON `{ "title", "subject", "purpose", "audience", "expectations", "report_language", "scheduled_start", "scheduled_end", "topics": [{ "name", "scope_note" (optional) }] }`. `purpose`: `"classroom"` (the only value today; anything else gets FastAPI's 422). `report_language` (v0.6, optional): `"en"` (the default) or `"hi"`, the language the model writes the report's text in (see the report); anything else gets FastAPI's 422. `audience`: non-empty free text. `expectations`: optional free text (`""` or left out), at most `[lecture] max_expectations_chars` (1000); empty, the analysis infers them (see the report's `expectations`). One to `[lecture] max_topics` (12) topics. `scope_note`: what part of the topic this session covers ("only the introduction today, the rest next class"), `""` when absent, at most `[lecture] max_scope_note_chars` (300). A topic has no planned minutes | `201 { "id" }`, status `recording` | `422 LECTURE_BAD_PLAN` (end not after start, more than `max_topics` topics, `expectations` or a `scope_note` too long) |
 | `POST /api/lectures/{id}/upload?recording_started_at=` | the whole recording as the raw request body (not multipart; any `Content-Type`): webm/opus, wav, mp3 or m4a. `recording_started_at` (optional): wall clock at the recording's first sample | `202 { "chunks", "duration_ms" }`; split into chunks and queued. Each chunk is cut in a pause (`[lecture] split_min_pause_ms` without speech) after `chunk_seconds` (30), never longer than `max_chunk_seconds` (45): with no pause by then, it is cut there | `409 LECTURE_CONFLICT` (not `recording`, or audio already sent); `413 LECTURE_TOO_LONG` (over `max_upload_mb` or `max_lecture_minutes`); `422 LECTURE_BAD_AUDIO` (empty, or not decodable) |
 | `POST /api/lectures/{id}/chunks?seq=&offset_ms=&recording_started_at=` | one chunk as the raw body. **Each chunk must be a complete, decodable file** (a WAV, or a whole webm with its header): MediaRecorder's timeslice blobs after the first are not. `seq` from 0, `offset_ms` where it starts in the lecture | `202 { "seq", "duplicate" }`; a `seq` already received is ignored and answers `duplicate: true` | `409 LECTURE_CONFLICT` (not `recording`); `413 LECTURE_TOO_LONG` (`offset_ms` past `max_lecture_minutes`, or body over `max_upload_mb`); `422 LECTURE_BAD_AUDIO` (empty body). A chunk that does not decode is not refused here: it fails in the background and is reported as a gap |
 | `POST /api/lectures/{id}/finish` | no body | `202 { "status": "processing" }`; analysis starts once every chunk is done or failed | `409 LECTURE_NOT_READY` (no audio yet); `409 LECTURE_CONFLICT` (already finished) |
 | `GET /api/lectures` | the cookie | `200 [{ "id", "title", "subject", "purpose", "audience", "status", "scheduled_start", "created_at" }]`, newest first | none |
-| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "purpose", "audience", "expectations", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "scope_note" }], "chunks": { "queued", "done", "failed" }, "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready` | `404 LECTURE_NOT_FOUND` |
-| `GET /api/lectures/{id}/transcript` | the cookie | `200 [{ "id", "start_ms", "end_ms", "text", "language", "loudness_db" }]` in time order; grows while chunks are transcribed | `404 LECTURE_NOT_FOUND` |
-| `GET /api/lectures/{id}/summary.md` | the cookie | `200`, `text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="<title slug>-<date>.md"`: the whole report v3 as Markdown, built in code from the stored report (no model request): title, date, audience, timing, minutes per topic, class summary, Q&A with the teacher's answers, educator feedback, and the closing line "AI assessment, check against the transcript." | `404 LECTURE_NOT_FOUND`; `409 LECTURE_NOT_READY` (no report yet, or a report older than version 3) |
+| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "purpose", "audience", "expectations", "report_language", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "scope_note" }], "chunks": { "queued", "done", "failed" }, "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready` | `404 LECTURE_NOT_FOUND` |
+| `GET /api/lectures/{id}/transcript` | the cookie | `200 [{ "id", "start_ms", "end_ms", "text", "language", "loudness_db", "wpm", "loudness_sd_db", "pitch_sd_st" }]` in time order (the last three: v0.6, measured at transcription, null for segments transcribed before it and where there is too little audio); grows while chunks are transcribed | `404 LECTURE_NOT_FOUND` |
+| `GET /api/lectures/{id}/summary.md` | the cookie | `200`, `text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="<title slug>-<date>.md"`: the whole report v3 as Markdown, built in code from the stored report (no model request): title, date, audience, timing, minutes per topic, delivery (measured), class summary, Q&A with the teacher's answers, educator feedback, and the closing line "AI assessment, check against the transcript." | `404 LECTURE_NOT_FOUND`; `409 LECTURE_NOT_READY` (no report yet, or a report older than version 3) |
 | `DELETE /api/lectures/{id}` | no body | `200 { "deleted": true }`: plan, chunks, transcript, report and any audio left | `404 LECTURE_NOT_FOUND` |
 
 **The report** (`report` above), version 3. Three sections. `measured` is computed
@@ -584,7 +584,19 @@ segment `id` is the evidence reference.
     "open_items": [{ "from_lecture_id", "question_segment_ids": [], "text",
                      "status": "open" | "closed", "closed_in" (closed only) }],
     "raised_voice": [{ "segment_id", "at_ms", "db_over_median" }],
-    "gaps_not_transcribed": [{ "start_ms", "end_ms" }]
+    "gaps_not_transcribed": [{ "start_ms", "end_ms" }],
+    "delivery": { "pace_wpm",
+                  "topics": [{ "idx", "name", "pace_wpm", "speech_minutes",
+                               "compared": "faster" | "slower" | null }],
+                  "loudness_median_db", "loudness_variability_db" (or null),
+                  "pitch_variability_st" (or null),
+                  "monotone": [{ "start_ms", "end_ms", "minutes", "segment_ids": [],
+                                 "pitch_variability_st" }],
+                  "low_energy": [{ "start_ms", "end_ms", "minutes", "segment_ids": [],
+                                   "db_under_median" }],
+                  "thresholds": { "pace_off_pct", "monotone_max_st", "monotone_min_minutes",
+                                  "low_energy_db_under_median", "low_energy_min_minutes" },
+                  "lines": ["<factual sentence>"], "ai_generated": false } | null
   },
   "class_summary": {
     "topics": [{ "idx", "name", "discovered", "scope_note", "actual_minutes",
@@ -700,6 +712,32 @@ segment `id` is the evidence reference.
   longer one costs one stage 1 request per window instead of one.
 - `raised_voice` is loudness only (`[lecture] loud_db_over_median` dB over the
   lecture's median). Never label it as an emotion.
+- **Delivery** (v0.6), `measured.delivery`: computed in code from three numbers stored
+  per segment while its chunk was transcribed (the audio is deleted right after):
+  words a minute (`wpm`), the spread of loudness over 50 ms frames (`loudness_sd_db`)
+  and the spread of pitch in semitones (`pitch_sd_st`, a numpy YIN tracker; null with
+  under `[lecture] pitch_min_voiced_frames` voiced frames). `pace_wpm` is all words over
+  all speech time. `topics`: each topic with at least `[lecture] pace_min_minutes` (1.0)
+  of speech, `compared` `"faster"` or `"slower"` only when more than `pace_off_ratio`
+  (25%) off the session's pace, else null; empty when stage 1 failed. `monotone`:
+  segments in a row each under `monotone_max_st` (1.0) semitones, lasting at least
+  `monotone_min_minutes` (3); a segment with no pitch value neither extends nor breaks
+  one. `low_energy`: segments in a row at least `low_energy_db_under_median` (10) dB
+  under the lecture's median loudness, lasting at least `low_energy_min_minutes` (1).
+  `lines` are the facts as sentences ("Pace 190 wpm on topic 2 (Second law), session
+  average 135: faster than this session's average."); show them as they are, under
+  "Delivery (measured)", on the page, in `summary.md` and in the PDF. Numbers and
+  comparisons only: never an emotion word. `delivery` is null for a lecture whose
+  segments were transcribed before v0.6, and absent from reports written before it.
+- **Report language** (v0.6). The lecture's `report_language` decides the language of
+  the text the model writes: stage 2 (concepts, `what_it_is`, verdict explanations,
+  tips), the study notes, stage 3 and inferred expectations; `"hi"` is Hindi in
+  Devanagari. Stage 1 writes no prose and is not told. Keys and fixed values (statuses,
+  verdicts) stay English, and so do the measured sections and every label code writes.
+- **Top improvements** (v0.6) are across topics: stage 3 is told not to repeat a
+  per-topic tip, and code drops any `top_improvements` entry whose normalised text
+  (case, punctuation and spacing ironed out) equals a tip's or holds or sits in one as
+  whole words.
 - `open_items`: this lecture's deferred questions (`open`), plus open ones carried from
   earlier `ready` lectures of the same owner, subject and audience, `closed` when this
   lecture answered them. `text` is copied from the transcript, never from the model.
@@ -764,3 +802,4 @@ and one recorded before v6 (no owner), answer exactly like one that does not exi
 | 2026-12-05 | Aryan   | LECTURE API v0.3 (feat/observe-analysis), product name Vaani Observe: `POST /api/lectures` requires `purpose` (`"classroom"`) and `expectations` (at most 1000 characters), at most 12 topics (`LECTURE_BAD_PLAN`); `GET` returns them. Report version 2: `measured` (adds `timeline`, `pauses`, `share_of_session_pct`, question `topic_idx`; drops `asked_by`), `ai_assessment` (per-topic judgement, Q&A verdicts, overall) and `notes` (key points; Q&A list with the teacher's answer copied from the transcript, `ai_generated: false`), every model object tagged `ai_generated: true`; `llm_calls`; `errors` keys `structure`, `assessment.<idx>`, `notes`. SHARED PROTOCOL version unchanged |
 | 2026-12-05 | Aryan   | LECTURE API v0.4 (feat/observe-ui), schema v5: topics are `{ name, scope_note }` (at most `max_scope_note_chars`, 300); `planned_minutes` removed from the API, the database (`lecture_topics.scope_note` added, `planned_minutes` dropped) and the report. Report version 3: `measured` (topics with `discovered` and no status; no `coverage`), `class_summary` (concepts covered / not covered / planned for later / unverified, discovered topics, topics not found, key points, Q&A) and `educator_feedback` (needs more time with the missing concepts, answers to improve, deferred questions, tips, strengths and top improvements); `needs_more_time` set by code; `unverified_concepts`. `expectations` optional in `POST /api/lectures`; report `expectations` `{ text, source: user | ai_inferred, ai_generated }`, inferred by one request before stage 2 when empty (error key `expectations`); at most 3 + topics requests. `GET /api/lectures/{id}/summary.md`. SHARED PROTOCOL version unchanged |
 | 2026-12-06 | Aryan   | LECTURE API v0.5 and HISTORY API v0.1 (feat/notes-history), schema v6. Lecture report (still version 3): `notes` (`detailed` study notes per topic from that topic's lines only, `not_taught` split into not covered and planned for later, `unavailable`) replaces `class_summary.key_points`; stage 2 concepts gain `what_it_is`; one pause rule, `pauses: { min_s, count, total_s, items }`, and `timing.dead_time` removed; error key `notes.<idx>`; at most 3 + 2 x topics requests. Section 6: `GET /api/history`, `GET` and `DELETE /api/history/conversations/{id}`, `HISTORY_NOT_FOUND`; `sessions.owner_email`. SHARED PROTOCOL version unchanged |
+| 2026-12-06 | Aryan   | LECTURE API v0.6 (feat/observe-trust), schema v7: `POST /api/lectures` takes `report_language` (`"en"` default, `"hi"`), stored per lecture and returned by `GET`; the model writes stage 2, study notes, stage 3 and inferred expectations in it. Report (still version 3): `measured.delivery` (pace overall and per topic, loudness, pitch variability, monotone and low-energy stretches, factual `lines`), from `wpm`, `loudness_sd_db` and `pitch_sd_st`, new per-segment fields also in `GET .../transcript`; `top_improvements` are cross-topic, a repeat of a tip dropped in code; `summary.md` gains "Delivery (measured)". §2.10: the browser's sign input is removed; `user.text` is typed text. SHARED PROTOCOL version unchanged |

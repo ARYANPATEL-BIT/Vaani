@@ -112,6 +112,13 @@ export default function LectureForm({ onCreated, onCancel }) {
               maxLength={LECTURE_MAX_EXPECTATIONS_CHARS} placeholder={T.expectationsExample}
               value={form.expectations} onChange={set('expectations')} />
           </Field>
+          <Field label={T.reportLanguage}>
+            <select className="lc-input" value={form.reportLanguage} onChange={set('reportLanguage')}
+              aria-describedby="lc-language-note">
+              {T.reportLanguages.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+            </select>
+            <span id="lc-language-note" className="tk-mono lc-note">{T.reportLanguageNote}</span>
+          </Field>
           <div className="lc-grid3">
             {input('start', 'datetime-local')}
             {input('end', 'datetime-local')}

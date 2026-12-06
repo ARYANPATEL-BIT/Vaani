@@ -1,0 +1,551 @@
+{
+  "version": 3,
+  "note": "only speech the microphone picked up clearly is analysed",
+  "expectations": {
+    "text": "students can explain and apply all three of newton's laws",
+    "source": "user",
+    "ai_generated": false
+  },
+  "measured": {
+    "timing": {
+      "scheduled_start": "2026-12-06T10:00:00+05:30",
+      "scheduled_end": "2026-12-06T10:03:00+05:30",
+      "scheduled_minutes": 3.0,
+      "first_speech_ms": 1740,
+      "actual_start": "2026-12-06T10:00:01.740000+05:30",
+      "late_minutes": 0.0,
+      "actual_minutes": 2.8
+    },
+    "timeline": [
+      {
+        "kind": "speech",
+        "start_ms": 1740,
+        "end_ms": 12000,
+        "topic_idx": -1,
+        "segment_ids": [
+          0,
+          1
+        ]
+      },
+      {
+        "kind": "speech",
+        "start_ms": 13560,
+        "end_ms": 90728,
+        "topic_idx": 0,
+        "segment_ids": [
+          2,
+          3,
+          1000,
+          1001,
+          1002,
+          1003,
+          2000,
+          2001,
+          2002,
+          2003
+        ]
+      },
+      {
+        "kind": "speech",
+        "start_ms": 92978,
+        "end_ms": 144620,
+        "topic_idx": 1,
+        "segment_ids": [
+          2004,
+          3000,
+          3001,
+          3002,
+          3003,
+          3004,
+          3005,
+          4000
+        ]
+      },
+      {
+        "kind": "speech",
+        "start_ms": 147080,
+        "end_ms": 158650,
+        "topic_idx": 2,
+        "segment_ids": [
+          4001,
+          4002,
+          4003
+        ]
+      },
+      {
+        "kind": "speech",
+        "start_ms": 161110,
+        "end_ms": 168430,
+        "topic_idx": -1,
+        "segment_ids": [
+          4004,
+          4005,
+          4006
+        ]
+      }
+    ],
+    "pauses": {
+      "min_s": 20.0,
+      "count": 0,
+      "total_s": 0,
+      "items": []
+    },
+    "topics": [
+      {
+        "idx": 0,
+        "name": "Newton's first law",
+        "discovered": false,
+        "scope_note": "",
+        "actual_minutes": 1.1,
+        "share_of_session_pct": 40.2,
+        "segment_ids": [
+          2,
+          3,
+          1000,
+          1001,
+          1002,
+          1003,
+          2000,
+          2001,
+          2002,
+          2003
+        ]
+      },
+      {
+        "idx": 1,
+        "name": "Newton's second law",
+        "discovered": false,
+        "scope_note": "",
+        "actual_minutes": 0.7,
+        "share_of_session_pct": 26.9,
+        "segment_ids": [
+          2004,
+          3000,
+          3001,
+          3002,
+          3003,
+          3004,
+          3005,
+          4000
+        ]
+      },
+      {
+        "idx": 2,
+        "name": "Newton's third law",
+        "discovered": false,
+        "scope_note": "only mention today, full topic next class",
+        "actual_minutes": 0.1,
+        "share_of_session_pct": 5.0,
+        "segment_ids": [
+          4001,
+          4002,
+          4003
+        ]
+      }
+    ],
+    "off_topic_minutes": 0.2,
+    "questions": [
+      {
+        "outcome": "answer_found",
+        "topic_idx": 0,
+        "question_segment_ids": [
+          2001
+        ],
+        "answer_segment_ids": [
+          2002,
+          2003
+        ],
+        "at_ms": 74708
+      },
+      {
+        "outcome": "deferred",
+        "topic_idx": 2,
+        "question_segment_ids": [
+          4001
+        ],
+        "answer_segment_ids": [
+          4002,
+          4003
+        ],
+        "at_ms": 147080
+      }
+    ],
+    "open_items": [
+      {
+        "from_lecture_id": "aac5c4adde264a77837912fd16bf2f2c",
+        "question_segment_ids": [
+          4001
+        ],
+        "text": "Sir, how do rockets move in space if there is no air to push against?",
+        "status": "open"
+      }
+    ],
+    "raised_voice": [],
+    "gaps_not_transcribed": [],
+    "delivery": {
+      "pace_wpm": 175,
+      "topics": [
+        {
+          "idx": 0,
+          "name": "Newton's first law",
+          "pace_wpm": 175,
+          "speech_minutes": 1.1,
+          "compared": null
+        }
+      ],
+      "loudness_median_db": -20.5,
+      "loudness_variability_db": 6.5,
+      "pitch_variability_st": 2.38,
+      "monotone": [],
+      "low_energy": [],
+      "thresholds": {
+        "pace_off_pct": 25,
+        "monotone_max_st": 1.0,
+        "monotone_min_minutes": 3.0,
+        "low_energy_db_under_median": 10.0,
+        "low_energy_min_minutes": 1.0
+      },
+      "ai_generated": false,
+      "lines": [
+        "Pace 175 wpm over the session.",
+        "Loudness median -20.5 dBFS, varying by 6.5 dB within a segment.",
+        "Pitch variability 2.38 semitones within a segment (median).",
+        "No stretch of 3 min or more with pitch variability under 1 semitones.",
+        "No stretch of 1 min or more at 10 dB or more under the session median."
+      ]
+    }
+  },
+  "class_summary": {
+    "topics": [
+      {
+        "idx": 0,
+        "name": "Newton's first law",
+        "discovered": false,
+        "scope_note": "",
+        "actual_minutes": 1.1,
+        "concepts": [
+          {
+            "concept": "Newton's First Law Statement",
+            "status": "covered",
+            "segment_ids": [
+              2,
+              3
+            ],
+            "what_it_is": "An object stays at rest or in uniform motion unless acted upon by an external force.",
+            "ai_generated": true
+          },
+          {
+            "concept": "Inertia",
+            "status": "covered",
+            "segment_ids": [
+              1002
+            ],
+            "what_it_is": "The tendency of objects to resist changes in their state of motion.",
+            "ai_generated": true
+          },
+          {
+            "concept": "Role of External Force and Friction",
+            "status": "covered",
+            "segment_ids": [
+              1000,
+              1001,
+              2001,
+              2002,
+              2003
+            ],
+            "what_it_is": "External forces like pushes and friction change or resist an object's motion.",
+            "ai_generated": true
+          }
+        ],
+        "needs_more_time": false,
+        "ai_generated": true
+      },
+      {
+        "idx": 1,
+        "name": "Newton's second law",
+        "discovered": false,
+        "scope_note": "",
+        "actual_minutes": 0.7,
+        "concepts": [
+          {
+            "concept": "Definition of Newton's second law and formula",
+            "status": "covered",
+            "segment_ids": [
+              2004,
+              3000
+            ],
+            "what_it_is": "Newton's second law states that force equals mass times acceleration (F = ma), showing how acceleration depends on force and mass.",
+            "ai_generated": true
+          },
+          {
+            "concept": "Relationship between force, mass, and acceleration",
+            "status": "covered",
+            "segment_ids": [
+              3001,
+              3002,
+              3003
+            ],
+            "what_it_is": "Acceleration increases with applied force and decreases as mass increases.",
+            "ai_generated": true
+          },
+          {
+            "concept": "Units of force (Newton)",
+            "status": "covered",
+            "segment_ids": [
+              3004,
+              3005
+            ],
+            "what_it_is": "Force is measured in newtons, where one newton is the force needed to give a one-kilogram mass an acceleration of one meter per second squared.",
+            "ai_generated": true
+          },
+          {
+            "concept": "Applying F = ma to calculate force",
+            "status": "covered",
+            "segment_ids": [
+              4000
+            ],
+            "what_it_is": "Using the formula to calculate the required force given mass and acceleration values.",
+            "ai_generated": true
+          }
+        ],
+        "needs_more_time": false,
+        "ai_generated": true
+      },
+      {
+        "idx": 2,
+        "name": "Newton's third law",
+        "discovered": false,
+        "scope_note": "only mention today, full topic next class",
+        "actual_minutes": 0.1,
+        "concepts": [
+          {
+            "concept": "Action and reaction forces",
+            "status": "planned_for_later",
+            "segment_ids": [],
+            "what_it_is": "For every action, there is an equal and opposite reaction.",
+            "ai_generated": true
+          },
+          {
+            "concept": "Forces occur in pairs",
+            "status": "planned_for_later",
+            "segment_ids": [],
+            "what_it_is": "Forces never exist in isolation; they always come in pairs acting on two different interacting objects.",
+            "ai_generated": true
+          }
+        ],
+        "needs_more_time": false,
+        "ai_generated": true
+      }
+    ],
+    "topics_not_found": [],
+    "assessment_unavailable": [],
+    "qa": [
+      {
+        "question_segment_ids": [
+          2001
+        ],
+        "at_ms": 74708,
+        "topic_idx": 0,
+        "outcome": "answer_found",
+        "question": "Sir is friction also an external force",
+        "answer_segment_ids": [
+          2002,
+          2003
+        ],
+        "answer": "Yes, very good question Friction is an external force it acts on the ball from the floor, and that is exactly why the ball slows down and stops",
+        "verdict": "correct",
+        "ai_generated": false
+      },
+      {
+        "question_segment_ids": [
+          4001
+        ],
+        "at_ms": 147080,
+        "topic_idx": 2,
+        "outcome": "deferred",
+        "question": "Sir, how do rockets move in space if there is no air to push against?",
+        "answer_segment_ids": [
+          4002,
+          4003
+        ],
+        "answer": "That is an interesting question, but it needs the third law. I'll tell you tomorrow.",
+        "verdict": "deferred",
+        "ai_generated": false
+      }
+    ]
+  },
+  "notes": {
+    "detailed": [
+      {
+        "topic_idx": 0,
+        "topic": "Newton's first law",
+        "discovered": false,
+        "sections": [
+          {
+            "heading": "Introduction to Newton's First Law",
+            "points": [
+              "Today we will talk about Newton's laws of motion, starting with Newton's first law of motion, which is also called the law of inertia.",
+              "It says that an object at rest stays at rest, and an object in motion keeps moving in a straight line at the same speed, unless an external force acts on it."
+            ],
+            "segment_ids": [
+              2,
+              3
+            ],
+            "ai_generated": true
+          },
+          {
+            "heading": "Examples and Inertia",
+            "points": [
+              "Think about a book lying on a table. It does not move by itself. It stays there until you push it.",
+              "Now think about a ball rolling on a very smooth floor. It keeps rolling for a long time, and it only slows down because of friction with the floor and the air.",
+              "This tendency of an object to resist any change in its state of motion is called inertia. A heavier object has more inertia than a lighter one.",
+              "When a bus stops suddenly, your body keeps moving forward.",
+              "That is the first law in action, and that is why we wear seatbelts."
+            ],
+            "segment_ids": [
+              1000,
+              1001,
+              1002,
+              1003,
+              2000
+            ],
+            "ai_generated": true
+          },
+          {
+            "heading": "Friction as an External Force",
+            "points": [
+              "Friction is an external force it acts on the ball from the floor, and that is exactly why the ball slows down and stops."
+            ],
+            "segment_ids": [
+              2001,
+              2002,
+              2003
+            ],
+            "ai_generated": true
+          }
+        ],
+        "ai_generated": true
+      },
+      {
+        "topic_idx": 1,
+        "topic": "Newton's second law",
+        "discovered": false,
+        "sections": [
+          {
+            "heading": "Introduction to Newton's Second Law",
+            "points": [
+              "Newton's second law tells us how much an object accelerates when a force acts on it.",
+              "Force equals mass times acceleration, written as F equals m a."
+            ],
+            "segment_ids": [
+              2004,
+              3000
+            ],
+            "ai_generated": true
+          },
+          {
+            "heading": "Examples and Relationships of Force, Mass, and Acceleration",
+            "points": [
+              "If you push an empty shopping cart and a full shopping cart with the same force, the empty one speeds up much faster, because it has less mass.",
+              "If you double the force on the same object, the acceleration also doubles.",
+              "If you double the mass and keep the force the same, the acceleration becomes half."
+            ],
+            "segment_ids": [
+              3001,
+              3002,
+              3003
+            ],
+            "ai_generated": true
+          },
+          {
+            "heading": "Units of Force and Calculation Example",
+            "points": [
+              "Force is measured in newtons.",
+              "1 newton gives a mass of 1 kilogram and acceleration of 1 meter per second squared.",
+              "For example, to accelerate a 2 kilogram ball at 3 meters per second squared, you need a force of 6 newtons."
+            ],
+            "segment_ids": [
+              3004,
+              3005,
+              4000
+            ],
+            "ai_generated": true
+          }
+        ],
+        "ai_generated": true
+      },
+      {
+        "topic_idx": 2,
+        "topic": "Newton's third law",
+        "discovered": false,
+        "sections": [
+          {
+            "heading": "Rocket Movement in Space and Newton's Third Law",
+            "points": [
+              "A student asked how rockets move in space if there is no air to push against.",
+              "The teacher stated that this question needs the third law.",
+              "The teacher will explain it tomorrow."
+            ],
+            "segment_ids": [
+              4001,
+              4002,
+              4003
+            ],
+            "ai_generated": true
+          }
+        ],
+        "ai_generated": true
+      }
+    ],
+    "not_taught": {
+      "not_covered": [],
+      "planned_for_later": [
+        {
+          "topic_idx": 2,
+          "topic": "Newton's third law",
+          "concept": "Action and reaction forces",
+          "ai_generated": true
+        },
+        {
+          "topic_idx": 2,
+          "topic": "Newton's third law",
+          "concept": "Forces occur in pairs",
+          "ai_generated": true
+        }
+      ]
+    },
+    "unavailable": []
+  },
+  "educator_feedback": {
+    "needs_more_time": [],
+    "answers_to_improve": [],
+    "deferred_questions": [
+      {
+        "question_segment_ids": [
+          4001
+        ],
+        "at_ms": 147080,
+        "question": "Sir, how do rockets move in space if there is no air to push against?",
+        "answer_segment_ids": [
+          4002,
+          4003
+        ],
+        "answer": "That is an interesting question, but it needs the third law. I'll tell you tomorrow.",
+        "ai_generated": false
+      }
+    ],
+    "improvement_tips": [],
+    "overall": {
+      "strengths": [
+        "Successfully covered foundational concepts of Newton's first and second laws, including inertia, friction, and the F = ma formula, within a very short session duration.",
+        "Effectively managed student questions, providing correct feedback on external forces and appropriately deferring third-law concepts to the scheduled upcoming class."
+      ],
+      "top_improvements": [],
+      "ai_generated": true
+    }
+  },
+  "llm_calls": 8,
+  "dropped_findings": 0,
+  "unverified_concepts": 0,
+  "errors": {}
+}

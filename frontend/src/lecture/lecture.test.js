@@ -96,6 +96,9 @@ assert('payload trims, adds purpose and expectations, sends scope_note',
   && payload.expectations === 'explain and apply the laws'
   && JSON.stringify(payload.topics) === '[{"name":"First law","scope_note":"only the definition"}]');
 assert('no planned minutes anywhere in the body', !JSON.stringify(payload).includes('minutes'));
+assert('a fresh form asks for an English report', emptyForm().reportLanguage === 'en');
+assert('the report language is sent as report_language',
+  toPayload({ ...good, reportLanguage: 'hi' }).report_language === 'hi' && toPayload({ ...good, reportLanguage: 'en' }).report_language === 'en');
 assert('error summary names the field and the row',
   errorSummary({ rows: [{}, {}, {}, { scope: 'x' }] }) === '1 thing to fix: topic 04 scope');
 assert('error summary names expectations', errorSummary({ expectations: 'x' }) === '1 thing to fix: expectations');

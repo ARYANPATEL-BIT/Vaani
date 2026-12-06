@@ -66,7 +66,8 @@ def messages(lecture: dict, row: dict, segments: list[dict]) -> list[Message]:
         "steps the teacher gave, written as clear study notes (full "
         "sentences, a formula written out as given, worked steps in order). "
         "segment_ids: the lines each section comes from.\n\n"
-        "Use only segment ids from the lines given. Reply with JSON only, no "
+        "Use only segment ids from the lines given. "
+        f"{prompts.language_rule(lecture)} Reply with JSON only, no "
         "prose and no code fences, matching this JSON Schema:\n"
         f"{prompts.schema(StudyNotes)}"
     )

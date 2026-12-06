@@ -13,31 +13,28 @@
  *   the session start time, barge-ins (for CUT) and telemetry.
  * - the tape (useStudioTape.js), fed by readMicLevel / readPlaybackLevel.
  * - DEV only: ?preview=listening|thinking|speaking|cut (studioPreview.js).
- * - Write in (WriteIn.jsx) and the Sign panel (sign/SignPanel.jsx): both
- *   send user.text through useWriteIn.js. Write in renders only while the
- *   Sign panel is open (sign !== 'off'); with Sign off the Script is as before. onServerMessage offers every
- *   message to writeIn.handle first: a refusal of the text in flight is
- *   its note, not the end of a reply. transcript.final takes the turn's
- *   source ('typed' / 'signed') for the Script's tag.
- * - Sign has no Talk and no End and never uses the mic (signSession.js):
- *   the camera going live, or a Write in Send with the camera off, opens a
- *   session with no mic; Sign on during a spoken session stops the mic and
- *   keeps the session; closing Sign (Sign · on, Esc, or leaving the page)
- *   ends it. handleConnect opens a mic-less session while Sign is open, so
- *   the banner's Reconnect does too.
+ * - Write in (WriteIn.jsx): a typed message sent as user.text through
+ *   useWriteIn.js, always shown under the Script. onServerMessage offers
+ *   every message to writeIn.handle first: a refusal of the text in flight
+ *   is its note, not the end of a reply. transcript.final takes the turn's
+ *   source ('typed') for the Script's tag.
+ * - A Send with no session open opens one WITHOUT the mic (openTextSession):
+ *   someone who types may not want to, or be able to, speak, so they never
+ *   get a microphone prompt. Talk still opens a session with the mic.
+ *   (The Sign panel that used to share this path was removed; see git
+ *   history and docs/learning/PROJECT.md.)
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useLoaderData, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useAudioCapture } from '../hooks/useAudioCapture.js';
 import { usePlaybackQueue } from '../hooks/usePlaybackQueue.js';
 import { useTranscript } from '../hooks/useTranscript.js';
 import { useTurnState } from '../hooks/useTurnState.js';
 import { useLatencyTelemetry } from '../hooks/useLatencyTelemetry.js';
 import useReducedMotion from '../landing/useReducedMotion.js';
-import { SIGN_BUTTON, TEXT, VIEWS } from './talkContent.js';
+import { TEXT, VIEWS } from './talkContent.js';
 import { viewFor, isCutMessage, cutStillLatched, timecode } from './studioState.js';
-import { sessionOnSignStart, micStep, sessionOnSignClose } from './signSession.js';
 import { previewFor } from './studioPreview.js';
 import useStudioTape from './useStudioTape.js';
 import OnAirShell from './OnAirShell.jsx';
@@ -51,7 +48,6 @@ import ScriptColumn from './ScriptColumn.jsx';
 import StudioDock from './StudioDock.jsx';
 import WriteIn from './WriteIn.jsx';
 import useWriteIn from './useWriteIn.js';
-import SignPanel from '../sign/SignPanel.jsx';
 import './studioLive.css';
 import './studioParts.css';
 
@@ -59,9 +55,6 @@ export default function StudioPage() {
   const [selectedPersona, setSelectedPersona] = useState('default');
   const [selectedMode, setSelectedMode] = useState('vad');
   const [selectedReplyLanguage, setSelectedReplyLanguage] = useState('any');
-  // The Sign panel: 'off' | 'on' | 'closing'. Closing lets the panel zoom
-  // back into the TV and stop the camera; it then calls signClosed.
-  const [sign, setSign] = useState('off');
 
   const { enqueue, flushPlayback, setPlaybackSampleRate, readPlaybackLevel } = usePlaybackQueue();
   const { turnState, processTurnMessage, resetTurnState } = useTurnState();
@@ -71,17 +64,17 @@ export default function StudioPage() {
     interruptAgentTurn, clearActivePartial, resetTranscript,
   } = useTranscript();
   const {
-    isCapturing, micStatus, wsStatus, errorMessage, clearError, startCapture, stopCapture, stopMic,
+    isCapturing, micStatus, wsStatus, errorMessage, clearError, startCapture, stopCapture,
     sessionMode, sessionReplyLanguage, pressState, pttStart, pttStop, readMicLevel, sendUserText,
   } = useAudioCapture();
   const { telemetryData, processServerMessage: processTelemetry, resetTelemetry } = useLatencyTelemetry();
 
   const isTransitioning = wsStatus === 'connecting' || wsStatus === 'connected';
   const isConnected = wsStatus === 'ready';
-  // A ref, because openSignSession (below) is built from handleConnect,
+  // A ref, because openTextSession (below) is built from onServerMessage,
   // which itself needs writeIn: the ref breaks that circle.
-  const openSignSessionRef = useRef(null);
-  const openSession = useCallback(() => openSignSessionRef.current?.(), []);
+  const openTextSessionRef = useRef(null);
+  const openSession = useCallback(() => openTextSessionRef.current?.(), []);
   const writeIn = useWriteIn({ sendUserText, wsStatus, turnState, openSession });
   const { handle: writeInHandle, takeSource } = writeIn;
   // Once session.started has arrived, the server's reply language is shown.
@@ -166,14 +159,13 @@ export default function StudioPage() {
     }
   }, [writeInHandle, handleServerMessage, processTelemetry, resetTelemetry]);
 
-  // ── Unchanged from ConversationPage.jsx (but for onServerMessage, and
-  // the last argument: no mic while the Sign panel is open) ────────────
+  // ── Unchanged from ConversationPage.jsx (but for onServerMessage) ────
   const handleConnect = useCallback(() => {
     if (isCapturing) return;
     resetTranscript();
     resetTurnState();
-    startCapture(enqueue, flushPlayback, selectedPersona, onServerMessage, selectedMode, selectedReplyLanguage, sign === 'off');
-  }, [isCapturing, resetTranscript, resetTurnState, startCapture, enqueue, flushPlayback, selectedPersona, onServerMessage, selectedMode, selectedReplyLanguage, sign]);
+    startCapture(enqueue, flushPlayback, selectedPersona, onServerMessage, selectedMode, selectedReplyLanguage);
+  }, [isCapturing, resetTranscript, resetTurnState, startCapture, enqueue, flushPlayback, selectedPersona, onServerMessage, selectedMode, selectedReplyLanguage]);
 
   const handleSpeak = useCallback(() => {
     const cutTurnId = pttStart();
@@ -195,36 +187,17 @@ export default function StudioPage() {
     }
   }, [wsStatus, clearActivePartial, resetTurnState]);
 
-  // ── Sign and the session (the decisions are in signSession.js) ───────
-  // The camera went live, or Write in sent with no session: open one if
-  // none is open or opening. Talk pressed first? Then that session is kept.
-  const openSignSession = useCallback(() => {
-    if (sessionOnSignStart({ wsStatus }) === 'open') handleConnect();
-  }, [wsStatus, handleConnect]);
-  useEffect(() => { openSignSessionRef.current = openSignSession; }, [openSignSession]);
-
-  // Sign on with the mic still running: close a held press, wait for an
-  // open spoken turn to end, then stop the mic. Re-asked on every change
-  // of these values, so a 'wait' turns into 'stop' by itself.
-  useEffect(() => {
-    const step = micStep({ signOn: sign === 'on', micOn: micStatus === 'active', turnState, pressState });
-    if (step === 'endPress') pttStop();
-    else if (step === 'stop') stopMic();
-  }, [sign, micStatus, turnState, pressState, pttStop, stopMic]);
-
-  // Sign · on pressed (or Esc while Sign is open). The session ends at the
-  // START of the close, not after the zoom: the Talk button is back during
-  // the zoom, and a session it opens must not be ended by this close.
-  const toggleSign = useCallback(() => {
-    if (sign === 'off') {
-      setSign('on');
-      return;
-    }
-    if (sign !== 'on') return; // already closing
-    if (sessionOnSignClose({ wsStatus }) === 'end') handleDisconnect();
-    setSign('closing');
-  }, [sign, wsStatus, handleDisconnect]);
-  const signClosed = useCallback(() => setSign('off'), []);
+  // ── Write in with no session open ────────────────────────────────────
+  // useWriteIn calls this when a message is sent and no session is open or
+  // opening. The last argument (withMic = false) opens the session without
+  // the microphone: no permission prompt, no audio frames.
+  const openTextSession = useCallback(() => {
+    if (isTransitioning || isConnected) return; // one is opening or open: use it
+    resetTranscript();
+    resetTurnState();
+    startCapture(enqueue, flushPlayback, selectedPersona, onServerMessage, selectedMode, selectedReplyLanguage, false);
+  }, [isTransitioning, isConnected, resetTranscript, resetTurnState, startCapture, enqueue, flushPlayback, selectedPersona, onServerMessage, selectedMode, selectedReplyLanguage]);
+  useEffect(() => { openTextSessionRef.current = openTextSession; }, [openTextSession]);
 
   const isMicDenied = micStatus === 'denied';
   const isConnectionDropped = Boolean(errorMessage && errorMessage.toLowerCase().includes('connection'));
@@ -241,15 +214,13 @@ export default function StudioPage() {
       readMic: readMicLevel, readPlayback: readPlaybackLevel,
     };
   const fatal = isMicDenied || isConnectionDropped || wsStatus === 'error';
-  const view = viewFor({ wsStatus: d.wsStatus, turnState: d.turnState, fatal, cutLatched: d.cutLatched, signing: sign === 'on' });
+  const view = viewFor({ wsStatus: d.wsStatus, turnState: d.turnState, fatal, cutLatched: d.cutLatched });
   const lamp = VIEWS[view].lamp ?? VIEWS[d.turnState]?.lamp ?? VIEWS.ready.lamp;
   const lampTone = view === 'standby' || view === 'offair' ? 'off' : view === 'tuning' ? 'wait' : 'on';
 
   // Ink mode: the app's dark theme, same storage as the old sidebar toggle
   // (useInkMode.js, shared with /lecture).
   const { ink, toggleInk, style } = useInkMode();
-
-  const me = useLoaderData(); // the signed-in user: whose taught signs to load
 
   // The tape: one rAF loop, reading the levels by function, never by state.
   const reducedMotion = useReducedMotion();
@@ -284,16 +255,6 @@ export default function StudioPage() {
           isCapturing={isCapturing} onRetry={handleConnect} onDismiss={clearError} />
         <div className="tk-body">
           <main className="tk-stage">
-            {sign !== 'off' && (
-              <SignPanel me={me} writeIn={writeIn} closing={sign === 'closing'} onClosed={signClosed} onLive={openSignSession}
-                honestNote={SIGN_BUTTON.note} />
-            )}
-            {/* Phone: the Script is hidden while Sign is open, so the box sits under the panel. */}
-            {sign !== 'off' && (
-              <div className="tk-phone-only"><WriteIn writeIn={writeIn} id="write-in-phone" /></div>
-            )}
-            {/* Hidden, not removed, while Sign is open: the tape keeps its history. */}
-            <div className={sign === 'off' ? 'tk-stage-talk' : 'tk-stage-talk tk-hide'}>
             <StatusWord view={view} cutTimecode={cutAt !== null ? timecode(cutAt) : preview?.cut ? timecode(1.5) : null} />
             <LiveLine view={view} entries={d.entries} partialUser={d.partialUser} agentPartial={d.agentPartial} />
             <TapeBox view={view} persona={selectedPersona} mode={d.isConnected ? sessionMode : selectedMode}
@@ -301,18 +262,18 @@ export default function StudioPage() {
             <div className="tk-phone-only tk-mini-script">
               <ScriptColumn {...script} limit={3} />
             </div>
-            </div>
+            {/* Phone: the aside is hidden, so the box sits under the mini Script. */}
+            <div className="tk-phone-only"><WriteIn writeIn={writeIn} id="write-in-phone" /></div>
           </main>
           <aside className="tk-aside tk-wide-only" aria-label={TEXT.script}>
             <ScriptColumn {...script} title={TEXT.script} footer latencyMs={telemetryData?.totalMs ?? null} />
-            {sign !== 'off' && <WriteIn writeIn={writeIn} />}
+            <WriteIn writeIn={writeIn} />
           </aside>
         </div>
         <StudioDock isCapturing={d.isCapturing} isConnected={d.isConnected} isTransitioning={isTransitioning}
           sessionMode={sessionMode} pressState={pressState} onConnect={handleConnect}
           onDisconnect={handleDisconnect}
-          onSpeak={handleSpeak} onStop={pttStop} onOpenScript={() => scriptRef.current?.showModal()} counterRef={counterRef}
-          signOn={sign === 'on'} onToggleSign={toggleSign} />
+          onSpeak={handleSpeak} onStop={pttStop} onOpenScript={() => scriptRef.current?.showModal()} counterRef={counterRef} />
       <dialog ref={scriptRef} className="tk-sheet tk-sheet-script" aria-label={TEXT.scriptDialog}>
         <ScriptColumn {...script} title={TEXT.script} footer latencyMs={telemetryData?.totalMs ?? null} />
         <button type="button" className="tk-mono tk-pill tk-sheet-close" onClick={() => scriptRef.current?.close()}>

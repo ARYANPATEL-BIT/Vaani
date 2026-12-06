@@ -1,5 +1,7 @@
 # 29 - Text input: a typed or signed message, answered like a spoken turn
 
+> The browser's sign input was removed in feat/observe-trust (see git history); `user.text` is now typed text only (learning doc 34).
+
 Branch `feat/lecture-quality` (from `dev`, uncommitted). SHARED PROTOCOL v0.12 -> v0.13
 (`docs/contracts.md` section 2.10). Database schema v2 -> v3. Design:
 `docs/design/lecture-mode-lld.md` section 15, "Feature 2: sign input".

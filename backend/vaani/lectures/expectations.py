@@ -48,7 +48,8 @@ def messages(lecture: dict, topics: list[dict], max_chars: int) -> list[Message]
         "only introduced today needs only that much today.\n\n"
         f"Title: {lecture['title']}\nSubject: {lecture['subject']}\n"
         f"Audience: {lecture['audience']}\nTopics:\n{planned}\n\n"
-        "Reply with JSON only, no prose and no code fences, matching this "
+        f"{prompts.language_rule(lecture)} Reply with JSON only, no prose "
+        "and no code fences, matching this "
         f"JSON Schema:\n{prompts.schema(Inferred)}"
     )
     return [Message("system", system), Message("user", "Write the expectations.")]

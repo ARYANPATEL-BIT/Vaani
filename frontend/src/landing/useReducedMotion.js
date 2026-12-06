@@ -21,6 +21,12 @@ function getSnapshot() {
   return window.matchMedia(QUERY).matches;
 }
 
+// With no browser (talkPage.test.js renders the page in Node) there is no
+// media query: React then asks this instead, and "no preference" is false.
+function getServerSnapshot() {
+  return false;
+}
+
 export default function useReducedMotion() {
-  return useSyncExternalStore(subscribe, getSnapshot);
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

@@ -97,7 +97,7 @@ A session.start naming a persona that exists but is not served here gets
 PERSONA_NOT_SERVED; no session starts, and the socket stays open for a
 session.start with a served persona. An unknown persona is still BAD_MESSAGE.
 
-v0.13 is TEXT INPUT (sign input). The client may send user.text with a
+v0.13 is TEXT INPUT (typed text). The client may send user.text with a
 finished message instead of speech, in a vad or a ptt session. The server
 answers it like a spoken turn whose transcript is that text: no VAD, no
 endpointing, no ASR. Same messages as a spoken turn: turn.state listening and
@@ -215,7 +215,7 @@ class PttEnd(BaseModel):
 
 
 class UserText(BaseModel):
-    """v0.13: a typed or signed message, answered as a finished turn. The
+    """v0.13: a typed message, answered as a finished turn. The
     length and pacing limits are checked by turns.py (on_user_text), which
     reads them from [gateway]."""
 

@@ -23,7 +23,7 @@ import ReportFeedback from './ReportFeedback.jsx';
 import { Expectations } from './ReportScreen.jsx';
 import ReportNotes from './ReportNotes.jsx';
 import ReportSummary from './ReportSummary.jsx';
-import ReportTopics, { ReportPauses } from './ReportTopics.jsx';
+import ReportTopics, { ReportDelivery, ReportPauses } from './ReportTopics.jsx';
 import { getLecture } from './lectureApi.js';
 import { buildReportView } from './reportView.js';
 import { formatHourMinute as hm, formatWhen } from './timeFormat.js';
@@ -80,6 +80,7 @@ export default function PrintReport({ id }) {
         </section>
         <ReportTopics measured={m} />
         <ReportPauses pauses={m.pauses} />
+        <ReportDelivery delivery={m.delivery} />
         <ReportSummary summary={view.summary} />
         <ReportNotes study={view.study} />
         <ReportFeedback feedback={view.feedback} />

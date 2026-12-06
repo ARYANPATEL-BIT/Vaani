@@ -73,6 +73,10 @@ class LectureIn(BaseModel):
     # the analysis infers one bar from the plan (lectures/expectations.py).
     # Its length limit is [lecture].max_expectations_chars, checked in `create`.
     expectations: str = ""
+    # The language the model writes the report's text in: tips, study notes,
+    # stage 3, inferred expectations ("hi": Hindi in Devanagari). Measured
+    # facts and section labels are not translated. Any other value: 422.
+    report_language: Literal["en", "hi"] = "en"
     # ISO 8601. Without an offset, the time is read in [llm].timezone.
     scheduled_start: datetime
     scheduled_end: datetime
@@ -195,6 +199,7 @@ async def create(body: LectureIn, request: Request) -> dict:
             "purpose": body.purpose,
             "audience": body.audience,
             "expectations": body.expectations,
+            "report_language": body.report_language,
             "scheduled_start": start.isoformat(),
             "scheduled_end": end.isoformat(),
             "created_at": datetime.now(UTC).isoformat(),

@@ -1,7 +1,7 @@
 # Vaani: the whole system, as it is on `dev`
 
 This file describes the code on `dev` as it is today (after
-`feat/database`, `fix/frontend-demo`, `fix/cut-turn-race`, `feat/guardrails`, `feat/reply-language`, `feat/google-auth`, `feat/frontend-auth`, `feat/render-deploy`, `feat/lecture-mode-core`, `feat/lecture-quality`, `feat/observe-analysis`, `feat/observe-ui` and `feat/notes-history`). It is built from the code, not from older learning
+`feat/database`, `fix/frontend-demo`, `fix/cut-turn-race`, `feat/guardrails`, `feat/reply-language`, `feat/google-auth`, `feat/frontend-auth`, `feat/render-deploy`, `feat/lecture-mode-core`, `feat/lecture-quality`, `feat/observe-analysis`, `feat/observe-ui`, `feat/notes-history` and `feat/observe-trust`). It is built from the code, not from older learning
 documents. If this file and the code disagree, the code is right and this file
 needs fixing. Every PR that changes the flow, the stack or the database updates
 this file in the same PR.
@@ -42,7 +42,7 @@ this file in the same PR.
 | Frontend routes and landing page (landing page work, feat/profiles-ui) | React Router's `createBrowserRouter` (`frontend/src/router.jsx`); the landing page is plain React, canvas and CSS in `frontend/src/landing/` | `/` is the public landing page, with no sidebar; the voice app is at `/talk`; `/login` is the sign-in page (`src/login/`, feat/login-page), also with its own layout; `/loopback` and `/voice` sit in the sidebar layout; lecture mode, called "Observe" on screen, is at `/observe` (feat/lecture-mode-ui; moved from `/lecture` in feat/sign-and-text-input, frontend-learning/29) with the same "On Air" shell as `/talk` (`src/talk/OnAirShell.jsx`: the icon rail `RailNav.jsx` with Talk, Observe and History, the paper or ink colours of `useInkMode.js`); `/lecture` is now only a redirect: its loader sends the visitor to `/observe` with the same query string (`src/lecture/observeRedirect.js`). The paths are `OBSERVE_PATH` and `OLD_LECTURE_PATH` in `src/config.js`; the folder `src/lecture/`, its file names and the API `/api/lectures` keep the word "lecture". The same Paper / Ink switch (`useInkMode.js`, saved as `vaani-theme`) is also in the headers of `/` and `/login`. `/talk`, `/observe` and the sidebar layout each have a route loader, the sign-in gate (`src/login/requireSignIn.js`, feat/frontend-auth), that asks `GET /auth/me` before the page is drawn and sends a 401 to `/login`; `/` and `/login` are public. The landing page never asks for the mic and never opens a WebSocket: its demo card is a scripted loop and every button links to `/talk` | The landing route is `lazy`, so its code, CSS and self-hosted fonts are a separate download and `/talk` does not fetch them (`docs/findings/landing-page/landing_perf_20261114.md`) | Keep the app at `/` and put the landing page at `/welcome`: no links to move, but a visitor to the site's address never sees it |
 | Sign-in (feat/google-auth, protocol v0.11) | google-auth 2.62.2 (with `requests`) checks Google ID tokens, only in `backend/vaani/auth.py`; our own HMAC-SHA256 cookie (standard `hmac`); FastAPI's `CORSMiddleware` (`app.py`) | `POST /auth/google` checks the token (on a worker thread), `email_verified` and `[auth] allowed_emails`, then sets the `vaani_session` cookie (`HttpOnly`, `SameSite=Lax`, 7 days). `/ws/session` refuses the handshake (HTTP 403) without an allowed `Origin` and a valid cookie. `[auth] enabled = false` turns all of it off. In the browser (feat/login-page): `/login` loads Google Identity Services (Google's own button) with a plain `<script>` tag, no npm package, and sends the ID token to `POST /auth/google`; the client ID comes from `VITE_GOOGLE_CLIENT_ID` (`src/config.js`). Since feat/frontend-auth the page and the API are one origin: the browser calls relative URLs (`src/api/authApi.js`, `sessionSocketUrl()` in `src/config.js`) and Vite's dev-server proxy (`frontend/vite.config.js`) forwards `/auth`, `/health` and `/ws` to the backend, so the cookie needs no CORS and works through a Cloudflare tunnel | Google checks who the person is, so we store no passwords; the signed cookie needs no sessions table; the allowlist keeps the free LLM quota for chosen users (`backend-learning/22-google-auth.md`) | A JWT in `localStorage`: readable by any script in the page, and a browser WebSocket cannot carry it in a header |
 | Lecture mode (feat/lecture-mode-core, LECTURE API v0.2) | Our own FastAPI router, worker and analysis (`backend/vaani/lectures/`); PyAV (already installed by faster-whisper) decodes uploads; the analysis model is `[lecture].analysis_provider` (Gemini by default) through the existing provider chain | Decodes webm/opus, wav, mp3 or m4a to 16 kHz mono, cuts it into chunks at pauses Silero VAD finds (30 to 45 s; feat/lecture-quality), transcribes them one at a time in the background with the configured recogniser's new `transcribe_segments`, then asks the model which topic each segment is and which segments are questions, and (feat/observe-analysis, feat/observe-ui) to judge each topic's concepts; every minute and timing, and the needs-more-time rule, is computed in code | HTTP chunks survive a dropped network and can be retried; plain code for every number means the model cannot get a sum wrong | One request with the whole transcript: over Groq's 8,000 tokens a minute, and the model would have to do the arithmetic (`backend-learning/27-lecture-mode.md`) |
-| Frontend sign input (feat/sign-and-text-input) | `@mediapipe/tasks-vision` 1.3.0 `HandLandmarker` (one hand, CPU delegate; wasm and model fetched from the pinned URLs in `frontend/src/config.js` when the camera is turned on), our own normalisation and k-nearest neighbours (`src/sign/handMath.js`), hold rule (`holdRule.js`) and per-user storage in localStorage (`signStore.js`) | Turns the user's own taught hand signs into words in the browser; the words are sent as `user.text` on a session the camera opens, with no mic (section d5 step 0a). No video leaves the browser | Runs on the user's device with no server change, and kNN needs no training: teaching a word is 30 snapshots | A small trained classifier (TensorFlow.js): a second large library and a retrain on every Teach or Forget, with 30 samples per word |
+| Delivery metrics (feat/observe-trust) | Our own YIN pitch tracker in numpy (`backend/vaani/lectures/pitch.py`; numpy is already installed with faster-whisper), words a minute and loudness spread (`lectures/delivery.py`) | Per segment, while its chunk is transcribed: pace, loudness spread and pitch spread, stored with the segment (schema v7); the report's "Delivery (measured)" sums them up in code: pace overall and per topic, monotone and low-energy stretches, factual sentences | No new dependency, about 100 lines, and validated before use on tones, synthetic vowels and the synthetic lecture (`docs/findings/lecture-mode/pitch_validation_20261206.txt`, learning doc 34) | librosa's pYIN: a better-studied tracker, but a large new dependency (scipy, numba, soundfile) for one number per segment |
 | Testing | pytest with fakes for ASR, TTS and HTTP (`backend/tests/`); real Whisper only under `pytest -m slow`; frontend: plain Node test scripts (`npm test`) | Checks every stage without models, keys or network | The default run is fast and needs nothing downloaded | Real models in every test: a few hundred MB of download and seconds of CPU per test |
 | CI | GitHub Actions: ruff and pytest on every PR into `dev` or `main` (`.github/workflows/ci.yml`), slow ASR tests in `asr-slow.yml` | Installs the exact locked versions (`uv sync --frozen`), fetches the default persona's voices, lints, tests | Every PR is checked the same way on a clean machine | Slow ASR tests in every PR: they run only when ASR code, config or dependencies change, because of the model download and CPU time |
 | Deployment (feat/render-deploy) | One Docker image (`Dockerfile` at the repo root: a Node stage builds `frontend/dist`, a Python stage installs the backend with uv from `uv.lock` and downloads the default persona's two voices, sha256-checked) as one free Render web service (`render.yaml`) | The image fixes Groq speech to text, `served_personas = ["default"]` and one ONNX Runtime thread for Piper; Render supplies the secrets and `PORT`; FastAPI serves the page and the API from one origin, so the cookie and the WebSocket need no CORS | Runs with the laptop off, for free; one origin means no second service and no proxy | Two services (a static site plus the API): two origins, so the `SameSite=Lax` cookie and the WebSocket `Origin` check would need cross-site handling, and two things to deploy |
@@ -144,7 +144,7 @@ in `studio/`). The voice agent never calls it and is not changed by it. Routes:
    embedding, consent, generated audio) and any pending phrase. `provenance.jsonl` keeps its
    lines: they hold no voice data, and the daily cap is counted from them.
 
-## d4. Lecture mode, Vaani Observe (LECTURE API v0.5)
+## d4. Lecture mode, Vaani Observe (LECTURE API v0.6)
 
 Listen only: the agent never speaks. HTTP routes, not the WebSocket: the live voice path
 (`gateway.py`, `turns.py`, barge-in, TTS) is not touched. Routes:
@@ -156,7 +156,8 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    (and, for anything but GET, the Origin) before the body is read. The plan is stored with the
    owner's email, the purpose (`classroom` only, a pydantic `Literal`), the audience and the
    expectations (optional, feat/observe-ui; at most `[lecture].max_expectations_chars`, 1000; at most `max_topics`, 12, topics;
-   feat/observe-analysis). A topic is a name and an optional scope note (at most
+   feat/observe-analysis), and the report language (`report_language`, `en` or `hi`, a pydantic
+   `Literal`; feat/observe-trust, schema v7). A topic is a name and an optional scope note (at most
    `max_scope_note_chars`, 300), never planned minutes (feat/observe-ui, schema v5). Database query:
    `INSERT INTO lectures (...)` and one `INSERT INTO lecture_topics (lecture_id, idx, name, scope_note)`
    per topic, one transaction, through the writer thread; the route waits for the commit
@@ -175,7 +176,10 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    `[lecture].pick_language`; or one forced `verbose_json` Groq request, from a second
    `GroqRecognizer` with lecture mode's own cap and at least `groq_min_interval_s` between
    requests, `asr/__init__.py` `build_lecture_recognizer`), times clamped to the chunk and shifted by its offset, loudness (RMS dBFS) per
-   segment, then `INSERT OR REPLACE INTO lecture_segments ...` for each segment and
+   segment, and the delivery numbers per segment (feat/observe-trust, `lectures/delivery.py`
+   `segment_features`, on a worker thread because the pitch tracker is numpy work): words a minute,
+   the spread of loudness over 50 ms frames, and the spread of pitch in semitones (`lectures/pitch.py`,
+   YIN). They are taken now because the chunk's audio is deleted next. Then `INSERT OR REPLACE INTO lecture_segments ...` for each segment and
    `UPDATE lecture_chunks SET status = 'done'` in one transaction; the audio file is deleted
    (`keep_audio = false`). A failure is retried once after `retry_delay_s`, then the chunk is
    `failed` and the report shows its stretch as a gap.
@@ -208,7 +212,18 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    segments; a section citing another topic's lines is dropped. "Not taught in this lecture" is code,
    from stage 2: the not-covered concepts with their `what_it_is` line, and those planned for later.
    **Stage 3, notes** (`lectures/notes.py`): one request on the results above, never the transcript,
-   for strengths and top improvements (the study notes replaced its key points).
+   for strengths and top improvements (the study notes replaced its key points). Top improvements are
+   cross-topic (feat/observe-trust): the prompt says so, and code (`notes.drop_repeats`) drops one whose
+   normalised text (case, punctuation, spacing ironed out) is a stage 2 tip again.
+   **Report language** (feat/observe-trust): every request that writes words a reader sees (the
+   expectations inference, stage 2, the study notes, stage 3) ends its rules with
+   `prompts.language_rule`, English or Hindi in Devanagari; stage 1 writes no prose and is not told.
+   **Delivery** (code, `delivery.summary`, feat/observe-trust): from the numbers stored per segment,
+   pace (all words over all speech time), each topic's pace with "faster" or "slower than this
+   session's average" past `pace_off_ratio` (25%), the median loudness and its spread, the median pitch
+   spread, monotone stretches (segments in a row under `monotone_max_st`, 1.0 semitones, for 3 minutes
+   or more) and low-energy stretches (10 dB or more under the median for a minute or more), and the
+   same facts as sentences (`lines`), never emotion words.
    **Sections** (code, `lectures/sections.py`): the class summary (concepts, topics not found, the
    Q&A list with the teacher's answer copied from the transcript, cut at
    `answer_excerpt_chars`, 300) and the educator feedback (topics that needed more time with their
@@ -218,7 +233,8 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    `notes.unavailable`; a failed stage 3 leaves no strengths. At most 3 + 2 x (topics with segments)
    requests (one less with typed expectations) plus one retry each; the count and the budget are
    logged, and the count stored as `llm_calls`. Database query: `UPDATE lectures SET status = 'ready',
-   report_json = ...` (report version 3: `expectations`, `measured`, `class_summary`, `educator_feedback`).
+   report_json = ...` (report version 3: `expectations`, `measured` with `delivery`, `class_summary`,
+   `notes`, `educator_feedback`).
 5. **Read and delete.** `GET /api/lectures`, `GET .../{id}` (plan, chunk counts, report),
    `GET .../{id}/transcript`, and `GET .../{id}/summary.md` (`lectures/summary.py`: the report v3 as
    Markdown, built in code, no model request). Someone else's id answers `LECTURE_NOT_FOUND`. `DELETE` cancels the
@@ -230,7 +246,7 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    learning doc frontend-learning/27).
    Vite forwards `/api` to the backend like `/auth` and `/ws` (`vite.config.js`), so the cookie goes
    along. The form ("Topics to cover": a name and an optional "today's scope" per row; expectations;
-   feat/observe-ui) is checked in the browser (`lectureForm.js`), then `POST /api/lectures`. Audio: an
+   feat/observe-ui; "Report language", English or Hindi, feat/observe-trust) is checked in the browser (`lectureForm.js`), then `POST /api/lectures`. Audio: an
    upload (`uploadRecording`, XMLHttpRequest for the progress bar; an optional "Recording started
    at" goes along as `recording_started_at`, so the report can say On time or Late by) or the browser recorder
    (`useLectureRecorder.js`: a new MediaRecorder every 30 s so each chunk is a complete file; chunks go
@@ -240,11 +256,16 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    every 3 s until ready or failed. One `Deck.jsx` draws the tape deck on every screen and in the
    intro; its state (rec, fast, rew, failed) picks its CSS motion. `reportView.js` turns the report
    v3 into what `ReportScreen.jsx` draws (feat/observe-ui, frontend-learning/30): the measured strip
-   and minutes per topic (`ReportTopics.jsx`), the "Pauses" list (`ReportPauses`), the "Study notes"
+   and minutes per topic (`ReportTopics.jsx`), the "Pauses" list (`ReportPauses`), "Delivery (measured)"
+   (`ReportDelivery`, the server's sentences as they are; feat/observe-trust), the "Study notes"
    and "Not taught in this lecture" (`ReportNotes.jsx`, feat/notes-history), "Class summary" (`ReportSummary.jsx`) and "Feedback
    for the educator" (`ReportFeedback.jsx`), both labelled AI assessment; "Download (Markdown)" is a
    link to `summary.md`, and "Download (PDF)" opens `/observe?id=&print=1` (`PrintReport.jsx`, the
-   same sections on a white page) in a new tab, which calls `window.print()`. A report older than
+   same sections on a white page) in a new tab, which calls `window.print()`. The print view uses
+   static system fonts (Arial, Arial Narrow for the condensed headings; `lecturePrint.css`,
+   feat/observe-trust): Chrome stores the app's variable Archivo font as Type 3 drawings in a PDF, and
+   tools that find word breaks from letter positions then read "SYSTEMDESIGN". `npm run check:pdf`
+   (`frontend/scripts/pdf-check.mjs`) prints the view with headless Chrome and checks the text. A report older than
    v3 is not drawn. `tapeStrip.js` lays topics, silences, untranscribed
    parts, questions and louder moments along the recording's time line from each topic's
    `segment_ids` and the transcript's times (a topic block covers its segments' own start to end;
@@ -279,45 +300,36 @@ phone bar and the sidebar; feat/notes-history). Routes: [`docs/contracts.md` sec
 
 ## d5. Text input (protocol v0.13)
 
-A finished typed or signed message instead of speech (`docs/contracts.md` section 2.10;
-design: `docs/design/lecture-mode-lld.md` section 15). The browser sends it from two
-places on `/talk` (feat/sign-and-text-input): the Write in box, and the Sign panel's
-"Send sentence" (in the Caption strip, shown only while the camera is live). Both exist only
-while the Sign panel is open: with Sign off, `/talk` has no
-text input (the Write in box sits under the Script on a wide screen, under the Sign panel on
-a phone).
+A finished typed message instead of speech (`docs/contracts.md` section 2.10). The browser
+sends it from the Write in box on `/talk`, always shown: under the Script on a wide screen,
+under the short Script on a phone.
 
-0. **Sent by the page.** Files: `talk/WriteIn.jsx` or `sign/SignCaption.jsx`, then
-   `talk/useWriteIn.js`, `talk/writeIn.js`, `hooks/useAudioCapture.js` (`sendUserText`).
-   What: the page first checks the same three refusals itself (no session, over 500
-   characters, the user speaking, under 1000 ms since its last accepted send; limits from
+**Sign input: removed in feat/observe-trust, see git history** (the Sign panel, its camera
+hand tracking with MediaPipe, taught signs; `frontend/src/sign/`, `talk/signSession.js`).
+
+0. **Sent by the page.** Files: `talk/WriteIn.jsx`, then `talk/useWriteIn.js`,
+   `talk/writeIn.js`, `hooks/useAudioCapture.js` (`sendUserText`).
+   What: the page first checks the same three refusals itself (over 500 characters, the user
+   speaking, under 1000 ms since its last accepted send; limits from
    `turnState/turnContracts.js`) and shows a quiet note instead of sending. Otherwise it
    sends `user.text` and keeps the text in the box until the server answers: `turn.state
    listening` means accepted (the box empties; the next `transcript.final` is tagged
-   "You · typed" or "You · signed" in the Script), `error BAD_MESSAGE` means refused (the
-   server's message becomes the note; the error banner is skipped). When: on Enter or Send.
-   Measured: Enter to socket send about 0.1 ms (`docs/findings/sign-input/latency_20261205.txt`).
+   "You · typed" in the Script), `error BAD_MESSAGE` means refused (the server's message
+   becomes the note; the error banner is skipped). When: on Enter or Send. Measured: Enter
+   to socket send about 0.1 ms (feat/sign-and-text-input's
+   `docs/findings/sign-input/latency_20261205.txt`, in git history).
 
-0a. **The session for signing, with no mic.** Files: `talk/signSession.js` (three pure
-   decisions), `talk/StudioPage.jsx` (acts on them), `sign/SignPanel.jsx` (`onLive`),
-   `hooks/useAudioCapture.js` (`startCapture` with `withMic` false, `stopMic`),
-   `hooks/micGraph.js`. What: Sign mode has no Talk and no End button and never uses the mic.
-   When the camera goes live, or Write in's Send is pressed, and no session is open or opening
-   (`sessionOnSignStart`), the page opens one exactly as Talk does (WebSocket,
-   `session.start`) but with no mic: no permission prompt and no audio frames, ever. If a spoken
-   session was already open when Sign was turned on, the session is kept and only the mic stops:
-   a held push-to-talk press is first closed with `ptt.end`, and an open spoken turn
-   (`listening`) is waited out, because the server ends a spoken turn by counting silent frames
-   (`endpoint.py`) and would otherwise refuse every text as "you are speaking". Closing the Sign
-   panel (Sign · on again, Esc, or leaving the page) ends the session; Talk then starts a normal
-   spoken session. A typed message sent with no session waits in `useWriteIn.js` and goes out when
-   `session.started` arrives; only a session that fails to open shows a note. While Sign is open
-   the footer shows only "Sign · on", and the lamp reads
-   "On air · signing". No server change: the server has no idle or no-audio timeout. When: on the
-   camera's first live frame; on every turn-state change while Sign is on and the mic runs; at the
-   start of the panel's close. Measured: 0 mic requests and 0 frames over 12 signed-session turns;
-   send to first audio frame p50 477 and 367 ms (two runs) against 423 ms with a mic session
-   (`docs/findings/sign-input/latency_20261205.txt`).
+0a. **No session open: one without the mic.** Files: `talk/StudioPage.jsx`
+   (`openTextSession`), `talk/useWriteIn.js`, `hooks/useAudioCapture.js` (`startCapture`
+   with `withMic` false), `hooks/micGraph.js`. What: a Send with no session open or opening
+   opens one exactly as Talk does (WebSocket, `session.start`) but with no mic: no
+   permission prompt and no audio frames, because someone who types may not want to, or be
+   able to, speak. The message waits in `useWriteIn.js` and goes out when `session.started`
+   arrives; only a session that fails to open shows a note. End closes it; Talk opens a
+   normal spoken session. No server change: the server has no idle or no-audio timeout.
+   Tested: `talk/talkPage.test.js` renders `/talk` (Vite compiles it for Node, React renders
+   it to HTML) and checks the box is there and no Sign button is, and that `useWriteIn`
+   sends a typed message, trimmed, or asks the page for a session when none is open.
 
 1. **Arrives.** `gateway.py` checks the `user.text` shape (`protocol.py` `UserText`) and
    calls `TurnPipeline.on_user_text` (`turns.py`). Audio frames never pass through it.
@@ -353,8 +365,9 @@ WAL mode (a write is appended to a side file, so a reader can read while the ser
 writes). Schema in `backend/vaani/schema.sql` (v1), `schema_v2.sql` (v2, lecture mode),
 `schema_v3.sql` (v3, `turns.input`), `schema_v4.sql` (v4, `lectures.purpose` and
 `expectations`), `schema_v5.sql` (v5, `lecture_topics.scope_note`, `planned_minutes` dropped) and
-`schema_v6.sql` (v6, `sessions.owner_email`, for the history page), version 6 in `PRAGMA
-user_version`; `db.py`'s `MIGRATIONS` runs each script once, in order.
+`schema_v6.sql` (v6, `sessions.owner_email`, for the history page) and `schema_v7.sql` (v7,
+`lecture_segments.wpm`, `loudness_sd_db`, `pitch_sd_st` and `lectures.report_language`;
+feat/observe-trust), version 7 in `PRAGMA user_version`; `db.py`'s `MIGRATIONS` runs each script once, in order.
 Every write runs on ONE writer thread (`DbWriter`, `db.py`), in the order queued; the
 event loop only queues. A failed write logs a warning (statement and error, never the
 row's text) and the writer goes on. `[db].enabled = false` runs without it.
@@ -366,9 +379,9 @@ reply_generated, reply_heard, llm_provider, llm_model, error_code, and five timi
 ms: end_to_asr_ms, asr_ms, llm_first_token_ms, tts_first_chunk_ms,
 end_to_first_audio_ms; since v3 `input`, `'voice'` or `'text'`). Since v2: `lectures` (id, owner_email, title, subject, audience, since v4 purpose and expectations,
 scheduled_start, scheduled_end, recording_started_at, status, error, report_json,
-created_at), `lecture_topics` (lecture_id, idx, name; since v5 scope_note, and no
+created_at; since v7 report_language), `lecture_topics` (lecture_id, idx, name; since v5 scope_note, and no
 planned_minutes), `lecture_chunks` and `lecture_segments` (text, times,
-language and loudness; never audio). Column meanings are in the comments of `schema.sql`
+language and loudness; since v7 wpm, loudness_sd_db and pitch_sd_st; never audio). Column meanings are in the comments of `schema.sql`
 and `schema_v2.sql`. Lecture writes go through the same writer thread, as a group of
 statements in one transaction whose commit the route waits for (`DbWriter.submit`);
 lecture reads open their own read-only connection on a worker thread (`lectures/store.py`).
@@ -382,6 +395,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 | lectures | `schema_v4.sql`: `BEGIN; ALTER TABLE lectures ADD COLUMN purpose TEXT NOT NULL DEFAULT 'classroom'; ALTER TABLE lectures ADD COLUMN expectations TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 4; COMMIT;` | `db.py` `open_db` | Server start, version 3 only | No CHECK on `purpose`: SQLite cannot change a CHECK without rebuilding the table, and `caregiving` is to come; the API refuses other values |
 | sessions | `schema_v6.sql`: `BEGIN; ALTER TABLE sessions ADD COLUMN owner_email TEXT; CREATE INDEX sessions_by_owner ON sessions(owner_email, started_at); PRAGMA user_version = 6; COMMIT;` | `db.py` `open_db` | Server start, version 5 only | Older sessions stay NULL: nobody can be shown as their owner, so the history page never lists them |
 | sessions, turns | `SELECT s.id, ... (SELECT COUNT(*) FROM turns ...) ... FROM sessions s WHERE s.owner_email = :owner AND EXISTS (... user_text IS NOT NULL) ORDER BY s.started_at DESC LIMIT :limit OFFSET :offset`; `DELETE FROM turns WHERE session_id = :id`, `DELETE FROM sessions WHERE id = :id` | `history.py` `HistoryStore` | `GET /api/history`, `DELETE /api/history/conversations/{id}` | Reads on their own read-only connection; the delete through the writer thread in one transaction, turns first (they reference the session) |
+| lecture_segments, lectures | `schema_v7.sql`: `BEGIN; ALTER TABLE lecture_segments ADD COLUMN wpm REAL; ... ADD COLUMN loudness_sd_db REAL; ... ADD COLUMN pitch_sd_st REAL; ALTER TABLE lectures ADD COLUMN report_language TEXT NOT NULL DEFAULT 'en'; PRAGMA user_version = 7; COMMIT;` | `db.py` `open_db` | Server start, version 6 only | Old segments stay NULL (their audio is gone, so nothing can be measured): the report then has no delivery section. Old lectures get `en`, the language they were written in |
 | lecture_topics | `schema_v5.sql`: `BEGIN; ALTER TABLE lecture_topics ADD COLUMN scope_note TEXT NOT NULL DEFAULT ''; ALTER TABLE lecture_topics DROP COLUMN planned_minutes; PRAGMA user_version = 5; COMMIT;` | `db.py` `open_db` | Server start, version 4 only | `DROP COLUMN` (SQLite 3.35+) removes the column in place, no hand-written table copy; stored reports are JSON and keep their old shape |
 | lectures, lecture_topics | `INSERT INTO lectures ...`; `INSERT INTO lecture_topics ...` per topic | `lectures/store.py` `create` | `POST /api/lectures` | One transaction, so a plan is never half stored |
 | lecture_chunks | `INSERT OR IGNORE INTO lecture_chunks ... 'queued'` | `store.py` `add_chunks` | Upload or chunk | `OR IGNORE` makes a re-sent `seq` a no-op (idempotent) |
@@ -417,9 +431,8 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - After `TTS_FAILED` the streamed reply stays on screen as an ordinary line; only the banner says it was not spoken.
 - With `[asr].engine = "groq"` (feat/groq-stt) every turn's audio is uploaded to Groq. `whisper-large-v3` is used because `-turbo` with our romanized prompt wrote even pure Hindi in Latin letters (`docs/findings/groq-stt/smoke_20261125.txt`); large-v3 wrote Hindi in Devanagari and English in Latin, but on 2 clips only, one request each (`docs/findings/groq-stt/script_20261125.txt`). Its latency through the runner was not measured. The turn log does not record which ASR engine ran (no column; schema unchanged). Groq's free-tier STT limits were not read from the console; the 20 a minute / 2,000 a day in `config.toml` are the docs' Developer-plan numbers.
 - Text input (protocol v0.13, section d5): a text sent while the user is speaking is refused, not queued. The server's refusal carries no request id, so the page links a `BAD_MESSAGE` to its text by timing; a `BAD_MESSAGE` from another cause while a text is in flight would show as the box's note, not the banner. The server-refusal path was not reproduced in a live run (the page's own checks caught every case tried).
-- Sign input (feat/sign-and-text-input) was tested once with a real camera on 2026-12-05 (MacBook, Chrome, built-in camera): taught words WATER and EARTH were recognised, sent as a signed turn, and Vaani replied. Unit tests still use synthetic landmark arrays (`frontend/src/sign/fixtures/hands.js`), and `SIGN_MAX_DISTANCE` (0.35) is still not tuned with measured distances. The dev build shows the live distance to tune it. It recognises only the signs a user taught, one hand, still poses; not sign language.
 - `backend/tests/test_turn_log.py::test_a_socket_closed_mid_reply_is_a_closed_row` fails on `dev` as of 2026-12-05 (no `turns` row written; 3 of 3 runs). Not investigated.
-- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (397), `gateway.py` (374); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (560: grew from 369 with push-to-talk, the flushed-turn filter, the reply language and text input to 591, then down when feat/sign-and-text-input moved the mic graph to `micGraph.js`), `frontend/src/talk/StudioPage.jsx` (318, since the Sign session wiring), `frontend/src/pages/ConversationPage.jsx` (464). `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
+- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (397), `gateway.py` (374); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (543: grew from 369 with push-to-talk, the flushed-turn filter, the reply language and text input to 591, then down when feat/sign-and-text-input moved the mic graph to `micGraph.js` and feat/observe-trust removed `stopMic`), `frontend/src/pages/ConversationPage.jsx` (464), `backend/vaani/lectures/analyze.py` (312, since feat/observe-trust's delivery lines). `StudioPage.jsx` is back under the limit (285) with the Sign wiring gone. `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
 - The enrolment endpoints the browser calls (`/api/enrol/upload`, `/status`, and the assumed `/api/enrol/verify/{id}/render` and `/approve`) are not served by the backend and not in `contracts.md`; every enrolment screen past recording shows a "not available" error against the real server. Files over ~300 lines in the frontend enrolment code: `src/api/enrolApi.js` (409), `EnrolRecordPage.jsx` (550) and the consent, record and validation stylesheets.
 - Database timings: "end of speech" in hands-free mode is VAD's `speech_ended`, which lags the last sound (`perf-1-latency-budget.md`); "first audio" is the first frame sent, not heard. No `measure_turn.py` run has checked the rows against a real turn (`backend-learning/18-database.md`).
 - The database writer's queue is unbounded: a stalled disk would hold rows in memory. A row whose write fails is lost (logged as a warning).
@@ -431,4 +444,6 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - Spend caps reset on every cold start: `RequestCap` counts per process (200 LLM and 200 Groq speech-to-text requests for live turns, and a separate 2,000 for lecture chunks since feat/lecture-quality), and a Render free instance is a new process after each spin-down. The real ceiling there is Groq's own free-tier rate limit on the shared key (HTTP 429), not our cap.
 - The browser still offers all three personas: its list is hardcoded in `frontend/src/talk/talkContent.js`. On Render only `default` is served, so picking tutor or support gets `PERSONA_NOT_SERVED` (protocol v0.12) shown in the error banner with the server's message. The frontend's `ERROR_CODES` list (`src/turnState/turnContracts.js`) does not have the new code yet; the banner falls back to the server's message.
 - Lecture mode (`backend-learning/27-lecture-mode.md`, `28-lecture-quality.md`, `30-observe-analysis.md`) has been run only on a 169 s synthetic English lecture (Windows SAPI voices) on large-v3 on the GPU: `scripts/lecture_eval.py` passes 12 of 12 checks on it with the three-stage analysis, 5 model requests (`docs/findings/lecture-mode/eval_synthetic_20261205.txt`, `report_v2_20261205.json`); with report v3 and a scope note on the third law (feat/observe-ui), 16 of 16, 5 model requests (`eval_synthetic_v3_20261205.txt`, `report_v3_20261205.json`). The browser page still reads report v1 and does not send `purpose` or `expectations`, so creating a lecture from it fails until the frontend follows. Never on a real classroom, on Hindi or Hinglish speech, or on a lecture longer than one 10-minute analysis window. With `[asr].engine = "groq"` lectures were never sent to the real API; Groq's daily audio limit allows at most 8 lecture-hours a day, shared with live turns (doc 27). There are no browser pages yet.
+- Delivery (measured, feat/observe-trust) has been run only on the synthetic lecture (Windows voices): pace 175 wpm, pitch spread 2.38 semitones, no monotone or low-energy stretch (`docs/findings/lecture-mode/eval_synthetic_trust_20261206.txt`, `report_v3_trust_20261206.json`). The pitch tracker is validated on tones and synthetic vowels (median error at most 0.67%), but `monotone_max_st` (1.0) is not calibrated on a real classroom: pitch spread is measured inside each segment, and three real speech clips read 1.02 to 2.00 semitones (`pitch_validation_20261206.txt`). Pace counts words split by spaces, so a Hindi transcript's pace is in Whisper's words, not syllables.
+- The Hindi report language (feat/observe-trust) is tested with a scripted model only: no report has been written in Hindi by the real analysis model yet.
 - When a local `frontend/dist` exists (it is gitignored, and left over from any `npm run build`), the local backend on :8000 also serves that build at `/`, possibly stale. Vite on :5173 is unaffected.
