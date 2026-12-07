@@ -453,8 +453,15 @@ class LectureSettings(BaseModel):
     # A topic stage 1 finds that is not in the plan is reported only with at
     # least this many minutes of speech; shorter, its lines stay off-topic.
     discovered_min_minutes: float
-    # A gap between segments at least this long is a pause in the timeline.
+    # At least this many seconds with no speech (Silero VAD, [vad] model and
+    # threshold), between the first and the last segment, is a pause.
     pause_s: float
+    # Speech shorter than this (a cough, a click) does not end a pause.
+    pause_min_speech_ms: int
+    # A segment is kept only if Silero hears speech under at least this
+    # share of its length; below it, Whisper wrote words over silence or
+    # noise (a hallucination) and the segment is dropped.
+    min_speech_fraction: float
     # Stage 1 (structure) sends the whole transcript in ONE request when its
     # estimated size (characters / 4) is under this; otherwise it falls back
     # to the overlapping windows above.

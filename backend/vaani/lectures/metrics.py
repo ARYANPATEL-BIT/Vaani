@@ -44,7 +44,8 @@ def windows(
 
 
 def timing(lecture: dict, segments: list[dict], cfg: LectureSettings) -> dict:
-    """Scheduled vs actual start and length. Silences are pauses (below)."""
+    """Scheduled vs actual start and length. Silence before the first kept
+    segment is the late start, never a pause (speech.pauses)."""
     start = datetime.fromisoformat(lecture["scheduled_start"])
     end = datetime.fromisoformat(lecture["scheduled_end"])
     out: dict = {
@@ -126,26 +127,30 @@ def not_found(rows: list[dict], questions: list[dict]) -> list[str]:
 
 
 def timeline(
-    segments: list[dict], labels: dict[int, int] | None, pause_s: float
+    segments: list[dict], labels: dict[int, int] | None, pauses: list[dict]
 ) -> list[dict]:
-    """The whole session in order: speech blocks and the pauses between them.
+    """The whole session in order: speech blocks and the pauses.
 
-    A pause is a gap of at least pause_s between two segments. A speech block
-    is a run of segments with no pause inside it and, once stage 1 has
-    labelled them (`labels` not None), the same topic: a change of topic
-    starts a new block. Without labels every block's topic_idx is None.
+    `pauses` are measured from the audio (speech.pauses), in time order. A
+    speech block is a run of segments with no pause before any of them and,
+    once stage 1 has labelled them (`labels` not None), the same topic: a
+    change of topic starts a new block. Without labels every block's
+    topic_idx is None. A pause inside one segment (speech at both its ends,
+    silence between) is placed right after that segment's block.
     """
-    pause_ms = pause_s * 1000
     out: list[dict] = []
     block: dict | None = None
+    waiting = list(pauses)  # not yet placed, earliest first
     for s in segments:
         topic = None if labels is None else labels.get(s["id"], -1)
-        if block is not None and s["start_ms"] - block["end_ms"] >= pause_ms:
-            out.append(block)
-            out.append(
-                {"kind": "pause", "start_ms": block["end_ms"], "end_ms": s["start_ms"]}
-            )
-            block = None
+        if waiting and waiting[0]["start_ms"] < s["start_ms"]:
+            # One or more pauses began before this segment: they close the
+            # block so far and go into the timeline ahead of this segment.
+            if block is not None:
+                out.append(block)
+                block = None
+            while waiting and waiting[0]["start_ms"] < s["start_ms"]:
+                out.append({"kind": "pause", **waiting.pop(0)})
         elif block is not None and block["topic_idx"] != topic:
             out.append(block)
             block = None
@@ -161,14 +166,16 @@ def timeline(
         block["segment_ids"].append(s["id"])
     if block is not None:
         out.append(block)
+    out += [{"kind": "pause", **p} for p in waiting]  # inside the last segment
     return out
 
 
 def pauses(line: list[dict], pause_s: float) -> dict:
     """Every pause the timeline holds, with its length, the count and the
-    total. ONE rule for silence in the report: a gap of at least pause_s
-    between two segments (feat/notes-history folded the old, longer
-    "dead time" threshold into it). Seconds are rounded to whole seconds."""
+    total. ONE rule for silence in the report: at least pause_s with no
+    speech Silero can hear, between the first and the last speech
+    (speech.pauses; feat/notes-history folded the old, longer "dead time"
+    threshold into it). Seconds are rounded to whole seconds."""
     found = [e for e in line if e["kind"] == "pause"]
     total = sum(e["end_ms"] - e["start_ms"] for e in found)
     return {

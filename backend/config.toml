@@ -537,11 +537,29 @@ max_scope_note_chars = 300
 # ("taught, not in the plan") only with at least this many minutes of speech;
 # a shorter aside stays off-topic, so a passing remark is not a "topic".
 discovered_min_minutes = 1.0
-# The one silence rule: every gap between segments of at least this many
-# seconds is a pause, listed with its start, end and length, counted, and
-# marked on the timeline. (There used to be a second, 60 s "dead time" rule;
-# it was folded into this one, feat/notes-history.)
+# The one silence rule: at least this many seconds in which Silero VAD hears
+# no speech ([vad] model and threshold, measured per chunk while its audio
+# still exists, lectures/speech.py) is a pause, listed with its start, end
+# and length, counted, and marked on the timeline. Only between the first
+# and the last segment: silence before the first is the late start, after
+# the last it is ignored. Measured from the audio, never from the gaps
+# between Whisper's segments: Groq's segments run on over silence and hid a
+# 30 s pause (fix/observe-pauses, learning doc 37). (There used to be a
+# second, 60 s "dead time" rule; it was folded into this one,
+# feat/notes-history.)
 pause_s = 20
+# Speech shorter than this does not end a pause: a cough, a chair, one 32 ms
+# frame Silero got wrong. 250 is faster-whisper's own minimum speech length
+# for its VAD filter (min_speech_duration_ms).
+pause_min_speech_ms = 250
+# The hallucination check. A segment is kept only if Silero hears speech
+# under at least this share of its length, and is then trimmed to that
+# speech; below it, Whisper invented the words (seen: 4 words over 30 s of
+# room noise, a 9-word segment over 22 s of -45 dBFS noise). On the repro,
+# invented segments had 0.00 to 0.05 and real ones 0.26 or more
+# (docs/findings/lecture-mode/pause_vad_20261207.md); 0.15 sits between.
+# Whisper's own no_speech_prob could not tell them apart (0.00 to 0.35).
+min_speech_fraction = 0.15
 # Stage 1 sends the whole transcript in one request when its estimated size
 # (characters / 4) is under this many tokens, else the windows above.
 # 30,000: about two hours of English speech, and the whole of the input

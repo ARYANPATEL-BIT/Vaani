@@ -241,6 +241,8 @@ def create_app(
             _BACKEND_ROOT / settings.lecture.audio_dir,
             lecture_recognizer,
             Analyzer(store, settings.lecture, analysis_llm),
+            app.state.lecture_vad,
+            settings.vad.threshold,
         )
         app.include_router(lecture_router)
         app.add_exception_handler(LectureError, error_response)

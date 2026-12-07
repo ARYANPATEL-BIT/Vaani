@@ -9,8 +9,9 @@ failed (transcribe.py starts it). Three model stages around code stages
                                                          taught not in plan
   facts                code only           metrics.py    minutes and share
                                                          per topic, off-topic,
-                                                         timeline, pauses,
-                                                         late start
+                                                         timeline, late
+                                                         start; pauses in
+                                                         speech.py, from VAD
   expectations         model, 0 or 1       expectations  the one bar every
                        request                           topic is judged by:
                                                          typed, or inferred
@@ -66,6 +67,7 @@ from vaani.lectures import (
     metrics,
     notes,
     sections,
+    speech,
     structure,
     study_notes,
 )
@@ -158,8 +160,11 @@ class Analyzer:
             errors["structure"] = str(exc)
 
         # Facts (code only). Without stage 1 there are no labels: the
-        # timeline has no topics, and the per-topic facts are null.
-        line = metrics.timeline(segments, found.labels if found else None, cfg.pause_s)
+        # timeline has no topics, and the per-topic facts are null. Pauses
+        # come from the speech Silero heard in each chunk, not from the
+        # gaps between segments (speech.py).
+        quiet = speech.pauses(segments, chunks, cfg)
+        line = metrics.timeline(segments, found.labels if found else None, quiet)
         measured: dict = {
             "timing": metrics.timing(lecture, segments, cfg),
             "timeline": line,

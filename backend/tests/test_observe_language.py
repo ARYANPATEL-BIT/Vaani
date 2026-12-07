@@ -115,9 +115,10 @@ def test_v6_lectures_get_english_and_old_segments_no_numbers(tmp_path) -> None:
     path = tmp_path / "v.db"
     conn = open_db(str(path))
     conn.close()
-    # Back to v6 by hand: drop what v7 added, as a v6 file has it.
+    # Back to v6 by hand: drop what v7 and v8 added, as a v6 file has it.
     raw = sqlite3.connect(path)
     raw.executescript(
+        "ALTER TABLE lecture_chunks DROP COLUMN speech_json;"
         "ALTER TABLE lectures DROP COLUMN report_language;"
         "ALTER TABLE lecture_segments DROP COLUMN wpm;"
         "ALTER TABLE lecture_segments DROP COLUMN loudness_sd_db;"
@@ -132,7 +133,7 @@ def test_v6_lectures_get_english_and_old_segments_no_numbers(tmp_path) -> None:
     raw.commit()
     raw.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
     assert conn.execute("SELECT report_language FROM lectures").fetchone()[0] == "en"
     row = conn.execute("SELECT wpm, loudness_sd_db, pitch_sd_st FROM lecture_segments")
     assert row.fetchone() == (None, None, None)

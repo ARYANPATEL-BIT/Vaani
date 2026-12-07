@@ -48,13 +48,35 @@ def test_a_v1_file_is_migrated_to_v2_and_keeps_its_rows(tmp_path) -> None:
     assert not LECTURE_TABLES & tables(conn)
     conn.close()
 
-    conn = open_db(str(path))  # v1 -> v2 -> v3 (input) -> v4 (purpose) ... -> v7
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
+    conn = open_db(str(path))  # v1 -> v2 -> v3 (input) -> v4 (purpose) ... -> v8
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
     assert LECTURE_TABLES <= tables(conn)
     assert conn.execute("SELECT id FROM sessions").fetchall() == [("s1",)]
     conn.close()
     conn = open_db(str(path))  # a file at the newest version runs no script
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+    conn.close()
+
+
+def test_a_v7_file_gets_speech_json_null_for_its_old_chunks(tmp_path) -> None:
+    path = tmp_path / "v.db"
+    open_db(str(path)).close()
+    # Back to v7 by hand: drop what v8 added, as a v7 file has it.
+    raw = sqlite3.connect(path)
+    raw.executescript(
+        "ALTER TABLE lecture_chunks DROP COLUMN speech_json;"
+        "PRAGMA user_version = 7;"
+        "INSERT INTO lecture_chunks (lecture_id, seq, offset_ms, duration_ms, "
+        "status) VALUES ('L', 0, 0, 30000, 'done');"
+    )
+    raw.commit()
+    raw.close()
+    conn = open_db(str(path))
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+    # NULL: nothing measured, so the report counts no pause in this chunk.
+    assert conn.execute("SELECT speech_json FROM lecture_chunks").fetchall() == [
+        (None,)
+    ]
     conn.close()
 
 

@@ -100,13 +100,18 @@ def lecture_settings(tmp_path: Path, **overrides) -> LectureSettings:
     analysis pacing pause, and FIXED cuts every chunk_seconds
     (max_chunk_seconds = chunk_seconds leaves no stretch to search for a
     pause): these tests upload a tone, and check offsets, not pauses. Pause
-    cutting: tests/test_lecture_audio.py."""
+    cutting: tests/test_lecture_audio.py.
+
+    min_speech_fraction 0 keeps every segment: Silero hears no speech in a
+    440 Hz tone, so the hallucination check would drop them all. The check
+    and the pauses, on real speech: tests/test_lecture_speech_audio.py."""
     base = Settings(_env_file=None).lecture.model_dump()
     base.update(
         audio_dir=str(tmp_path / "audio"),
         retry_delay_s=0.0,
         analysis_min_interval_s=0.0,
         max_chunk_seconds=base["chunk_seconds"],
+        min_speech_fraction=0.0,
     )
     base.update(overrides)
     return LectureSettings(**base)
