@@ -52,6 +52,7 @@ MIGRATIONS = {
     5: Path(__file__).resolve().parent / "schema_v5.sql",  # topic scope notes
     6: Path(__file__).resolve().parent / "schema_v6.sql",  # session owner (history)
     7: Path(__file__).resolve().parent / "schema_v7.sql",  # delivery, report language
+    8: Path(__file__).resolve().parent / "schema_v8.sql",  # chunk speech runs (pauses)
 }
 # The newest version: what every opened file is brought up to.
 SCHEMA_VERSION = max(MIGRATIONS)

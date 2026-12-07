@@ -261,7 +261,7 @@ def test_a_v4_file_is_migrated_to_v5_without_planned_minutes(tmp_path) -> None:
     conn.commit()
     conn.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 7  # on to v7
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8  # on to v8
     columns = [row[1] for row in conn.execute("PRAGMA table_info(lecture_topics)")]
     assert columns == ["lecture_id", "idx", "name", "scope_note"]
     assert conn.execute("SELECT name, scope_note FROM lecture_topics").fetchall() == [

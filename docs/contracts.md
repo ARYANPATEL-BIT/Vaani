@@ -518,7 +518,7 @@ Notes:
 
 ---
 
-## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.6 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history, feat/observe-trust)
+## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.7 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history, feat/observe-trust, fix/observe-pauses)
 
 Vaani Observe (lecture mode in the code) listens to a session and reports on it
 against its plan; the agent never speaks. Design: `docs/design/lecture-mode-lld.md`. Served by the backend
@@ -677,8 +677,14 @@ segment `id` is the evidence reference.
   question's topic was not judged (off topic, not found, or its request failed).
   `answers_to_improve` holds the `partly_correct` and `incorrect` ones, with why and what
   a complete answer includes; `deferred_questions` the ones stage 1 found deferred.
-- **Pauses.** ONE silence rule: a pause is a gap of at least `[lecture] pause_s` (20 s)
-  between two segments (a 19 s gap is not one, 20 s is). `pauses.items` lists each, in
+- **Pauses.** ONE silence rule: a pause is at least `[lecture] pause_s` (20 s) in which
+  Silero VAD hears no speech (a 19 s stretch is not one, 20 s is), anywhere between the
+  start of the first transcript segment and the end of the last: between two segments,
+  across a chunk boundary or inside one segment. Silence before the first segment is the
+  late start (`timing`), never a pause; silence after the last is ignored. Speech
+  shorter than `pause_min_speech_ms` (250) does not end a pause. A stretch with no
+  measurement (a failed chunk, or one transcribed before v0.7) is never a pause. It is
+  measured from the audio, not from the gaps between segments (v0.7). `pauses.items` lists each, in
   order, with its length in whole seconds; `count` and `total_s` sum them. Show a pause
   as "12:40 to 13:05 (25 s)" or "12:40 to 14:05 (1 min 25 s)". The old, longer "dead
   time" rule (`dead_time_s`, `timing.dead_time`) is gone (v0.5).
@@ -803,3 +809,4 @@ and one recorded before v6 (no owner), answer exactly like one that does not exi
 | 2026-12-05 | Aryan   | LECTURE API v0.4 (feat/observe-ui), schema v5: topics are `{ name, scope_note }` (at most `max_scope_note_chars`, 300); `planned_minutes` removed from the API, the database (`lecture_topics.scope_note` added, `planned_minutes` dropped) and the report. Report version 3: `measured` (topics with `discovered` and no status; no `coverage`), `class_summary` (concepts covered / not covered / planned for later / unverified, discovered topics, topics not found, key points, Q&A) and `educator_feedback` (needs more time with the missing concepts, answers to improve, deferred questions, tips, strengths and top improvements); `needs_more_time` set by code; `unverified_concepts`. `expectations` optional in `POST /api/lectures`; report `expectations` `{ text, source: user | ai_inferred, ai_generated }`, inferred by one request before stage 2 when empty (error key `expectations`); at most 3 + topics requests. `GET /api/lectures/{id}/summary.md`. SHARED PROTOCOL version unchanged |
 | 2026-12-06 | Aryan   | LECTURE API v0.5 and HISTORY API v0.1 (feat/notes-history), schema v6. Lecture report (still version 3): `notes` (`detailed` study notes per topic from that topic's lines only, `not_taught` split into not covered and planned for later, `unavailable`) replaces `class_summary.key_points`; stage 2 concepts gain `what_it_is`; one pause rule, `pauses: { min_s, count, total_s, items }`, and `timing.dead_time` removed; error key `notes.<idx>`; at most 3 + 2 x topics requests. Section 6: `GET /api/history`, `GET` and `DELETE /api/history/conversations/{id}`, `HISTORY_NOT_FOUND`; `sessions.owner_email`. SHARED PROTOCOL version unchanged |
 | 2026-12-06 | Aryan   | LECTURE API v0.6 (feat/observe-trust), schema v7: `POST /api/lectures` takes `report_language` (`"en"` default, `"hi"`), stored per lecture and returned by `GET`; the model writes stage 2, study notes, stage 3 and inferred expectations in it. Report (still version 3): `measured.delivery` (pace overall and per topic, loudness, pitch variability, monotone and low-energy stretches, factual `lines`), from `wpm`, `loudness_sd_db` and `pitch_sd_st`, new per-segment fields also in `GET .../transcript`; `top_improvements` are cross-topic, a repeat of a tip dropped in code; `summary.md` gains "Delivery (measured)". §2.10: the browser's sign input is removed; `user.text` is typed text. SHARED PROTOCOL version unchanged |
+| 2026-12-07 | Aryan   | LECTURE API v0.7 (fix/observe-pauses), schema v8 (`lecture_chunks.speech_json`). Report (still version 3, same shape): `pauses` and the `timeline`'s pauses are measured with Silero VAD per chunk, between the first and the last segment, wherever they fall; segments with speech under less than `[lecture] min_speech_fraction` (0.15) of their length are dropped as hallucinations, and every kept segment's `start_ms` / `end_ms` (in the report and `GET .../transcript`) is trimmed to the speech inside it, so its `wpm` counts speech time only. SHARED PROTOCOL version unchanged |

@@ -1,7 +1,8 @@
 """The report's numbers (vaani/lectures/metrics.py): pure code, no model.
 
 Minutes and shares, topics not found, the evidence check, the raised-voice
-threshold, the dead-time detector, windows, and untranscribed gaps.
+threshold, the timeline and its pause summary, windows, and untranscribed
+gaps. Which stretches are pauses: tests/test_lecture_speech.py.
 """
 
 import pytest
@@ -92,16 +93,18 @@ def test_raised_voice_fires_at_the_threshold_not_below() -> None:
     assert flagged[0] == {"segment_id": 5, "at_ms": 5000, "db_over_median": 12.0}
 
 
-def test_a_pause_is_a_gap_of_20_s_or_more() -> None:
-    # Gaps of 19 s (not a pause), 20 s and 21 s (both pauses), then 85 s.
-    segments = [
-        seg(1, 0, 10),
-        seg(2, 29, 30),
-        seg(3, 50, 60),
-        seg(4, 81, 90),
-        seg(5, 175, 180),
+def test_the_pause_summary_counts_and_totals_the_timeline_pauses() -> None:
+    # Which stretches are pauses is speech.pauses' job (tests/
+    # test_lecture_speech.py); this is the summary of the ones it found.
+    segments = [seg(1, 0, 10), seg(2, 50, 60), seg(3, 81, 90), seg(4, 175, 180)]
+    quiet = [
+        # Starts 20 s after segment 1 ends: Silero heard 20 s more of
+        # speech than Whisper transcribed. The summary just reports it.
+        {"start_ms": 30_000, "end_ms": 50_000},
+        {"start_ms": 60_000, "end_ms": 81_000},
+        {"start_ms": 90_000, "end_ms": 175_000},
     ]
-    out = metrics.pauses(metrics.timeline(segments, None, 20), 20)
+    out = metrics.pauses(metrics.timeline(segments, None, quiet), 20)
     assert out == {
         "min_s": 20,
         "count": 3,
@@ -178,8 +181,8 @@ def test_gaps_are_the_failed_chunks() -> None:
 
 def test_timeline_splits_at_pauses_and_topic_changes() -> None:
     segments = [seg(1, 0, 10), seg(2, 12, 20), seg(3, 40, 50), seg(4, 50, 55)]
-    # 20 -> 40 is exactly pause_s (20 s): a pause. 10 -> 12 is not.
-    line = metrics.timeline(segments, {1: 0, 2: 0, 3: 0, 4: -1}, pause_s=20)
+    quiet = [{"start_ms": 20_000, "end_ms": 40_000}]  # measured: speech.pauses
+    line = metrics.timeline(segments, {1: 0, 2: 0, 3: 0, 4: -1}, quiet)
     assert [(e["kind"], e.get("topic_idx"), e.get("segment_ids")) for e in line] == [
         ("speech", 0, [1, 2]),
         ("pause", None, None),
@@ -191,8 +194,23 @@ def test_timeline_splits_at_pauses_and_topic_changes() -> None:
         {"start_ms": 20_000, "end_ms": 40_000, "duration_s": 20}
     ]
     # Before stage 1 (no labels), blocks split at pauses only.
-    assert [e.get("topic_idx") for e in metrics.timeline(segments, None, 20)] == [
+    assert [e.get("topic_idx") for e in metrics.timeline(segments, None, quiet)] == [
         None,
         None,
         None,
     ]
+
+
+def test_a_pause_inside_one_segment_follows_its_block() -> None:
+    # A Groq segment with speech at both ends and 25 s of silence between.
+    segments = [seg(1, 0, 30), seg(2, 31, 40)]
+    quiet = [{"start_ms": 2_000, "end_ms": 27_000}]
+    line = metrics.timeline(segments, None, quiet)
+    assert [(e["kind"], e.get("segment_ids")) for e in line] == [
+        ("speech", [1]),
+        ("pause", None),
+        ("speech", [2]),
+    ]
+    # The same inside the LAST segment: placed after the final block.
+    line = metrics.timeline(segments[:1], None, quiet)
+    assert [e["kind"] for e in line] == ["speech", "pause"]

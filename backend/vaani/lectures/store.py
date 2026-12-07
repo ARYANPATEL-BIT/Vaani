@@ -15,6 +15,7 @@ Raw audio never comes here: only text and numbers (schema_v2.sql).
 """
 
 import asyncio
+import json
 import sqlite3
 from pathlib import Path
 
@@ -198,8 +199,8 @@ class LectureStore:
 
     async def chunks(self, lecture_id: str) -> list[dict]:
         return await self._read(
-            "SELECT seq, offset_ms, duration_ms, status, error FROM lecture_chunks "
-            "WHERE lecture_id = :id ORDER BY seq",
+            "SELECT seq, offset_ms, duration_ms, status, error, speech_json "
+            "FROM lecture_chunks WHERE lecture_id = :id ORDER BY seq",
             id=lecture_id,
         )
 
@@ -212,9 +213,15 @@ class LectureStore:
         )
 
     async def finish_chunk(
-        self, lecture_id: str, seq: int, duration_ms: int, segments: list[dict]
+        self,
+        lecture_id: str,
+        seq: int,
+        duration_ms: int,
+        segments: list[dict],
+        speech: list[list[int]],
     ) -> None:
-        """The chunk's segments and its 'done' mark, in one transaction."""
+        """The chunk's segments, its speech runs (absolute [start_ms, end_ms]
+        pairs, lectures/speech.py) and its 'done' mark, in one transaction."""
         key = {"lecture_id": lecture_id, "seq": seq}
         statements: list[Statement] = [
             (_INSERT_SEGMENT, {**key, **segment}) for segment in segments
@@ -222,9 +229,9 @@ class LectureStore:
         statements.append(
             (
                 "UPDATE lecture_chunks SET status = 'done', error = NULL, "
-                "duration_ms = :duration_ms WHERE lecture_id = :lecture_id "
-                "AND seq = :seq",
-                {**key, "duration_ms": duration_ms},
+                "duration_ms = :duration_ms, speech_json = :speech "
+                "WHERE lecture_id = :lecture_id AND seq = :seq",
+                {**key, "duration_ms": duration_ms, "speech": json.dumps(speech)},
             )
         )
         await self._write("finish_chunk", statements)

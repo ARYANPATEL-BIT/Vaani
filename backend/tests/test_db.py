@@ -64,7 +64,7 @@ def turn_row(
 def test_open_creates_the_schema_in_wal_mode(tmp_path) -> None:
     conn = open_db(str(tmp_path / "sub" / "v.db"))  # the folder is created too
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 7
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 8
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert {"sessions", "turns", "turns_by_session"} <= tables
@@ -84,9 +84,9 @@ def test_a_second_open_keeps_the_rows(tmp_path) -> None:
 def test_another_schema_version_refuses_to_open(tmp_path) -> None:
     path = tmp_path / "v.db"
     conn = sqlite3.connect(path)
-    conn.execute("PRAGMA user_version = 8")
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")  # from the future
     conn.close()
-    with pytest.raises(DbOpenError, match="schema version 8"):
+    with pytest.raises(DbOpenError, match=f"schema version {SCHEMA_VERSION + 1}"):
         open_db(str(path))
 
 

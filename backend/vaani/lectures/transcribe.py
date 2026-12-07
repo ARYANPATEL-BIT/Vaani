@@ -12,11 +12,14 @@ The slow parts never run on the event loop: decoding is asyncio.to_thread
 (a worker thread), and the recogniser's transcribe_segments runs its own
 thread (faster-whisper) or awaits a socket (Groq).
 
-Per chunk: decode -> transcribe_segments -> shift times by the chunk's
-offset -> loudness and the delivery numbers per segment (delivery.py: pace,
-loudness spread, pitch spread; measured now because the audio is deleted
-next) -> store segments and 'done' in one transaction -> delete the audio
-(keep_audio = false). Any failure gets ONE
+Per chunk: decode -> transcribe_segments -> Silero VAD over the chunk
+(speech.py: where speech really is) -> drop the segments with too little
+speech under them (hallucinations) and trim the rest to their speech ->
+shift times by the chunk's offset -> loudness and the delivery numbers per
+segment (delivery.py: pace, loudness spread, pitch spread) -> store
+segments, speech runs and 'done' in one transaction -> delete the audio
+(keep_audio = false). Everything measured from the audio is measured here,
+because the audio is gone afterwards. Any failure gets ONE
 retry after retry_delay_s; a second failure marks the chunk 'failed', and
 the report shows its stretch as not transcribed.
 
@@ -37,9 +40,13 @@ import shutil
 from pathlib import Path
 from time import perf_counter
 
+import numpy as np
+import onnxruntime as ort
+
+from vaani import vad
 from vaani.asr.base import Recognizer
 from vaani.config import LectureSettings
-from vaani.lectures import audio, delivery
+from vaani.lectures import audio, delivery, speech
 from vaani.lectures.analyze import Analyzer
 from vaani.lectures.store import SEGMENTS_PER_CHUNK, LectureStore
 
@@ -54,11 +61,16 @@ class LectureWorker:
         audio_root: Path,
         recognizer: Recognizer | None,
         analyzer: Analyzer,
+        vad_model: ort.InferenceSession,
+        vad_threshold: float,
     ) -> None:
         self._store = store
         self._cfg = cfg
         self._root = audio_root
         self._recognizer = recognizer  # None: [asr].enabled is false
+        # Silero, the same session that cuts uploads ([vad] model, threshold).
+        self._vad = vad_model
+        self._vad_threshold = vad_threshold
         self._analyzer = analyzer
         self._queue: asyncio.Queue[tuple[str, int]] = asyncio.Queue()
         self._consumers: list[asyncio.Task] = []
@@ -209,13 +221,27 @@ class LectureWorker:
             return False
         transcribed = perf_counter()
         duration_ms = len(pcm) // 2 * 1000 // audio.SAMPLE_RATE  # 2 bytes a sample
-        spans = []
+        # Silero over the whole chunk, on a worker thread like decoding: about
+        # 0.85 s of CPU for 30 s of audio (learning doc 37), and not on the
+        # conversation path. It runs to the end once started; a delete that
+        # comes meanwhile is honoured by finish_chunk, which writes nothing
+        # for a chunk that no longer exists.
+        probabilities = await asyncio.to_thread(
+            vad.speech_probabilities, self._vad, np.frombuffer(pcm, dtype="<i2")
+        )
+        heard = speech.runs(probabilities, self._vad_threshold)
+        checked = perf_counter()
+        kept = []  # (segment, (start_ms, end_ms) trimmed to its speech)
         for s in found:
             # Whisper's end times can run past the end of the audio it was
             # given (seen: 31.9 s in a 30 s chunk). Clamped, or that stretch
             # would be counted twice: here and in the next chunk.
             start = min(s.start_ms, duration_ms)
-            spans.append((start, min(max(s.end_ms, start), duration_ms), s.text))
+            end = min(max(s.end_ms, start), duration_ms)
+            span = speech.keep(start, end, heard, self._cfg.min_speech_fraction)
+            if span is not None:  # None: no speech under it, a hallucination
+                kept.append((s, span))
+        spans = [(start, end, s.text) for s, (start, end) in kept]
         # The pitch tracker is numpy work (tens of ms a chunk): a worker
         # thread, like decoding, so the event loop never waits on it.
         features = await asyncio.to_thread(
@@ -231,20 +257,28 @@ class LectureWorker:
                 "loudness_db": audio.loudness_db(pcm, start, end),
                 **feature,
             }
-            for i, (s, (start, end, _), feature) in enumerate(
-                zip(found, spans, features, strict=True)
+            for i, ((s, (start, end)), feature) in enumerate(
+                zip(kept, features, strict=True)
             )
         ]
-        await self._store.finish_chunk(lecture_id, seq, duration_ms, rows)
+        await self._store.finish_chunk(
+            lecture_id,
+            seq,
+            duration_ms,
+            rows,
+            [[offset + a, offset + b] for a, b in heard],  # absolute, like rows
+        )
         log.info(
-            "lecture %s chunk %d: %d segments, decode %.0f ms, asr %.0f ms, "
-            "delivery %.0f ms",
+            "lecture %s chunk %d: %d segments (%d dropped, no speech under "
+            "them), decode %.0f ms, asr %.0f ms, vad %.0f ms, delivery %.0f ms",
             lecture_id,
             seq,
             len(rows),
+            len(found) - len(kept),
             (decoded - started) * 1000,
             (transcribed - decoded) * 1000,
-            (perf_counter() - transcribed) * 1000,
+            (checked - transcribed) * 1000,
+            (perf_counter() - checked) * 1000,
         )
         return True
 
