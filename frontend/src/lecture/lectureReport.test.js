@@ -79,6 +79,10 @@ const report = {
     detailed: [{
       topic_idx: 0, topic: 'First law', discovered: false, ai_generated: true,
       sections: [{ heading: 'Inertia', points: ['Objects keep moving.', '[unclear in recording]'], segment_ids: [1], ai_generated: true }],
+      questions: [
+        { concept: 'inertia', level: 'basic', scope: 'taught', question: 'What is inertia?', key_points: ['a', 'b'], segment_ids: [1], ai_generated: true },
+        { concept: 'mass', level: 'scenario', scope: 'beyond', question: 'Push a full cart?', key_points: ['c', 'd'], segment_ids: [], ai_generated: true },
+      ],
     }],
     not_taught: {
       not_covered: [{ topic_idx: 0, topic: 'First law', concept: 'mass', what_it_is: 'how much matter', ai_generated: true }],
@@ -141,6 +145,33 @@ const st = v.study;
 assert('study notes: per topic, sections with points, jump to their first line',
   st.topics[0].topic === 'First law' && st.topics[0].sections[0].heading === 'Inertia'
   && st.topics[0].sections[0].points[1] === '[unclear in recording]' && st.topics[0].sections[0].target === 1);
+assert('study notes: interview questions per topic, taught and beyond apart',
+  st.topics[0].questions.taught[0].items[0].question === 'What is inertia?'
+  && st.topics[0].questions.beyond[0].concept === 'mass' && st.topics[0].questions.beyond[0].items[0].level === 'Scenario');
+{
+  const before = { ...report, notes: { ...report.notes, detailed: report.notes.detailed.map((t) => { const copy = { ...t }; delete copy.questions; return copy; }) } };
+  const q = view(before, 'this', segments).study.topics[0].questions;
+  assert('a v3 report from before LECTURE API v0.8: no questions, no error', q.taught.length === 0 && q.beyond.length === 0);
+}
+{
+  // LECTURE API v0.9: the teacher's answer, the topic tag, the interview list.
+  const withAnswer = {
+    ...report,
+    completion: { source: 'teacher', topics: [{ idx: 0, name: 'First law', discovered: false, completed: true }] },
+    notes: {
+      ...report.notes,
+      detailed: report.notes.detailed.map((t) => ({
+        ...t, completed: true, important_for_interviews: [{ concept: 'momentum', summary: 'p = mv', from_class: false, ai_generated: true }],
+      })),
+    },
+  };
+  const s9 = view(withAnswer, 'this', segments).study;
+  assert('v0.9: the answer, the tag and the interview list reach the view',
+    s9.completion.topics[0].label === 'Completed' && s9.topics[0].completed === true
+    && s9.topics[0].important[0].concept === 'momentum');
+  assert('before v0.9: no answer, no tag, no interview list',
+    st.completion === null && st.topics[0].completed === null && st.topics[0].important.length === 0);
+}
 assert('not taught: missing concepts with what they are, apart from planned for later',
   st.notCovered[0].concept === 'mass' && st.notCovered[0].whatItIs === 'how much matter'
   && st.later[0].concept === 'action and reaction' && st.later.length === 1);

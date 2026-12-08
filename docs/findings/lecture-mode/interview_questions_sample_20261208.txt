@@ -1,0 +1,125 @@
+Interview questions: generated samples, 2026-12-08 (feat: interview questions in study notes)
+Text written by the analysis model (gemini-3.5-flash-lite); every question passed questions.check.
+
+1. Real stored lecture 0716af3d (English), re-analysed on a temp copy, final prompt
+Topic: RateLimiting
+
+TAUGHT IN CLASS
+  Concept: Rate Limiting Algorithms
+    (intermediate) What are the four important rate limiting algorithms?  [lines [21004, 22000]]
+      - Fixed window counter
+      - Sliding window log
+      - Sliding window counter
+      - Token bucket
+
+BEYOND THIS CLASS (general knowledge)
+  Concept: Rate Limiting Definition and Purpose
+    (advanced) How does rate limiting protect a backend system against DDoS attacks and resource exhaustion?
+      - Limits the volume of incoming requests per user or IP address
+      - Prevents malicious actors or buggy clients from overwhelming server resources
+      - Ensures fair usage and high availability for all valid clients
+  Concept: Rate Limiting Algorithms
+    (advanced) How do token bucket and sliding window log algorithms differ in handling burst traffic and memory consumption?
+      - Token bucket allows a burst of traffic up to the bucket capacity while refilling at a constant rate
+      - Sliding window log keeps a timestamp log of every request which can consume significant memory
+      - Sliding window counter approximates the log approach using counters to save memory
+  Concept: Rate Limiting Placement
+    (scenario) If you have a distributed microservices architecture, would you choose an API gateway or back-end middleware for rate limiting and why?
+      - Placing it at the API gateway provides a centralized entry point before requests hit internal services
+      - Middleware can be used for service-specific granular limits close to the business logic
+      - Distributed rate limiting often requires a centralized data store like Redis regardless of the placement
+
+2. Synthetic lecture eval (truth_synthetic.txt), final prompt
+Topic: Newton's second law
+
+TAUGHT IN CLASS
+  Concept: Definition and formula of Newton's second law ($F = ma$)
+    (basic) What is the formula for Newton's second law?  [lines [3000]]
+      - Force equals mass times acceleration
+      - f equals ma
+  Concept: Effect of mass and force on acceleration
+    (basic) How do mass and force affect acceleration based on the shopping cart example?  [lines [3001, 3002, 3003]]
+      - An empty shopping cart speeds up much faster than a full one with the same force because it has less mass
+      - Doubling the force on the same object doubles the acceleration
+      - Doubling the mass while keeping the force the same cuts the acceleration in half
+  Concept: Unit of force (Newton) and its definition
+    (intermediate) How is 1 newton defined?  [lines [3004, 3005]]
+      - Force is measured in newtons
+      - 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared
+  Concept: Numerical application of $F = ma$
+    (advanced) Calculate the force needed to accelerate a 2 kilogram ball at 3 meters per second squared.  [lines [4000]]
+      - Mass is 2 kilograms
+      - Acceleration is 3 meters per second squared
+      - The required force is 6 newtons
+
+BEYOND THIS CLASS (general knowledge)
+  Concept: Unit of force (Newton) and its definition
+    (advanced) Why do we use Newtons as the SI unit of force instead of kilogram meters per second squared directly?
+      - Newton is a derived SI unit named in honor of Sir Isaac Newton
+      - It provides a convenient shorthand for the combination of units kilogram times meter per second squared
+  Concept: Definition and formula of Newton's second law ($F = ma$)
+    (scenario) What would happen if you applied a constant force to an object while continuously increasing its mass?
+      - Acceleration would decrease as mass increases
+      - According to f equals ma, mass and acceleration are inversely proportional when force is constant
+  Concept: Effect of mass and force on acceleration
+    (scenario) How would you design an experiment to show that doubling the force doubles the acceleration on the same object?
+      - Keep the mass of the object constant throughout the experiment
+      - Measure the initial acceleration with a baseline force and then double the applied force to observe a doubled acceleration
+  Concept: Numerical application of $F = ma$
+    (scenario) What force would be required if you wanted to accelerate a 4 kilogram ball at the same 3 meters per second squared?
+      - Use the formula f equals ma
+      - Multiply 4 kilograms by 3 meters per second squared to get 12 newtons
+
+3. Real stored lecture 0716af3d in HINDI (report_language hi), one prompt revision earlier (before the 'never fewer than 2 key points' and 'beyond states the answer' lines)
+Topic: CDN
+
+TAUGHT IN CLASS
+  Concept: CDN Introduction and Definition
+    (basic) सीडीएन (CDN) क्या है?  [lines [4003, 5000]]
+      - यह सर्वर्स का एक ज्योग्राफिकल डिस्ट्रीब्यूटेड नेटवर्क है।
+      - यह यूज़र के करीब के लोकेशन से कंटेंट डिलीवर करता है।
+    (advanced) क्या सीडीएन बैकएंड सर्वर को रिप्लेस करता है?  [lines [8000, 8001]]
+      - नहीं, सीडीएन आपके बैकएंड सर्वर को रिप्लेस नहीं करता है।
+      - यह मुख्य रूप से कंटेंट डिलीवरी को एक्सीलरेट करता है, जबकि आपका बैकएंड अभी भी बिजनेस लॉजिक संभालता है।
+  Concept: Problem Without CDN vs Solution With CDN
+    (basic) सीडीएन के बिना क्या समस्या आती है?  [lines [5002, 5003, 5004, 5006, 5007, 5008, 5009, 5010]]
+      - हर रिक्वेस्ट ऑरिजिन सर्वर तक यात्रा करती है।
+      - लेटेंसी, सर्वर लोड, बैंडविड्थ कंजम्पशन और इंफ्रास्ट्रक्चर कॉस्ट बढ़ती है।
+    (scenario) यदि मुंबई में एप्लीकेशन सर्वर है और लंदन का यूज़र प्रोफाइल इमेज मांगे तो सीडीएन बिना और साथ क्या अंतर होगा?  [lines [5002, 5003, 5004, 6000, 6001]]
+      - बिना सीडीएन के हर रिक्वेस्ट मुंबई सर्वर तक जाएगी जिससे लेटेंसी बढ़ेगी।
+      - सीडीएन के साथ स्टैटिक एसेट्स की कॉपी एज लोकेशन पर होगी और लंदन यूज़र को लंदन सीडीएन एज से इमेज मिल जाएगी बिना मुंबई सर्वर से बार-बार संपर्क किए।
+  Concept: How CDN Works (Cache Hit and Cache Miss)
+    (basic) कैश हिट (Cache Hit) क्या होता है?  [lines [6002, 6003, 7000]]
+      - जब यूज़र की रिक्वेस्ट सबसे पास के सीडीएन एज सर्वर तक पहुँचती है।
+      - यदि सीडीएन चेक करता है और फ़ाइल कैश की हुई मिलती है, तो उसे कैश हिट कहते हैं और वह फाइल वापस कर दी जाती है।
+    (intermediate) कैश मिस (Cache Miss) होने पर सीडीएन क्या करता है?  [lines [7000, 7001]]
+      - यदि अनुरोधित फ़ाइल कैश में नहीं मिलती है, तो उसे कैश मिस कहते हैं।
+      - यह ऑरिजिन सर्वर से फ़ाइल को फेच (fetches) करता है।
+      - सीडीएन भविष्य के अनुरोधों के लिए रिस्पांस को कैश कर लेता है।
+  Concept: What to Put Behind CDN and Popular Providers
+    (basic) हमें सीडीएन के पीछे क्या रखना चाहिए?  [lines [7002]]
+      - इमेज, सीएसएस, जावास्क्रिप्ट
+      - वीडियो, फॉन्ट्स, डाउनलोड करने योग्य फाइलें
+    (intermediate) लोकप्रिय सीडीएन प्रोवाइडर्स के नाम बताइए।  [lines [7003, 7004, 7005, 8000]]
+      - क्लाउडफ्लेयर
+      - mp3, github, xfce, क्लाउड फ्रंट
+
+BEYOND THIS CLASS (general knowledge)
+  Concept: CDN Introduction and Definition
+    (advanced) सीडीएन के आर्किटेक्चर में ओरिजिन शील्ड (Origin Shield) कैसे काम करता है और यह कैश मिस के प्रभाव को ऑरिजिन सर्वर पर कैसे कम करता है?
+      - ओरिजिन शील्ड एक अतिरिक्त कैशिंग लेयर के रूप में काम करती है जो ऑरिजिन सर्वर के ठीक सामने होती है।
+      - यह कई एज सर्वर्स से आने वाले समान रिक्वेस्ट्स को समेकित (aggregate) करती है।
+      - यह ऑरिजिन सर्वर पर थundering herd समस्या को रोकती है।
+  Concept: Problem Without CDN vs Solution With CDN
+    (advanced) डायनेमिक कंटेंट एक्सीलरेशन (DCA) स्टैटिक कंटेंट डिलीवरी से किस प्रकार भिन्न है?
+      - स्टैटिक कंटेंट को एज पर आसानी से कैश किया जा सकता है।
+      - डायनेमिक कंटेंट के लिए, सीडीएन को सुरक्षित राउटिंग और ऑप्टिमाइज्ड TCP कनेक्शन का उपयोग करना पड़ता है क्योंकि इसे हर बार ऑरिजिन से फेच या वैलिडेट करना पड़ता है।
+  Concept: How CDN Works (Cache Hit and Cache Miss)
+    (advanced) कैश इनैलिडेशन (Cache Invalidation) और टाइम-टू-लाइव (TTL) सीडीएन में कैसे काम करते हैं जब ओरिजिन सर्वर पर डेटा बदल जाता है?
+      - TTL यह तय करता है कि डेटा कितने समय तक कैश में रहेगा।
+      - कैश इनैलिडेशन (या पर्जिंग) का उपयोग तब किया जाता है जब डेटा को समय से पहले हटाना या अपडेट करना हो।
+  Concept: What to Put Behind CDN and Popular Providers
+    (advanced) वीडियो स्ट्रीमिंग के लिए एज सर्वर्स पर HLS या DASH जैसे एडाप्टिव बिटरेट प्रोटोकॉल सीडीएन के साथ कैसे एकीकृत होते हैं?
+      - वीडियो को छोटे-छोटे सेगमेंट में तोड़ा जाता है।
+      - एज सर्वर इन अलग-अलग सेगमेंट फाइलों को कैश करते हैं ताकि यूज़र की नेटवर्क स्पीड के अनुसार क्वालिटी बदली जा सके।
+

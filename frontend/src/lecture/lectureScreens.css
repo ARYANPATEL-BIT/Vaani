@@ -191,3 +191,12 @@
   .lc .lc-upload-grid { grid-template-columns: minmax(0, 1fr); }
   .lc .lc-said p { font-size: 18px; }
 }
+
+/* "Which topics did you complete?" (CompletionChecklist.jsx). */
+.lc .lc-complete { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; }
+.lc .lc-complete-row { display: flex; align-items: center; gap: 10px; font-size: 16px; cursor: pointer; }
+.lc .lc-complete-row input { width: 18px; height: 18px; }
+/* A light card with a solid border, not the dark tapebox: its muted labels
+   (lc-label, lc-meta) were unreadable on the tapebox's near-black. */
+.lc .lc-complete-card { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border: 1.5px solid var(--tk-text); border-radius: 14px; }
+.lc .lc-complete-actions { display: flex; gap: 10px; flex-wrap: wrap; }

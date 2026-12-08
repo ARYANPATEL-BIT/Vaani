@@ -518,7 +518,7 @@ Notes:
 
 ---
 
-## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.7 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history, feat/observe-trust, fix/observe-pauses)
+## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.9 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history, feat/observe-trust, fix/observe-pauses, feat/interview-questions, feat/topic-completion)
 
 Vaani Observe (lecture mode in the code) listens to a session and reports on it
 against its plan; the agent never speaks. Design: `docs/design/lecture-mode-lld.md`. Served by the backend
@@ -546,11 +546,12 @@ timezone` (`Asia/Kolkata`); times are returned with their offset.
 | `POST /api/lectures` | JSON `{ "title", "subject", "purpose", "audience", "expectations", "report_language", "scheduled_start", "scheduled_end", "topics": [{ "name", "scope_note" (optional) }] }`. `purpose`: `"classroom"` (the only value today; anything else gets FastAPI's 422). `report_language` (v0.6, optional): `"en"` (the default) or `"hi"`, the language the model writes the report's text in (see the report); anything else gets FastAPI's 422. `audience`: non-empty free text. `expectations`: optional free text (`""` or left out), at most `[lecture] max_expectations_chars` (1000); empty, the analysis infers them (see the report's `expectations`). One to `[lecture] max_topics` (12) topics. `scope_note`: what part of the topic this session covers ("only the introduction today, the rest next class"), `""` when absent, at most `[lecture] max_scope_note_chars` (300). A topic has no planned minutes | `201 { "id" }`, status `recording` | `422 LECTURE_BAD_PLAN` (end not after start, more than `max_topics` topics, `expectations` or a `scope_note` too long) |
 | `POST /api/lectures/{id}/upload?recording_started_at=` | the whole recording as the raw request body (not multipart; any `Content-Type`): webm/opus, wav, mp3 or m4a. `recording_started_at` (optional): wall clock at the recording's first sample | `202 { "chunks", "duration_ms" }`; split into chunks and queued. Each chunk is cut in a pause (`[lecture] split_min_pause_ms` without speech) after `chunk_seconds` (30), never longer than `max_chunk_seconds` (45): with no pause by then, it is cut there | `409 LECTURE_CONFLICT` (not `recording`, or audio already sent); `413 LECTURE_TOO_LONG` (over `max_upload_mb` or `max_lecture_minutes`); `422 LECTURE_BAD_AUDIO` (empty, or not decodable) |
 | `POST /api/lectures/{id}/chunks?seq=&offset_ms=&recording_started_at=` | one chunk as the raw body. **Each chunk must be a complete, decodable file** (a WAV, or a whole webm with its header): MediaRecorder's timeslice blobs after the first are not. `seq` from 0, `offset_ms` where it starts in the lecture | `202 { "seq", "duplicate" }`; a `seq` already received is ignored and answers `duplicate: true` | `409 LECTURE_CONFLICT` (not `recording`); `413 LECTURE_TOO_LONG` (`offset_ms` past `max_lecture_minutes`, or body over `max_upload_mb`); `422 LECTURE_BAD_AUDIO` (empty body). A chunk that does not decode is not refused here: it fails in the background and is reported as a gap |
-| `POST /api/lectures/{id}/finish` | no body | `202 { "status": "processing" }`; analysis starts once every chunk is done or failed | `409 LECTURE_NOT_READY` (no audio yet); `409 LECTURE_CONFLICT` (already finished) |
+| `POST /api/lectures/{id}/finish` | no body, or (v0.9) `{ "completed_topics": [<plan idx>, ...] }`: the topics the teacher completed (the upload form sends it; the others continue next class) | `202 { "status": "processing" }`; analysis starts once every chunk is done or failed AND (v0.9) the completion answer is in. With a body it is in at once (`completion.state` `teacher`). Without one the lecture is `waiting`: answer with `POST .../completion`; at `[lecture] completion_wait_s` (300 s) after finish the server stores `timeout` (every topic not completed) and starts the analysis anyway | `409 LECTURE_NOT_READY` (no audio yet); `409 LECTURE_CONFLICT` (already finished); `422 LECTURE_BAD_PLAN` (an index that is not a planned topic) |
+| `POST /api/lectures/{id}/completion` | v0.9. `{ "completed_topics": [<plan idx>, ...] }`, or `{ "skip": true }` (every topic not completed) | `202 { "completion": "teacher" \| "skipped" }`; the analysis starts once every chunk is done | `409 LECTURE_CONFLICT` (not waiting: answered before, timed out, or never finished); `422 LECTURE_BAD_PLAN` (an index that is not a planned topic); `404 LECTURE_NOT_FOUND` |
 | `GET /api/lectures` | the cookie | `200 [{ "id", "title", "subject", "purpose", "audience", "status", "scheduled_start", "created_at" }]`, newest first | none |
-| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "purpose", "audience", "expectations", "report_language", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "scope_note" }], "chunks": { "queued", "done", "failed" }, "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready` | `404 LECTURE_NOT_FOUND` |
+| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "purpose", "audience", "expectations", "report_language", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "scope_note", "completed" }], "completion", "chunks": { "queued", "done", "failed" }, "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready`. v0.9: `topics[*].completed` is true, false, or null (not answered yet, or a lecture finished before v0.9); `completion` is `{ "state": "waiting" | "teacher" | "skipped" | "timeout", "deadline" }` (`deadline`, ISO 8601, only while `waiting`: when the analysis starts on its own), or null (still recording, or finished before v0.9) | `404 LECTURE_NOT_FOUND` |
 | `GET /api/lectures/{id}/transcript` | the cookie | `200 [{ "id", "start_ms", "end_ms", "text", "language", "loudness_db", "wpm", "loudness_sd_db", "pitch_sd_st" }]` in time order (the last three: v0.6, measured at transcription, null for segments transcribed before it and where there is too little audio); grows while chunks are transcribed | `404 LECTURE_NOT_FOUND` |
-| `GET /api/lectures/{id}/summary.md` | the cookie | `200`, `text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="<title slug>-<date>.md"`: the whole report v3 as Markdown, built in code from the stored report (no model request): title, date, audience, timing, minutes per topic, delivery (measured), class summary, Q&A with the teacher's answers, educator feedback, and the closing line "AI assessment, check against the transcript." | `404 LECTURE_NOT_FOUND`; `409 LECTURE_NOT_READY` (no report yet, or a report older than version 3) |
+| `GET /api/lectures/{id}/summary.md` | the cookie | `200`, `text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="<title slug>-<date>.md"`: the whole report v3 as Markdown, built in code from the stored report (no model request): title, date, audience, timing, minutes per topic, delivery (measured), class summary, study notes with each topic's interview questions and answer outlines (v0.8), Q&A with the teacher's answers, educator feedback, and the closing line "AI assessment, check against the transcript." | `404 LECTURE_NOT_FOUND`; `409 LECTURE_NOT_READY` (no report yet, or a report older than version 3) |
 | `DELETE /api/lectures/{id}` | no body | `200 { "deleted": true }`: plan, chunks, transcript, report and any audio left | `404 LECTURE_NOT_FOUND` |
 
 **The report** (`report` above), version 3. Three sections. `measured` is computed
@@ -568,6 +569,8 @@ segment `id` is the evidence reference.
   "version": 3,
   "note": "only speech the microphone picked up clearly is analysed",
   "expectations": { "text" (or null), "source": "user" | "ai_inferred", "ai_generated" },
+  "completion": { "source": "teacher" | "skipped" | "timeout",
+                  "topics": [{ "idx", "name", "discovered", "completed" }] },   (v0.9, optional)
   "measured": {
     "timing": { "scheduled_start", "scheduled_end", "scheduled_minutes", "first_speech_ms",
                 "actual_start" (null if recording_started_at is unknown),
@@ -614,6 +617,13 @@ segment `id` is the evidence reference.
     "detailed": [{ "topic_idx", "topic", "discovered",
                    "sections": [{ "heading", "points": ["..."], "segment_ids": [],
                                   "ai_generated": true }],
+                   "questions": [{ "concept", "level": "basic" | "intermediate" | "advanced"
+                                   | "scenario", "question", "key_points": ["..."],
+                                   "scope": "taught" | "beyond", "segment_ids": [],
+                                   "ai_generated": true }],   (v0.8, optional)
+                   "completed": true | false,                          (v0.9, optional)
+                   "important_for_interviews": [{ "concept", "summary", "from_class": false,
+                                                  "ai_generated": true }],   (v0.9, optional)
                    "ai_generated": true }],
     "not_taught": {
       "not_covered": [{ "topic_idx", "topic", "concept", "what_it_is", "ai_generated": true }],
@@ -702,6 +712,54 @@ segment `id` is the evidence reference.
   one-line `what_it_is` (an AI line, so students know what to study), and, apart from
   them, `planned_for_later` ("planned for a later class"). Show "Not taught in this
   lecture" as its own section. `notes` replaces v0.4's `class_summary.key_points`.
+- **Interview questions** (v0.8), `notes.detailed[*].questions`: written in the SAME
+  request as that topic's study notes (no new request; `llm_calls` budget unchanged),
+  for the concepts stage 2 listed for the topic. `concept`: one of those concepts' names
+  (copied by code). `level`: basic, intermediate, advanced or scenario (a design or "what
+  would you do if" question). `key_points`: `[lecture] question_outline_min_points` (2) to
+  `question_outline_max_points` (5) points a good answer must contain, the answer outline.
+  v0.9 (a lecture finished with an answer): a basic question may have
+  `question_outline_min_points_basic` (1); `segment_ids` left out of a model question is
+  read as `[]`, and a key point that is not a string is skipped. A lecture from before
+  v0.9 keeps 2 points for every level and the strict shape.
+  `scope`: `"taught"` when the topic's own lines cover what the question needs; its
+  `segment_ids` are those lines (non-empty, all of this topic) or it is dropped and
+  counted in `dropped_findings`. `"beyond"`: deeper than the class, or a concept that is
+  not covered or planned for later (those get only beyond questions: code relabels a
+  taught one); general knowledge allowed, `segment_ids` always `[]`. Order: taught first,
+  basic to scenario, then beyond. At most `questions_per_concept_max` (4) per concept
+  and `questions_per_topic_max` (12) per topic. A malformed question, or one with an
+  unknown level, scope or concept, is dropped and counted; a malformed list becomes
+  `[]`; neither ever costs the topic its notes. `[]` when none survived, or when stage 2
+  failed for the topic (no concept list). Absent in reports written before v0.8: show
+  nothing. Written in the report language. Show taught and beyond apart, never mixed;
+  the page hides the key points behind "Show answer outline"; `summary.md` and the PDF
+  show them.
+- **Topic completion** (v0.9). After class the teacher says which planned topics they
+  completed: on the upload form (sent with `finish`), or after a live recording on the
+  Processing screen (`POST .../completion`, or Skip). Stored per topic (schema v9:
+  `lectures.completion`, `lectures.finished_at`, `lecture_topics.completed`) and shown in
+  the report: `completion` lists each topic, planned then discovered, completed or not. A
+  topic stage 1 discovered is never completed. Each topic's existing study-notes request
+  is told its state (no new request; budget unchanged):
+  * **completed**: taught questions as in v0.8; beyond questions on the whole topic, with
+    `questions_beyond_reserved` (4) of the 12 slots kept for them; and
+    `important_for_interviews`: up to `interview_concepts_max` (6) key concepts an
+    interviewer expects that the lines did not teach, general knowledge, cite nothing,
+    `from_class` false. Beyond questions may name them (their index continues the concept
+    list). Nothing is "for later": a stage 2 `planned_for_later` concept becomes
+    `not_covered` (and may set `needs_more_time`) when the expectations were typed
+    (`source` `user`); when they were inferred it leaves the checklist and is the first
+    `important_for_interviews` entry (stage 2's `what_it_is` as its summary), with no
+    effect on `needs_more_time`.
+  * **not completed** (and every discovered topic): taught questions only, on concepts
+    the lines teach; every beyond question and interview entry is dropped and counted in
+    `dropped_findings`; `planned_for_later` stays as before. `important_for_interviews`
+    is `[]`.
+  * A lecture finished before v0.9 (`completion` null) is analysed exactly as in v0.8;
+    its report has no `completion`, `completed` or `important_for_interviews`.
+  `summary.md` and the PDF show the answer, a completed / continues-next-class tag per
+  topic, and the interview list.
 - **Failures.** When stage 1 fails: `measured.topics`, `off_topic_minutes`, `questions`
   and `open_items` are null, the timeline has no topics, and `class_summary` and
   `educator_feedback` are null. A topic whose stage 2 request failed twice is in
@@ -712,7 +770,8 @@ segment `id` is the evidence reference.
   segments of this lecture's transcript. A label, pair, verdict or key point citing
   anything else is dropped and counted in `dropped_findings`.
 - `llm_calls`: model requests this report cost, retries included. At most 3 + 2 x the
-  number of topics with segments (discovered ones included: stage 2 and the study notes;
+  number of topics with segments (discovered ones included: stage 2 and the study notes,
+  which also carry the interview questions;
   one less when the owner typed expectations), plus one retry each,
   when the transcript fits in one stage 1 request (`[lecture] stage1_max_tokens`); a
   longer one costs one stage 1 request per window instead of one.
@@ -810,3 +869,5 @@ and one recorded before v6 (no owner), answer exactly like one that does not exi
 | 2026-12-06 | Aryan   | LECTURE API v0.5 and HISTORY API v0.1 (feat/notes-history), schema v6. Lecture report (still version 3): `notes` (`detailed` study notes per topic from that topic's lines only, `not_taught` split into not covered and planned for later, `unavailable`) replaces `class_summary.key_points`; stage 2 concepts gain `what_it_is`; one pause rule, `pauses: { min_s, count, total_s, items }`, and `timing.dead_time` removed; error key `notes.<idx>`; at most 3 + 2 x topics requests. Section 6: `GET /api/history`, `GET` and `DELETE /api/history/conversations/{id}`, `HISTORY_NOT_FOUND`; `sessions.owner_email`. SHARED PROTOCOL version unchanged |
 | 2026-12-06 | Aryan   | LECTURE API v0.6 (feat/observe-trust), schema v7: `POST /api/lectures` takes `report_language` (`"en"` default, `"hi"`), stored per lecture and returned by `GET`; the model writes stage 2, study notes, stage 3 and inferred expectations in it. Report (still version 3): `measured.delivery` (pace overall and per topic, loudness, pitch variability, monotone and low-energy stretches, factual `lines`), from `wpm`, `loudness_sd_db` and `pitch_sd_st`, new per-segment fields also in `GET .../transcript`; `top_improvements` are cross-topic, a repeat of a tip dropped in code; `summary.md` gains "Delivery (measured)". §2.10: the browser's sign input is removed; `user.text` is typed text. SHARED PROTOCOL version unchanged |
 | 2026-12-07 | Aryan   | LECTURE API v0.7 (fix/observe-pauses), schema v8 (`lecture_chunks.speech_json`). Report (still version 3, same shape): `pauses` and the `timeline`'s pauses are measured with Silero VAD per chunk, between the first and the last segment, wherever they fall; segments with speech under less than `[lecture] min_speech_fraction` (0.15) of their length are dropped as hallucinations, and every kept segment's `start_ms` / `end_ms` (in the report and `GET .../transcript`) is trimmed to the speech inside it, so its `wpm` counts speech time only. SHARED PROTOCOL version unchanged |
+| 2026-12-08 | Aryan   | LECTURE API v0.8 (feat/interview-questions). Report (still version 3): optional `notes.detailed[*].questions`, interview questions per topic (`concept`, `level`, `question`, `key_points`, `scope` taught / beyond, `segment_ids`), written in the same request as that topic's study notes (request budget unchanged); taught ones pass the evidence check, beyond ones cite nothing; malformed ones dropped and counted, never costing the notes; absent in older reports. `summary.md` and the PDF show them. No schema change. SHARED PROTOCOL version unchanged |
+| 2026-12-08 | Aryan   | LECTURE API v0.9 (feat/topic-completion), schema v9 (`lectures.completion`, `lectures.finished_at`, `lecture_topics.completed`). `POST .../finish` takes an optional `{ completed_topics }`; new `POST .../completion` (`{ completed_topics }` or `{ skip: true }`, 409 when not waiting); without an answer the analysis waits at most `[lecture] completion_wait_s` (300 s) and then runs with every topic not completed. `GET` adds `completion` and `topics[*].completed`. Report (still version 3): optional `completion`, and per study-notes topic `completed` and `important_for_interviews`; a completed topic gets beyond questions on the whole topic and the interview list, a not-completed or discovered one taught questions only; a completed topic's `planned_for_later` becomes `not_covered` (typed expectations) or an interview entry (inferred). Request budget unchanged. SHARED PROTOCOL version unchanged |

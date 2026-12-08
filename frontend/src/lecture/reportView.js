@@ -14,8 +14,9 @@
  *   summary           the class summary: per topic its concepts as a
  *                     checklist, discovered topics, topics not found, and the
  *                     Q&A with the teacher's real answer
- *   study             the study notes per topic, as taught, and "Not taught in
- *                     this lecture" (feat/notes-history)
+ *   study             the study notes per topic, as taught, with its interview
+ *                     questions (questionView.js), and "Not taught in this
+ *                     lecture" (feat/notes-history)
  *   feedback          for the educator: topics that needed more time and
  *                     the concepts missing, answers to improve, deferred
  *                     questions, tips, strengths, top improvements
@@ -25,6 +26,8 @@
  * segment to scroll to and highlight (or null when there is none).
  */
 
+import { completionOf } from './completion.js';
+import { questionsOf } from './questionView.js';
 import { formatMinutes, formatSeconds, formatTimestamp } from './timeFormat.js';
 
 export const REPORT_VERSION = 3;
@@ -205,6 +208,12 @@ function studyOf(n) {
       topic: t.topic,
       discovered: t.discovered,
       sections: t.sections.map((s) => ({ heading: s.heading, points: s.points, target: first(s.segment_ids) })),
+      // Interview questions (LECTURE API v0.8): empty lists for older reports.
+      questions: questionsOf(t.topic_idx, t.questions),
+      // The teacher's answer (v0.9): true / false, null before it.
+      completed: t.completed ?? null,
+      // A completed topic's "not taught but important for interviews".
+      important: (t.important_for_interviews ?? []).map((i) => ({ concept: i.concept, summary: i.summary })),
     })),
     unavailable: n.unavailable,
     notCovered: n.not_taught.not_covered.map((c) => ({ topic: c.topic, concept: c.concept, whatItIs: c.what_it_is })),
@@ -269,7 +278,7 @@ export function buildReportView(report, lectureId, { maxOffMin }, segments = [])
     expectations: expectationsOf(report.expectations),
     measured,
     summary: report.class_summary ? summaryOf(report.class_summary, measured.topics) : null,
-    study: report.notes ? studyOf(report.notes) : null,
+    study: report.notes ? { ...studyOf(report.notes), completion: completionOf(report.completion) } : null,
     feedback: report.educator_feedback ? feedbackOf(report.educator_feedback, measured.topics) : null,
     // Deferred questions of earlier lectures of this class, closed when this
     // one answered them. This lecture's own are in feedback.deferred.

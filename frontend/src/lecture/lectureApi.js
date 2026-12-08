@@ -49,7 +49,14 @@ export const listLectures = ({ fetchFn } = {}) => call('/api/lectures', { method
 export const createLecture = (payload, { fetchFn } = {}) => call('/api/lectures', json(payload), fetchFn);
 export const getLecture = (id, { fetchFn } = {}) => call(base(id), { method: 'GET' }, fetchFn);
 export const getTranscript = (id, { fetchFn } = {}) => call(`${base(id)}/transcript`, { method: 'GET' }, fetchFn);
-export const finishLecture = (id, { fetchFn } = {}) => call(`${base(id)}/finish`, { method: 'POST' }, fetchFn);
+/** Finish. `completion` (optional, LECTURE API v0.9): the upload form's
+ *  answer, { completed_topics: [...] }; left out, the server waits for
+ *  answerCompletion (or its own timeout). */
+export const finishLecture = (id, { completion, fetchFn } = {}) => call(
+  `${base(id)}/finish`, completion ? json(completion) : { method: 'POST' }, fetchFn,
+);
+/** After a live recording: { completed_topics: [...] } or { skip: true }. */
+export const answerCompletion = (id, body, { fetchFn } = {}) => call(`${base(id)}/completion`, json(body), fetchFn);
 export const deleteLecture = (id, { fetchFn } = {}) => call(base(id), { method: 'DELETE' }, fetchFn);
 /** The report as Markdown, built by the server in code. A plain link to it
  *  downloads it: the server answers with Content-Disposition: attachment. */

@@ -7,15 +7,19 @@ for a list item, "|" for a table) that any editor shows as text and any
 Markdown viewer shows formatted.
 
 Order: title and session, timing (measured), minutes per topic (measured),
-delivery (measured), the class summary, the questions with the teacher's
-actual answers, the feedback for the educator, and a closing line saying
-the AI parts are an assessment to check against the transcript.
+delivery (measured), the class summary, the study notes (each topic's
+interview questions with their answer outlines under its notes), the
+questions with the teacher's actual answers, the feedback for the educator,
+and a closing line saying the AI parts are an assessment to check against
+the transcript.
 Transcript text is copied as it is, without escaping: a "*" said in class
 could show as a Markdown mark.
 """
 
 import re
 from datetime import datetime
+
+from vaani.lectures import summary_notes
 
 REPORT_VERSION = 3  # the only report shape this file can write
 FOOTER = "AI assessment, check against the transcript."
@@ -71,7 +75,8 @@ def markdown(lecture: dict, report: dict) -> str:
         out += ["## Class summary", "", "Not available: " + _why(report), ""]
     else:
         out += _class_summary(summary)
-        out += _study_notes(report.get("notes"))  # reports before v0.5: none
+        # Study notes, interview questions, completion: summary_notes.py.
+        out += summary_notes.study_notes(report)  # reports before v0.5: none
         out += _questions(summary["qa"])
         out += _feedback(feedback)
     out += ["---", "", FOOTER, ""]
@@ -167,44 +172,6 @@ def _class_summary(s: dict) -> list[str]:
     if s["assessment_unavailable"]:
         out += ["### Assessment unavailable (the model request failed)", ""]
         out += [f"- {name}" for name in s["assessment_unavailable"]] + [""]
-    return out
-
-
-def _study_notes(notes: dict | None) -> list[str]:
-    """The detailed notes per topic, then "Not taught in this lecture"."""
-    if notes is None:
-        return []
-    out = ["## Study notes (AI, from the transcript)", ""]
-    out += ["Written from what the teacher said, topic by topic.", ""]
-    for topic in notes["detailed"]:
-        name = topic["topic"] + (
-            " (taught, not in the plan)" if topic["discovered"] else ""
-        )
-        out += [f"### {name}", ""]
-        for section in topic["sections"]:
-            out += [f"#### {section['heading']}", ""]
-            out += [f"- {point}" for point in section["points"]] + [""]
-    if notes["unavailable"]:
-        out += [
-            "Notes unavailable (the model request failed): "
-            + ", ".join(notes["unavailable"]),
-            "",
-        ]
-    taught = notes["not_taught"]
-    out += ["## Not taught in this lecture", ""]
-    if not taught["not_covered"] and not taught["planned_for_later"]:
-        return out + ["Nothing the assessment expected was left out.", ""]
-    if taught["not_covered"]:
-        out += ["### Not covered (AI: what to study)", ""]
-        out += [
-            f"- {c['topic']}: {c['concept']}. {c['what_it_is']}"
-            for c in taught["not_covered"]
-        ] + [""]
-    if taught["planned_for_later"]:
-        out += ["### Planned for a later class", ""]
-        out += [
-            f"- {c['topic']}: {c['concept']}" for c in taught["planned_for_later"]
-        ] + [""]
     return out
 
 

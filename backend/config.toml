@@ -572,6 +572,41 @@ stage1_max_tokens = 30000
 # from the transcript (never a model summary), cut at the last word before
 # this many characters, with "..." after it.
 answer_excerpt_chars = 300
+# Interview questions, written in the SAME request as each topic's study
+# notes (no extra request): about 2 to 4 per concept, at most 12 per topic,
+# so the reply stays small (about 120 output tokens a question in English,
+# 2 to 2.5x that in Devanagari). Taught questions are kept first when
+# capping. Each question's answer outline has 2 to 5 key points: fewer is
+# too thin to score an answer against (dropped), more is cut.
+questions_per_concept_max = 4
+questions_per_topic_max = 12
+question_outline_min_points = 2
+question_outline_max_points = 5
+# A basic question may have ONE key point: "What is force measured in?" has
+# one right answer, "newtons". With 2 for every level, the synthetic eval
+# kept 2 of 15 questions (eval_synthetic_completion_20261208.txt). The 2-point
+# minimum stays for intermediate, advanced and scenario questions.
+question_outline_min_points_basic = 1
+# Asked for in the prompt, not enforced (a short topic may not allow them):
+# at least 6 questions on a completed topic, 3 taught ones on one that
+# continues next class.
+questions_target_completed = 6
+questions_target_not_completed = 3
+# Topic completion (feat/topic-completion). After class the teacher ticks
+# the planned topics they completed: on the upload form (sent with finish),
+# or on the Processing screen after a live recording. Without an answer the
+# analysis waits, at most this long after finish, then runs with every topic
+# "continues next class". 300 s: the checklist is on screen the moment End
+# is pressed and takes seconds; 5 minutes without an answer means the
+# teacher has left, and it caps how long the report is held back.
+completion_wait_s = 300
+# A completed topic gets "not taught but important for interviews": the
+# topic's key concepts an interviewer expects that the class did not teach
+# (general knowledge, never cited), at most this many.
+interview_concepts_max = 6
+# On a completed topic, up to this many of the 12 question slots are kept
+# for beyond (whole-topic) questions, so taught ones cannot fill them all.
+questions_beyond_reserved = 4
 # --- Delivery (measured): numbers from the audio, never from the model ---
 # Computed per segment while its chunk is transcribed (the audio is deleted
 # afterwards), summed up in the report's measured.delivery. Wording is

@@ -82,8 +82,10 @@ class ModelCaller:
         try:
             return shape.model_validate_json(_json_part(reply))
         except ValidationError as exc:
-            log.warning("invalid %s reply, retrying once", shape.__name__)
-            first_error = _short(exc)
+            first_error = _short(exc)  # where and what, never the reply's text
+            log.warning(
+                "invalid %s reply, retrying once: %s", shape.__name__, first_error
+            )
         retry = [
             *messages,
             Message("assistant", reply),

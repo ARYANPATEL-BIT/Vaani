@@ -13,6 +13,8 @@
 lecture: ../../../backend/tests/fixtures/synthetic_lecture.webm
 audience: class 9 physics
 scheduled: 3
+# The teacher's "which topics did you complete?" answer (LECTURE API v0.9).
+completed: Newton's first law, Newton's third law
 plan:
   Newton's first law
   Newton's second law

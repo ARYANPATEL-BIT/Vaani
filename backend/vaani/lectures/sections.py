@@ -64,7 +64,11 @@ def excerpt(text: str, limit: int) -> str:
 
 def class_summary(assessment: dict, not_found: list[str], qa: list[dict]) -> dict:
     topics = [
-        {k: v for k, v in t.items() if k not in ("not_covered", "improvement_tips")}
+        {
+            k: v
+            for k, v in t.items()
+            if k not in ("not_covered", "improvement_tips", "for_interviews")
+        }
         for t in assessment["topics"]
     ]
     return {

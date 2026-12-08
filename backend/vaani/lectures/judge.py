@@ -20,6 +20,15 @@ in a later session). Code then checks each one (`_concepts`):
     marked as not backed by the transcript.
   * "planned_for_later" needs a scope note: with none, nothing said the
     concept was meant for later, so it is not_covered.
+  * THE TEACHER'S ANSWER WINS (completion.py). For a topic the teacher
+    marked completed, nothing is "for later". A planned_for_later concept
+    becomes not_covered (and can turn on needs_more_time) only when the
+    teacher typed the expectations, the bar it is judged by. When the
+    expectations were AI-inferred, that bar is a guess, so the concept is
+    taken out of the checklist and handed to the study notes as "not
+    taught but important for interviews" (`for_interviews`) instead: it
+    does not affect the time verdict. A topic not completed, or a lecture
+    from before schema v9, keeps planned_for_later as before.
 
 What stays in code: `needs_more_time` is true ONLY when at least one concept
 is not_covered (planned_for_later and unverified do not count), and the
@@ -144,6 +153,7 @@ async def judge_all(
     rows: list[dict],
     questions: list[dict],
     segments: list[dict],
+    inferred: bool,
     cancel: asyncio.Event,
 ) -> tuple[dict, int, int, dict[str, str]]:
     """Stage 2 for every topic (planned and discovered), one at a time.
@@ -169,7 +179,9 @@ async def judge_all(
             out["assessment_unavailable"].append(row["name"])
             errors[f"assessment.{row['idx']}"] = str(exc)
             continue
-        concepts, marked = _concepts(answer, row, {s["id"] for s in own})
+        concepts, marked, moved = _concepts(
+            answer, row, {s["id"] for s in own}, inferred
+        )
         verdicts, lost = _verdicts(answer, row, pairs)
         missing = [c["concept"] for c in concepts if c["status"] == "not_covered"]
         out["topics"].append(
@@ -184,6 +196,10 @@ async def judge_all(
                 "needs_more_time": bool(missing),
                 "not_covered": missing,
                 "improvement_tips": answer.improvement_tips,
+                # Completed topic, inferred expectations: the "for later"
+                # concepts, for the study notes' interview list (not shown
+                # in the class summary).
+                "for_interviews": moved,
                 "ai_generated": True,
             }
         )
@@ -195,11 +211,13 @@ async def judge_all(
 
 
 def _concepts(
-    answer: TopicJudgement, row: dict, ids: set[int]
-) -> tuple[list[dict], int]:
-    """The evidence check on concepts; returns them and how many it marked
-    unverified."""
+    answer: TopicJudgement, row: dict, ids: set[int], inferred: bool
+) -> tuple[list[dict], int, list[dict]]:
+    """The evidence check on concepts and the teacher's completion answer;
+    returns the concepts, how many were marked unverified, and the ones
+    moved to the interview list."""
     out: list[dict] = []
+    moved: list[dict] = []
     marked = 0
     for c in answer.concepts:
         status, cited = c.status, c.segment_ids
@@ -207,6 +225,11 @@ def _concepts(
             status, marked = "unverified", marked + 1
         if status == "planned_for_later" and not row["scope_note"]:
             status = "not_covered"  # nothing said it was meant for later
+        if status == "planned_for_later" and row.get("completed"):
+            if inferred:  # a guessed bar: no time verdict, an interview topic
+                moved.append({"concept": c.concept, "what_it_is": c.what_it_is})
+                continue
+            status = "not_covered"  # the teacher's own bar: it was needed
         out.append(
             {
                 "concept": c.concept,
@@ -216,7 +239,7 @@ def _concepts(
                 "ai_generated": True,
             }
         )
-    return out, marked
+    return out, marked, moved
 
 
 def _verdicts(

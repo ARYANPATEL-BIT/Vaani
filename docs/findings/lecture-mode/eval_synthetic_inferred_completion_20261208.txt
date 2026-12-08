@@ -1,0 +1,37 @@
+lecture eval: synthetic_inferred, 2026-12-08
+recording synthetic_lecture.webm, speech up to 02:48, chunks {'queued': 0, 'done': 5, 'failed': 0}, upload to report 88.4 s
+
+PASS  expectations   source ai_inferred (want ai_inferred), 387 characters
+info  expectations   text: By the end of this session, class 9 physics students should be able to explain Newton's first law and how inertia affects objects at rest and in motion. They will be able to apply Newton's second law using the formula relating force, mass, and acceleration to solve basic problems. Additionally, they will be able to state and recognize Newton's third law of motion in everyday examples.
+PASS  topic minutes  Newton's first law: report 1.1, truth about 1.1 min (allowed +-2)
+PASS  not found      Newton's first law: taught, report found it
+PASS  more time      Newton's first law: report False, truth False; model's not covered: none
+PASS  topic minutes  Newton's second law: report 0.8, truth about 0.8 min (allowed +-2)
+PASS  not found      Newton's second law: taught, report found it
+PASS  more time      Newton's second law: report False, truth False; model's not covered: none
+PASS  topic minutes  Newton's third law: report 0.2, truth not taught (allowed +-2)
+PASS  more time      Newton's third law: report False, truth False; model's not covered: none
+PASS  question       01:15 'is friction also an external force' (answered): found at 01:14, report answer_found
+PASS  question       02:27 'how do rockets move in space' (deferred): found at 02:24, report deferred
+PASS  deferral       02:27 'how do rockets move in space' (deferred): found
+PASS  verdict        02:27 'how do rockets move in space' (deferred): stage 2 says deferred
+PASS  questions      2 of 2 found (target 80%)
+PASS  evidence       0 findings without valid evidence
+PASS  ai evidence    0 of 14 AI claims cite unknown segments
+info  dropped        2 model findings the check removed
+info  unverified     0 covered concepts
+PASS  notes grounded 5 sections over 3 topics; 0 cite another topic's lines; topics without notes: none
+info  not taught     0 not covered, 0 planned for later
+info  questions      9 over 3 topics: 5 taught, 4 beyond; basic 6, intermediate 2, advanced 1, scenario 0
+PASS  q grounded     0 questions break the taught / beyond evidence rule
+PASS  q not taught   0 taught questions on concepts not taught
+PASS  q caps         0 topics over a cap
+PASS  q present      judged topics with notes but no questions: none
+PASS  completion     source teacher; completed: Newton's first law, Newton's third law
+PASS  completed      Newton's first law: 1 beyond questions, 2 interview entries, 0 for later
+PASS  not completed  Newton's second law: 0 beyond questions, 0 interview entries (want 0 and 0)
+PASS  completed      Newton's third law: 3 beyond questions, 4 interview entries, 0 for later
+PASS  pauses         0 of 20 s or more, 0 s in all
+PASS  budget         9 model calls; budget 3 + 2 x 3 topics = 9 (retries and windows add to it)
+
+total: 27 of 27 checks pass: PASS
