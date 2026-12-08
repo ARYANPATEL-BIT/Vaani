@@ -50,7 +50,7 @@ RECORDING_STARTED_AT = "2026-12-03T10:01:00"
 
 
 def run_pipeline(
-    audio: Path, work_dir: Path, plan: dict, started_at: str
+    audio: Path, work_dir: Path, plan: dict, started_at: str, completed=()
 ) -> tuple[dict, list[dict], float, str | None]:
     """Create the lecture, upload `audio`, finish, and wait for the report.
 
@@ -88,7 +88,14 @@ def run_pipeline(
             headers=headers,
         )
         print("upload", response.status_code, response.json())
-        client.post(f"/api/lectures/{lecture_id}/finish", headers=headers)
+        # The completion answer goes with finish, as the upload form sends
+        # it: `completed` are the plan indexes the teacher completed. A run
+        # never sits through the [lecture].completion_wait_s wait.
+        client.post(
+            f"/api/lectures/{lecture_id}/finish",
+            headers=headers,
+            json={"completed_topics": list(completed)},
+        )
         while True:
             body = client.get(f"/api/lectures/{lecture_id}", headers=headers).json()
             if body["status"] in ("ready", "failed") or time.monotonic() - began > 3600:

@@ -19,6 +19,10 @@ docs/findings/lecture-mode/truth_example.txt):
       <topic>: not taught
     not covered:                                (optional)
       <topic>: <a concept this audience needed that was not taught>
+    completed: <topic>, <topic>                 (optional: the topics the
+                                                teacher completed; the rest,
+                                                and a file without it,
+                                                continue next class)
     questions:
       <mm:ss> <short text> -> answered | deferred | not answered
 
@@ -42,6 +46,10 @@ then scored against the truth:
                    reported as "ai_inferred", with a text (shown on the card)
   notes grounded   every study-notes section cites only segments of its own
                    topic (and every topic with lines has notes)
+  questions        interview questions: taught ones cite only their own
+                   topic's lines, beyond ones none; concepts not taught get
+                   only beyond ones; caps held; every judged topic with
+                   notes has some (scripts/lecture_eval_questions.py)
   pauses           every listed pause is at least [lecture].pause_s long, the
                    count and total add up, and (if the truth gives it) the
                    count matches
@@ -63,7 +71,10 @@ import tempfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from lecture_real_run import run_pipeline  # sets the env before vaani loads
+from lecture_eval_questions import completion_checks, question_checks
+from lecture_real_run import run_pipeline  # sets the env before vaani.app loads
+
+from vaani.config import Settings
 
 FINDINGS = Path(__file__).resolve().parents[2] / "docs/findings/lecture-mode"
 MATCH_MS = 30_000  # a report question within 30 s of the truth's is "found"
@@ -83,6 +94,7 @@ def parse_truth(path: Path) -> dict:
         "plan": [],  # (name, scope note)
         "truth": {},
         "not_covered": {},  # topic -> [concepts]
+        "completed": [],  # topic names the teacher completed (LECTURE API v0.9)
         "questions": [],
     }
     section = None
@@ -98,6 +110,9 @@ def parse_truth(path: Path) -> dict:
                 out[key] = value.strip()
             elif line.startswith("scheduled:"):
                 out["scheduled"] = int(line.split(":", 1)[1])
+            elif line.startswith("completed:"):
+                names = line.split(":", 1)[1].split(",")
+                out["completed"] = [n.strip() for n in names if n.strip()]
             elif line.startswith("pauses:"):
                 out["pauses"] = int(line.split(":", 1)[1])
             elif line in ("plan:", "truth:", "not covered:", "questions:"):
@@ -131,6 +146,8 @@ def parse_truth(path: Path) -> dict:
         raise ValueError("needs lecture:, and one truth: line per plan: topic")
     if not set(out["not_covered"]) <= planned:
         raise ValueError("not covered: names a topic that is not in plan:")
+    if not set(out["completed"]) <= planned:
+        raise ValueError("completed: names a topic that is not in plan:")
     return out
 
 
@@ -218,6 +235,8 @@ def score(truth: dict, report: dict, transcript: list[dict]) -> list[tuple]:
         (None, f"unverified     {report['unverified_concepts']} covered concepts")
     )
     lines += notes_checks(report)
+    lines += question_checks(report, Settings().lecture)
+    lines += completion_checks(report, truth)
     lines += pause_checks(truth, report)
     with_lines = sum(1 for t in measured["topics"] or [] if t["segment_ids"])
     budget = 3 + 2 * with_lines
@@ -265,7 +284,9 @@ def topic_checks(name: str, topic: dict | None, truth: dict) -> list[tuple]:
             f"{', '.join(status('not_covered')) or 'none'}",
         )
     ]
-    if dict(truth["plan"])[name]:  # the topic has a scope note
+    # A scope note means some of it is for later, unless the teacher marked
+    # the topic completed: then nothing is "for later" (judge.py).
+    if dict(truth["plan"])[name] and name not in truth["completed"]:
         later = status("planned_for_later")
         out.append(
             (
@@ -332,7 +353,8 @@ def pause_checks(truth: dict, report: dict) -> list[tuple]:
 
 def ai_claims(report: dict, ids: set[int]) -> tuple[int, int]:
     """(AI claims citing segment ids, how many cite none or an unknown one):
-    covered concepts and key points. Verdicts cite stage 1's question ids,
+    covered concepts, study-notes sections and taught interview questions.
+    Verdicts cite stage 1's question ids,
     checked in "evidence"; the Q&A list is copied from the transcript."""
     summary = report["class_summary"] or {}
     cited = [
@@ -344,6 +366,12 @@ def ai_claims(report: dict, ids: set[int]) -> tuple[int, int]:
     notes = report.get("notes") or {}
     cited += [
         s["segment_ids"] for t in notes.get("detailed", []) for s in t["sections"]
+    ]
+    cited += [  # taught interview questions cite lines too; beyond ones none
+        q["segment_ids"]
+        for t in notes.get("detailed", [])
+        for q in t.get("questions", [])
+        if q["scope"] == "taught"
     ]
     return len(cited), sum(not c or not set(c) <= ids for c in cited)
 
@@ -389,8 +417,10 @@ def main(truth_file: str, report_file: str | None = None) -> int:
         "topics": [{"name": n, "scope_note": note} for n, note in truth["plan"]],
     }
     with tempfile.TemporaryDirectory() as work:
+        names = [name for name, _ in truth["plan"]]
+        completed = [names.index(n) for n in truth["completed"]]
         body, transcript, elapsed, summary = run_pipeline(
-            truth["lecture"], Path(work), plan, start.isoformat()
+            truth["lecture"], Path(work), plan, start.isoformat(), completed
         )
     if body["status"] != "ready":
         print(f"FAILED: lecture status {body['status']}: {body['error']}")

@@ -48,6 +48,7 @@ from vaani.asr.base import Recognizer
 from vaani.config import LectureSettings
 from vaani.lectures import audio, delivery, speech
 from vaani.lectures.analyze import Analyzer
+from vaani.lectures.completion import CompletionWait
 from vaani.lectures.store import SEGMENTS_PER_CHUNK, LectureStore
 
 log = logging.getLogger("vaani.lectures.transcribe")
@@ -77,6 +78,8 @@ class LectureWorker:
         self._analyses: dict[str, asyncio.Task] = {}  # lecture id -> its analysis
         self._tokens: dict[str, asyncio.Event] = {}  # lecture id -> cancel token
         self._locks: dict[str, asyncio.Lock] = {}  # lecture id -> its routes' lock
+        # The wait for "which topics did you complete?" (completion.py).
+        self.completion = CompletionWait(store, cfg, self.maybe_analyse, self.token)
 
     # --- files ----------------------------------------------------------------
 
@@ -99,8 +102,11 @@ class LectureWorker:
         for row in waiting:
             self.enqueue(row["lecture_id"], row["seq"])
         # A lecture left 'processing' with nothing queued was interrupted
-        # mid-analysis: run it again (maybe_analyse skips those still waiting).
-        for lecture_id in await self._store.processing_lectures():
+        # mid-analysis: run it again (maybe_analyse skips those still waiting
+        # for chunks or for the completion answer, whose timer restarts).
+        processing = await self._store.processing_lectures()
+        await self.completion.resume(processing)
+        for lecture_id in processing:
             await self.maybe_analyse(lecture_id)
         if waiting:
             log.info("lecture worker: re-queued %d chunks", len(waiting))
@@ -112,7 +118,7 @@ class LectureWorker:
         and the worker removes a deleted lecture's audio. A chunk stopped by
         shutdown must keep its audio, to be redone at the next start.
         """
-        tasks = [*self._consumers, *self._analyses.values()]
+        tasks = [*self._consumers, *self._analyses.values(), *self.completion.tasks()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -137,13 +143,16 @@ class LectureWorker:
     async def maybe_analyse(self, lecture_id: str) -> None:
         """Start the analysis if the lecture is finished and settled.
 
-        Called after `finish` and after every chunk settles. The check and
+        Called after `finish`, after every chunk settles, and when the
+        completion answer is in (or skipped, or timed out). The check and
         the start have no `await` between the dict lookup and the insert,
         so two callers on the one event loop cannot both start it.
         """
         lecture = await self._store.lecture(lecture_id)
         if lecture is None or lecture["status"] != "processing":
             return
+        if lecture["completion"] == "waiting":
+            return  # no answer yet: completion.py's timer ends the wait
         chunks = await self._store.chunks(lecture_id)
         if any(c["status"] == "queued" for c in chunks):
             return

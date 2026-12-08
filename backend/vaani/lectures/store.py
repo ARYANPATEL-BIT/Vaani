@@ -100,11 +100,59 @@ class LectureStore:
         )
 
     async def topics(self, lecture_id: str) -> list[dict]:
-        return await self._read(
-            "SELECT idx, name, scope_note FROM lecture_topics "
+        """The planned topics; `completed` True / False, or None when not
+        answered (yet, or a lecture from before schema v9)."""
+        rows = await self._read(
+            "SELECT idx, name, scope_note, completed FROM lecture_topics "
             "WHERE lecture_id = :id ORDER BY idx",
             id=lecture_id,
         )
+        for row in rows:  # SQLite stores 1 / 0 / NULL
+            row["completed"] = (
+                None if row["completed"] is None else bool(row["completed"])
+            )
+        return rows
+
+    # --- topic completion (schema v9) -----------------------------------------
+    # The "which topics did you complete?" answer. `finish` stores it when the
+    # upload form sent it, or marks the lecture 'waiting'; `answer` stores a
+    # later answer (or a skip, or the timeout) ONLY while still waiting, so an
+    # answer and the timeout can never both win: the second changes no row.
+
+    async def finish(
+        self, lecture_id: str, at: str, completed: list[int] | None, count: int
+    ) -> None:
+        """status processing, finished_at `at`; with `completed` (topic
+        indexes, possibly empty) the answer is in, else 'waiting'.
+        `count`: how many planned topics the lecture has."""
+        params = {"id": lecture_id, "at": at}
+        statements: list[Statement] = [
+            (
+                "UPDATE lectures SET status = 'processing', error = NULL, "
+                "finished_at = :at, completion = :state WHERE id = :id",
+                {**params, "state": "waiting" if completed is None else "teacher"},
+            )
+        ]
+        if completed is not None:
+            statements += _topic_flags(lecture_id, completed, count, guarded=False)
+        await self._write("lecture_finish", statements)
+
+    async def answer(
+        self, lecture_id: str, state: str, completed: list[int], count: int
+    ) -> bool:
+        """Store `state` ('teacher', 'skipped' or 'timeout') and the topics
+        completed, if the lecture is still 'waiting'. True if it was."""
+        statements = _topic_flags(lecture_id, completed, count, guarded=True)
+        statements.append(
+            (
+                "UPDATE lectures SET completion = :state "
+                "WHERE id = :id AND completion = 'waiting'",
+                {"id": lecture_id, "state": state},
+            )
+        )
+        # Every statement is guarded by completion = 'waiting', and they run
+        # as one transaction: all change rows, or none does.
+        return await self._write("lecture_completion", statements) > 0
 
     async def set_status(
         self,
@@ -257,3 +305,24 @@ class LectureStore:
             "FROM lecture_segments WHERE lecture_id = :id ORDER BY start_ms, id",
             id=lecture_id,
         )
+
+
+def _topic_flags(
+    lecture_id: str, completed: list[int], count: int, guarded: bool
+) -> list[Statement]:
+    """One UPDATE per planned topic: 1 if its index is in `completed`, else
+    0. `guarded`: only while the lecture is still 'waiting' (the topic
+    updates run BEFORE the lecture's own update in the same transaction)."""
+    guard = (
+        " AND (SELECT completion FROM lectures WHERE id = :id) = 'waiting'"
+        if guarded
+        else ""
+    )
+    return [
+        (
+            "UPDATE lecture_topics SET completed = :done "
+            "WHERE lecture_id = :id AND idx = :idx" + guard,
+            {"id": lecture_id, "idx": idx, "done": int(idx in completed)},
+        )
+        for idx in range(count)
+    ]

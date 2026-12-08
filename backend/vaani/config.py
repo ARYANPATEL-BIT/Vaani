@@ -469,6 +469,34 @@ class LectureSettings(BaseModel):
     # The class summary's Q&A list shows the teacher's answer from the transcript,
     # cut to about this many characters (at a word, then "...").
     answer_excerpt_chars: int
+    # Interview questions in the study notes (lectures/questions.py): at
+    # most this many per concept and per topic (taught ones kept first), and
+    # each needs this many key points at least (fewer: dropped) and at most
+    # (more: cut).
+    questions_per_concept_max: int
+    questions_per_topic_max: int
+    question_outline_min_points: int
+    question_outline_max_points: int
+    # ...except a basic question (a fact, a name, a number), which may have
+    # this many (feat/topic-completion; a lecture from before schema v9
+    # keeps question_outline_min_points for every level).
+    question_outline_min_points_basic: int
+    # What the prompt asks for (not enforced: a short topic may allow
+    # fewer): at least this many questions on a completed topic, and this
+    # many taught ones on a topic not completed, when the lines allow.
+    questions_target_completed: int
+    questions_target_not_completed: int
+    # Topic completion (lectures/completion.py): after `finish` without an
+    # answer, the analysis waits at most this many seconds for "which topics
+    # did you complete?", then runs with every topic not completed.
+    completion_wait_s: float
+    # A completed topic's "not taught but important for interviews" list:
+    # at most this many entries (lectures/questions.py).
+    interview_concepts_max: int
+    # On a completed topic, this many of questions_per_topic_max are kept
+    # for beyond questions (when the model wrote them), so taught ones
+    # cannot crowd out the whole-topic interview questions.
+    questions_beyond_reserved: int
     # Delivery (measured), computed per segment while each chunk is
     # transcribed (lectures/delivery.py), then summed up in the report.
     # The pitch tracker (lectures/pitch.py, YIN): the pitch range searched,

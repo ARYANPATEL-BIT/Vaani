@@ -41,9 +41,11 @@ TEXTS = ["call 1 part one", "call 1 part two", "call 2 part one", "call 2 part t
 
 
 def run_lecture(
-    tmp_path, replies, seconds=35, **lecture
+    tmp_path, replies, seconds=35, completed=None, **lecture
 ) -> tuple[dict, ScriptedAnalysisLLM]:
     # `replies`: the scripted replies, or a ready ScriptedAnalysisLLM.
+    # `completed`: the topics the teacher completed, sent with finish (as
+    # the upload form does); None: no answer, which times out at once.
     llm = (
         replies
         if isinstance(replies, ScriptedAnalysisLLM)
@@ -52,7 +54,10 @@ def run_lecture(
     with TestClient(make_app(tmp_path, llm=llm, **lecture)) as client:
         lecture_id = create_lecture(client)
         upload(client, lecture_id, seconds=seconds)
-        client.post(f"/api/lectures/{lecture_id}/finish", headers=headers())
+        answer = None if completed is None else {"completed_topics": completed}
+        client.post(
+            f"/api/lectures/{lecture_id}/finish", headers=headers(), json=answer
+        )
         body = wait_for(client, lecture_id, "ready", "failed")
     assert body["status"] == "ready", body["error"]
     return body["report"], llm
@@ -311,4 +316,9 @@ def test_twelve_topics_and_the_longest_texts_are_accepted(tmp_path) -> None:
         body = client.get(
             f"/api/lectures/{response.json()['id']}", headers=headers()
         ).json()
-    assert body["topics"][0] == {"idx": 0, "name": "t0", "scope_note": "y" * 300}
+    assert body["topics"][0] == {
+        "idx": 0,
+        "name": "t0",
+        "scope_note": "y" * 300,
+        "completed": None,  # not answered yet: still recording
+    }

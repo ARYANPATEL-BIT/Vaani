@@ -23,12 +23,21 @@ failed (transcribe.py starts it). Three model stages around code stages
                                                          needs_more_time in code
   study notes          model, 1 request    study_notes   per topic: notes of
                        per topic with      .py           what was taught, from
-                       segments                          its own lines only;
+                       segments                          its own lines only,
+                                                         and interview
+                                                         questions in the same
+                                                         reply (questions.py);
                                                          "not taught" in code
   stage 3  notes       model, 1 request    notes.py      strengths, top
                                                          improvements
   sections             code only           sections.py   class summary and
                                                          educator feedback
+
+Topic completion (completion.py, schema v9): the analysis starts only once
+the teacher's "which topics did you complete?" answer is in, or skipped, or
+timed out. Each topic's flag goes to stage 2 (judge.py: nothing "for later"
+on a completed topic) and to its study-notes request (how far the notes and
+questions go); it costs no request. A lecture finished before v9 has none.
 
 So a report costs at most 3 + 2 x (topics with segments) requests (one
 less when the owner typed expectations) when the transcript fits in one
@@ -61,6 +70,7 @@ from time import perf_counter
 
 from vaani.config import LectureSettings, Settings
 from vaani.lectures import (
+    completion,
     delivery,
     expectations,
     judge,
@@ -210,6 +220,27 @@ class Analyzer:
                 for i, name in enumerate(found.discovered)
             ]
             rows, off_topic = metrics.topic_minutes(topics, found.labels, segments)
+            # The teacher's "completed?" per topic (completion.py): None for
+            # a lecture from before schema v9, which is analysed as before.
+            # `topic_rows` are what the judge and the study notes see; the
+            # measured rows stay as they were.
+            done = completion.flags(lecture, planned, len(found.discovered))
+            topic_rows = [
+                {**r, "completed": c} for r, c in zip(rows, done, strict=True)
+            ]
+            if lecture["completion"] is not None:
+                report["completion"] = {
+                    "source": lecture["completion"],
+                    "topics": [
+                        {
+                            "idx": t["idx"],
+                            "name": t["name"],
+                            "discovered": t["discovered"],
+                            "completed": c,
+                        }
+                        for t, c in zip(topics, done, strict=True)
+                    ],
+                }
             measured |= {
                 "topics": rows,
                 "off_topic_minutes": off_topic,
@@ -229,16 +260,19 @@ class Analyzer:
                 errors["expectations"] = failure
             judged = {**lecture, "expectations": bar}
             # Stage 2: judge each topic (model, one request per topic).
+            inferred = report["expectations"]["source"] == "ai_inferred"
             assessment, lost, marked, failed = await judge.judge_all(
-                caller, judged, rows, found.questions, segments, cancel
+                caller, judged, topic_rows, found.questions, segments, inferred, cancel
             )
             dropped += lost
             unverified += marked
             errors |= failed
             # Study notes (model, one request per topic with segments, only
-            # that topic's lines) and "not taught" (code, from stage 2).
+            # that topic's lines; the interview questions come in the same
+            # reply, for the concepts stage 2 listed) and "not taught" (code,
+            # from stage 2).
             detailed, missing, lost, failed = await study_notes.write_all(
-                caller, judged, rows, segments, cancel
+                caller, judged, topic_rows, segments, assessment, cfg, cancel
             )
             dropped += lost
             errors |= failed

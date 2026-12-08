@@ -15,14 +15,20 @@
  * is, not when it began, so without it the report cannot tell whether the
  * class started on time. Filled in, it goes along as recording_started_at;
  * empty, nothing is sent and the report leaves punctuality out.
+ *
+ * "Which topics did you complete?" (CompletionChecklist, LECTURE API v0.9)
+ * is on the form too: the answer goes with finish, so the analysis never
+ * waits for it. Nothing ticked means every topic continues next class.
  */
 
 import { useState } from 'react';
 import { LECTURE_UPLOAD_ACCEPT } from '../config.js';
 import cassetteUrl from '../assets/lecture/cassette.webp';
+import CompletionChecklist from './CompletionChecklist.jsx';
 import Deck from './Deck.jsx';
 import LectureHeader from './LectureHeader.jsx';
 import PlanAside, { SourceToggle } from './PlanAside.jsx';
+import { completionBody, emptyChoice } from './completion.js';
 import { finishLecture, uploadRecording } from './lectureApi.js';
 import { LAMP, TEXT } from './lectureContent.js';
 
@@ -37,6 +43,7 @@ export default function UploadPanel({ lecture, source, onSource, onFinished }) {
   const [progress, setProgress] = useState(null); // 0..1, null before sending
   const [error, setError] = useState(null);
   const [startedAt, setStartedAt] = useState(''); // datetime-local value, '' = not given
+  const [choice, setChoice] = useState(() => emptyChoice(lecture.topics)); // completed?
   const busy = progress !== null;
 
   async function send() {
@@ -50,7 +57,7 @@ export default function UploadPanel({ lecture, source, onSource, onFinished }) {
       setError(up.error);
       return;
     }
-    const done = await finishLecture(lecture.id);
+    const done = await finishLecture(lecture.id, { completion: completionBody(choice) });
     if (done.error) {
       setProgress(null);
       setError(done.error);
@@ -87,6 +94,7 @@ export default function UploadPanel({ lecture, source, onSource, onFinished }) {
                   aria-describedby="lc-started-hint" onChange={(e) => setStartedAt(e.target.value)} />
                 <span id="lc-started-hint" className="tk-mono lc-meta">{T.startedHint}</span>
               </label>
+              <CompletionChecklist topics={lecture.topics} choice={choice} onChange={setChoice} disabled={busy} />
               {file && (
                 <div className="lc-file">
                   <div className="lc-file-head">

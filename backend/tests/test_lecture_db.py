@@ -48,23 +48,23 @@ def test_a_v1_file_is_migrated_to_v2_and_keeps_its_rows(tmp_path) -> None:
     assert not LECTURE_TABLES & tables(conn)
     conn.close()
 
-    conn = open_db(str(path))  # v1 -> v2 -> v3 (input) -> v4 (purpose) ... -> v8
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+    conn = open_db(str(path))  # v1 -> v2 -> v3 (input) -> v4 (purpose) ... -> v9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
     assert LECTURE_TABLES <= tables(conn)
     assert conn.execute("SELECT id FROM sessions").fetchall() == [("s1",)]
     conn.close()
     conn = open_db(str(path))  # a file at the newest version runs no script
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
     conn.close()
 
 
 def test_a_v7_file_gets_speech_json_null_for_its_old_chunks(tmp_path) -> None:
     path = tmp_path / "v.db"
     open_db(str(path)).close()
-    # Back to v7 by hand: drop what v8 added, as a v7 file has it.
+    # Back to v7 by hand: drop what v9 and v8 added, as a v7 file has it.
     raw = sqlite3.connect(path)
     raw.executescript(
-        "ALTER TABLE lecture_chunks DROP COLUMN speech_json;"
+        V9_UNDO + "ALTER TABLE lecture_chunks DROP COLUMN speech_json;"
         "PRAGMA user_version = 7;"
         "INSERT INTO lecture_chunks (lecture_id, seq, offset_ms, duration_ms, "
         "status) VALUES ('L', 0, 0, 30000, 'done');"
@@ -72,7 +72,7 @@ def test_a_v7_file_gets_speech_json_null_for_its_old_chunks(tmp_path) -> None:
     raw.commit()
     raw.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
     # NULL: nothing measured, so the report counts no pause in this chunk.
     assert conn.execute("SELECT speech_json FROM lecture_chunks").fetchall() == [
         (None,)
@@ -194,3 +194,35 @@ def test_lecture_recognizer_is_separate_for_groq_and_shared_for_whisper() -> Non
     whisper_cfg = groq_cfg(engine="faster-whisper")
     shared = SegmentRecognizer()  # stands in for the loaded Whisper model
     assert build_lecture_recognizer(whisper_cfg, lecture, 16000, None, shared) is shared
+
+
+# What schema_v9.sql adds, dropped again: a file as v8 left it.
+V9_UNDO = (
+    "ALTER TABLE lectures DROP COLUMN completion;"
+    "ALTER TABLE lectures DROP COLUMN finished_at;"
+    "ALTER TABLE lecture_topics DROP COLUMN completed;"
+)
+
+
+def test_a_v8_file_gets_completion_null_for_its_old_lectures(tmp_path) -> None:
+    path = tmp_path / "v.db"
+    open_db(str(path)).close()
+    raw = sqlite3.connect(path)
+    raw.executescript(
+        V9_UNDO + "PRAGMA user_version = 8;"
+        "INSERT INTO lectures (id, owner_email, title, subject, purpose, audience, "
+        "expectations, report_language, scheduled_start, scheduled_end, status, "
+        "created_at) VALUES ('L', 'o', 't', 's', 'classroom', 'a', '', 'en', "
+        "'2026-12-01T10:00', '2026-12-01T11:00', 'ready', '2026-12-01');"
+        "INSERT INTO lecture_topics (lecture_id, idx, name) VALUES ('L', 0, 'T');"
+    )
+    raw.commit()
+    raw.close()
+    conn = open_db(str(path))
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    # NULL everywhere: an old lecture is analysed exactly as before v9.
+    assert conn.execute("SELECT completion, finished_at FROM lectures").fetchall() == [
+        (None, None)
+    ]
+    assert conn.execute("SELECT completed FROM lecture_topics").fetchall() == [(None,)]
+    conn.close()

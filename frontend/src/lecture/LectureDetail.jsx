@@ -73,7 +73,7 @@ export default function LectureDetail({ id, onBack, onNew }) {
     const Panel = source === 'upload' ? UploadPanel : RecorderPanel;
     return <Panel {...shared} source={source} onSource={setSource} onFinished={load} />;
   }
-  if (status === 'processing') return <ProcessingScreen {...shared} segments={segments} />;
+  if (status === 'processing') return <ProcessingScreen {...shared} segments={segments} onAnswered={load} />;
   if (status === 'failed') return <FailedScreen {...shared} onNew={onNew} />;
   return <ReportScreen {...shared} segments={segments} />;
 }

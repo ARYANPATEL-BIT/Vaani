@@ -1,4 +1,4 @@
-"""The /api/lectures HTTP routes (LECTURE API v0.4, docs/contracts.md section 5).
+"""The /api/lectures HTTP routes (LECTURE API v0.9, docs/contracts.md section 5).
 
 Every route needs the vaani_session cookie (auth.py). POST and DELETE also
 need an allowed Origin, like /auth/logout: a page on another site could
@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from vaani.auth import COOKIE_NAME, LOCAL_OWNER, origin_allowed, read_cookie
-from vaani.lectures import audio, summary
+from vaani.lectures import audio, completion, summary
 from vaani.lectures.store import LectureStore
 from vaani.lectures.transcribe import LectureWorker
 
@@ -81,6 +81,14 @@ class LectureIn(BaseModel):
     scheduled_start: datetime
     scheduled_end: datetime
     topics: list[TopicIn] = Field(min_length=1)
+
+
+class CompletionIn(BaseModel):
+    """ "Which topics did you complete?": the indexes of the planned topics
+    completed (any not listed continues next class), or skip = true."""
+
+    completed_topics: list[int] = []
+    skip: bool = False
 
 
 # --- helpers --------------------------------------------------------------------
@@ -291,7 +299,12 @@ async def upload(
 
 
 @router.post("/{lecture_id}/finish", status_code=202)
-async def finish(lecture_id: str, request: Request) -> dict:
+async def finish(
+    lecture_id: str, request: Request, body: CompletionIn | None = None
+) -> dict:
+    """With a body (the upload form's checklist), the completion answer is
+    in and the analysis can start. Without one (a live recording), the
+    lecture waits for POST /completion, at most [lecture].completion_wait_s."""
     lecture = await _own_lecture(request, lecture_id)
     _require_recording(lecture)
     store, worker = _parts(request)
@@ -299,9 +312,49 @@ async def finish(lecture_id: str, request: Request) -> dict:
         raise LectureError(
             409, "LECTURE_NOT_READY", "No audio yet: record or upload first."
         )
-    await store.set_status(lecture_id, "processing")
-    await worker.maybe_analyse(lecture_id)  # starts now if every chunk is done
+    count = len(await store.topics(lecture_id))
+    done = None if body is None else _completed(body, count)
+    at = completion.now_iso()
+    await store.finish(lecture_id, at, done, count)
+    if done is None:
+        worker.completion.start(lecture_id, at)  # the wait can never hang
+    await worker.maybe_analyse(lecture_id)  # starts now if nothing is waiting
     return {"status": "processing"}
+
+
+@router.post("/{lecture_id}/completion", status_code=202)
+async def answer_completion(
+    lecture_id: str, body: CompletionIn, request: Request
+) -> dict:
+    """The teacher's answer after a live recording, or their skip."""
+    await _own_lecture(request, lecture_id)
+    store, worker = _parts(request)
+    count = len(await store.topics(lecture_id))
+    done = _completed(body, count)
+    state = "skipped" if body.skip else "teacher"
+    # Stored only while the lecture is waiting: once the timeout (or an
+    # earlier answer) has settled it, the analysis already uses that one.
+    if not await store.answer(lecture_id, state, done, count):
+        raise LectureError(
+            409,
+            "LECTURE_CONFLICT",
+            "The analysis has already started: this lecture is not waiting "
+            "for an answer.",
+        )
+    await worker.maybe_analyse(lecture_id)
+    return {"completion": state}
+
+
+def _completed(body: CompletionIn, count: int) -> list[int]:
+    """The completed topic indexes; skip means none. An index that is not a
+    planned topic is refused (LECTURE_BAD_PLAN)."""
+    if body.skip:
+        return []
+    if any(not 0 <= i < count for i in body.completed_topics):
+        raise LectureError(
+            422, "LECTURE_BAD_PLAN", f"A completed topic must be 0 to {count - 1}."
+        )
+    return sorted(set(body.completed_topics))
 
 
 @router.get("")
@@ -317,6 +370,8 @@ async def get_lecture(lecture_id: str, request: Request) -> dict:
     chunks = await store.chunks(lecture_id)
     report = lecture.pop("report_json")
     lecture.pop("owner_email")
+    lecture["completion"] = completion.view(lecture, request.app.state.settings.lecture)
+    lecture.pop("finished_at")
     return {
         **lecture,
         "topics": await store.topics(lecture_id),

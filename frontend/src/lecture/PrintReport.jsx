@@ -4,7 +4,8 @@
  *
  * The same content as the report page and summary.md, drawn by the SAME
  * section components (ReportTopics, ReportSummary, ReportFeedback) with no
- * onJump, so their rows are plain text, not buttons. Not inside OnAirShell:
+ * onJump, so their rows are plain text, not buttons. ReportNotes gets
+ * `print`: every interview question's answer outline is shown, no toggle. Not inside OnAirShell:
  * no rail, no transcript column, no tape strip. Always on paper, whatever
  * the app's theme: the page sets the light palette (useInkMode's vars, PAPER,
  * on a white background) on its own root. lecturePrint.css holds the print
@@ -82,7 +83,7 @@ export default function PrintReport({ id }) {
         <ReportPauses pauses={m.pauses} />
         <ReportDelivery delivery={m.delivery} />
         <ReportSummary summary={view.summary} />
-        <ReportNotes study={view.study} />
+        <ReportNotes study={view.study} print />
         <ReportFeedback feedback={view.feedback} />
         {view.sectionErrors.map((e) => <p key={e} className="lc-alert">{e}</p>)}
         <p className="tk-mono lc-pr-foot">AI assessment, check against the transcript.</p>

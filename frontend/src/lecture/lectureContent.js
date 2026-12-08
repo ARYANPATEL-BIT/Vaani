@@ -124,6 +124,14 @@ export const TEXT = {
     soFar: 'Transcript so far',
     grows: 'It grows as chunks finish',
   },
+  // "Which topics did you complete?" (CompletionChecklist.jsx, LECTURE API v0.9).
+  completion: {
+    question: 'Which topics did you complete?',
+    hint: 'Ticked: the notes add what an interviewer expects on the whole topic. Unticked: it continues next class, and the questions stay on what was taught.',
+    save: 'Save and analyse →',
+    skip: 'Skip',
+    countdown: (left) => `The analysis starts on its own in ${left}, with every topic continuing next class.`,
+  },
   failed: {
     title: 'Failed',
     said: 'What the server said',

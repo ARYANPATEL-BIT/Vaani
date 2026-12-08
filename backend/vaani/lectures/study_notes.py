@@ -22,18 +22,29 @@ the planned_for_later ones ("planned for a later class").
 Each topic's request is independent and gets one retry (model.ModelCaller):
 one that fails twice costs only that topic's notes ("notes.<idx>" in the
 report's errors, its name in `unavailable`).
+
+INTERVIEW QUESTIONS ride in the same reply (no request of their own): the
+prompt lists the topic's stage 2 concepts, and the model writes questions
+for them, "taught" (from these lines) or "beyond" (general knowledge).
+questions.py checks them one by one, so a bad question never costs the
+notes. A topic stage 2 could not judge has no concept list: its notes are
+written, with no questions.
 """
 
 import asyncio
+import logging
+from typing import Any
 
 from pydantic import Field
 
-from vaani.lectures import prompts
+from vaani.config import LectureSettings
+from vaani.lectures import interview_prompt, prompts, questions
 from vaani.lectures.model import ModelCaller, StepFailed
 from vaani.lectures.prompts import Strict
 from vaani.providers.base import Message
 
 UNCLEAR = "[unclear in recording]"
+log = logging.getLogger("vaani.lectures.study_notes")
 
 
 class Section(Strict):
@@ -44,9 +55,48 @@ class Section(Strict):
 
 class StudyNotes(Strict):
     sections: list[Section] = Field(min_length=1)
+    # Untyped on purpose (Any): if it were list[Question], one bad question
+    # would make the whole reply invalid and could cost the topic its notes.
+    # The schema the PROMPT shows still describes each question exactly;
+    # questions.check validates them one by one. Missing: no questions.
+    questions: Any = Field(
+        default=[],
+        json_schema_extra={
+            "type": "array",
+            "items": questions.Question.model_json_schema(),
+        },
+    )
 
 
-def messages(lecture: dict, row: dict, segments: list[dict]) -> list[Message]:
+class StudyNotesCompletion(StudyNotes):
+    """The reply for a lecture finished with schema v9 (completion.py): the
+    same, plus a completed topic's "not taught but important for interviews"
+    list. Untyped for the same reason as `questions`; questions.
+    interview_concepts checks it entry by entry. A lecture from before v9
+    keeps StudyNotes, so its prompt is word for word what it was."""
+
+    important_for_interviews: Any = Field(
+        default=[],
+        json_schema_extra={
+            "type": "array",
+            "items": questions.InterviewConcept.model_json_schema(),
+        },
+    )
+
+
+def messages(
+    lecture: dict,
+    row: dict,
+    segments: list[dict],
+    concepts: list[dict],
+    cfg: LectureSettings,
+) -> list[Message]:
+    """`concepts`: the topic's stage 2 concepts (plus, on a completed topic,
+    the ones judge.py moved to the interview list); empty when stage 2
+    failed for it, and then the model is told to write no questions.
+    row["completed"]: the teacher's answer, None before schema v9."""
+    completed = row.get("completed")
+    shape = StudyNotes if completed is None else StudyNotesCompletion
     scope = f" Today's scope: {row['scope_note']}." if row["scope_note"] else ""
     system = (
         "You write study notes for ONE topic of a recorded class, for the "
@@ -55,7 +105,8 @@ def messages(lecture: dict, row: dict, segments: list[dict]) -> list[Message]:
         "The user message holds this topic's transcript lines only, each "
         "`[segment_id] text`, in Hindi, English or both, without speaker "
         "labels.\n\n"
-        "HARD RULE: write ONLY what the teacher said in these lines. Do not "
+        'HARD RULE, for the sections and for every "taught" question: '
+        "write ONLY what the teacher said in these lines. Do not "
         "add facts, examples or steps the teacher did not give, and do not "
         "correct or improve the teacher's content, even if it is wrong or "
         f"incomplete. Where a line is unclear or garbled, write {UNCLEAR} "
@@ -66,10 +117,11 @@ def messages(lecture: dict, row: dict, segments: list[dict]) -> list[Message]:
         "steps the teacher gave, written as clear study notes (full "
         "sentences, a formula written out as given, worked steps in order). "
         "segment_ids: the lines each section comes from.\n\n"
+        f"{interview_prompt.rule(concepts, completed, cfg)}\n\n"
         "Use only segment ids from the lines given. "
         f"{prompts.language_rule(lecture)} Reply with JSON only, no "
         "prose and no code fences, matching this JSON Schema:\n"
-        f"{prompts.schema(StudyNotes)}"
+        f"{prompts.schema(shape)}"
     )
     return [Message("system", system), Message("user", prompts.lines(segments))]
 
@@ -79,11 +131,15 @@ async def write_all(
     lecture: dict,
     rows: list[dict],
     segments: list[dict],
+    assessment: dict,
+    cfg: LectureSettings,
     cancel: asyncio.Event,
 ) -> tuple[list[dict], list[str], int, dict[str, str]]:
     """One request per topic with segments, one at a time. Returns the notes
-    per topic, the topics whose request failed, how many sections the
-    evidence check dropped, and an error per failed topic."""
+    (and interview questions) per topic, the topics whose request failed,
+    how many sections and questions the checks dropped, and an error per
+    failed topic. `assessment`: stage 2's result, for each topic's concepts."""
+    judged = {t["idx"]: t for t in assessment["topics"]}
     detailed: list[dict] = []
     unavailable: list[str] = []
     dropped = 0
@@ -93,8 +149,20 @@ async def write_all(
         own = [s for s in segments if s["id"] in ids]  # ONLY this topic's lines
         if not own:
             continue
+        completed = row.get("completed")  # None: before schema v9
+        topic = judged.get(row["idx"])  # None: stage 2 failed for it
+        concepts = topic["concepts"] if topic else []
+        moved = topic["for_interviews"] if topic else []
+        # On a completed topic, the concepts judge.py moved off the
+        # checklist are listed too (numbered after it), as interview ones.
+        listed = concepts + [
+            {"concept": m["concept"], "status": "for_interviews"} for m in moved
+        ]
+        shape = StudyNotes if completed is None else StudyNotesCompletion
         try:
-            answer = await caller.ask(messages(lecture, row, own), StudyNotes, cancel)
+            answer = await caller.ask(
+                messages(lecture, row, own, listed, cfg), shape, cancel
+            )
         except StepFailed as exc:
             unavailable.append(row["name"])
             errors[f"notes.{row['idx']}"] = str(exc)
@@ -110,16 +178,47 @@ async def write_all(
             if s.segment_ids and set(s.segment_ids) <= ids
         ]
         dropped += len(answer.sections) - len(sections)
+        extra, lost = questions.interview_concepts(
+            getattr(answer, "important_for_interviews", []), moved, completed, cfg
+        )
+        dropped += lost
+        # The questions may name an interview entry by its index after the
+        # checklist; a dropped entry is None there, so naming it drops too.
+        named = concepts + [
+            None if e is None else {**e, "status": "for_interviews"} for e in extra
+        ]
+        asked, lost = questions.check(answer.questions, named, ids, cfg, completed)
+        dropped += lost
+        log.info(
+            "study notes topic %d: %d questions kept, %d dropped",
+            row["idx"],
+            len(asked),
+            lost,
+        )
         if sections:
-            detailed.append(
-                {
-                    "topic_idx": row["idx"],
-                    "topic": row["name"],
-                    "discovered": row["discovered"],
-                    "sections": sections,
-                    "ai_generated": True,
-                }
-            )
+            entry = {
+                "topic_idx": row["idx"],
+                "topic": row["name"],
+                "discovered": row["discovered"],
+                "sections": sections,
+                # Optional in report v3: absent in reports before
+                # LECTURE API v0.8; [] when none survived the checks.
+                "questions": asked,
+                "ai_generated": True,
+            }
+            if completed is not None:  # LECTURE API v0.9: absent before v9
+                entry["completed"] = completed
+                entry["important_for_interviews"] = [
+                    {
+                        "concept": e["concept"],
+                        "summary": e["summary"],
+                        "from_class": False,
+                        "ai_generated": True,
+                    }
+                    for e in extra
+                    if e is not None
+                ]
+            detailed.append(entry)
     return detailed, unavailable, dropped, errors
 
 

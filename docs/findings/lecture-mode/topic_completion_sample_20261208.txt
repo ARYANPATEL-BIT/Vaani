@@ -1,0 +1,75 @@
+Topic completion: generated samples, 2026-12-08 (feat: topic completion, final prompt)
+From docs/findings/lecture-mode/report_v3_completion_20261208.json
+(truth_synthetic.txt: first law completed, second and third law not; expectations typed).
+Text written by the analysis model (gemini-3.5-flash-lite); every item passed questions.py.
+
+1. COMPLETED topic
+Topic: Newton's first law (completed)
+
+NOTES (from the transcript)
+  Newton's First Law and Inertia
+    - Newton's first law of motion is also called the law of inertia.
+    - An object at rest stays at rest and an object in motion keeps moving in a straight line at the same speed unless an external force acts on it [unclear in recording].
+    - The tendency of an object to resist any change in its state of motion is called inertia.
+    - A heavier object has more inertia than a lighter one.
+    - When a bus stops suddenly, your body keeps [unclear in recording].
+
+NOT TAUGHT IN THIS CLASS, IMPORTANT FOR INTERVIEWS (general knowledge)
+  - Balanced and Unbalanced Forces: Balanced forces do not change the state of motion of an object, whereas unbalanced forces result in a net force that causes acceleration.
+  - Inertial Frame of Reference: An inertial frame of reference is a frame in which Newton's laws of motion hold true, meaning an object is not subject to any net external forces when accelerating.
+
+QUESTIONS: TAUGHT IN CLASS
+  (basic) [Law of Inertia] What is inertia?  [lines [1002]]
+      - The tendency of an object to resist any change in its state of motion is called inertia.
+  (basic) [Inertia and Mass] Which object has more inertia: a heavier object or a lighter one?  [lines [1002]]
+      - A heavier object has more inertia than a lighter one.
+
+QUESTIONS: BEYOND THIS CLASS (general knowledge)
+  (intermediate) [Newton's First Law Statement] State Newton's First Law of Motion in your own words and explain what it implies about forces and motion.
+      - An object remains at rest or in uniform motion in a straight line unless acted upon by a net external force.
+      - It implies that force is not required to maintain constant velocity, but rather to change the state of motion.
+  (intermediate) [Law of Inertia] Why does a passenger lurch forward when a moving bus suddenly stops?
+      - Due to inertia, the passenger's body tends to remain in motion even when the bus stops.
+      - An external force (the brakes) acts on the bus, but without an immediate force on the upper body, it continues moving forward.
+  (advanced) [Inertia and Mass] How is mass quantitatively related to inertia in classical mechanics?
+      - Mass is a quantitative measure of an object's inertia.
+      - The greater the mass of an object, the greater its resistance to changes in its state of motion.
+  (scenario) [Newton's First Law Statement] Suppose you place a coin on a card over a glass and flick the card horizontally. Why does the coin fall into the glass instead of moving with the card?
+      - Due to inertia, the coin tends to remain at rest when the card is quickly removed.
+      - Gravity then acts on the coin, causing it to drop straight down into the glass.
+
+2. NOT COMPLETED topic (continues next class)
+Topic: Newton's second law (continues next class)
+
+NOTES (from the transcript)
+  Introduction to Newton's Second Law
+    - [unclear in recording]
+    - force equals mass times acceleration, f equals ma
+  Effect of Mass and Force on Acceleration
+    - if you push an empty shopping cart and a full shopping cart with the same force, the empty one speeds up much faster, because it has less mass
+    - if you double the force on the same object, the acceleration also doubles
+    - if you double the mass and keep the force the same, the acceleration becomes half
+  Unit of Force
+    - force is measured in newtons
+    - 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared
+  Numerical Application
+    - for example, to accelerate a 2 kilogram ball at 3 meters per second squared, you need a force of 6 newtons
+
+QUESTIONS: TAUGHT IN CLASS
+  (basic) [Force equals mass times acceleration (F=ma)] What is the formula for force according to Newton's second law?  [lines [3000]]
+      - force equals mass times acceleration, f equals ma
+  (basic) [Effect of mass and force on acceleration] Why does an empty shopping cart speed up much faster than a full shopping cart when pushed with the same force?  [lines [3001]]
+      - because it has less mass
+  (basic) [Effect of mass and force on acceleration] What happens to the acceleration if you double the force on the same object?  [lines [3002]]
+      - the acceleration also doubles
+  (basic) [Effect of mass and force on acceleration] What happens to the acceleration if you double the mass and keep the force the same?  [lines [3003]]
+      - the acceleration becomes half
+  (basic) [Unit of force (Newton) and its definition] How is force measured?  [lines [3004]]
+      - force is measured in newtons
+  (basic) [Unit of force (Newton) and its definition] What is 1 newton defined as?  [lines [3005]]
+      - 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared
+  (basic) [Numerical application of F=ma] What force is needed to accelerate a 2 kilogram ball at 3 meters per second squared?  [lines [4000]]
+      - you need a force of 6 newtons
+
+QUESTIONS: BEYOND THIS CLASS (general knowledge): none
+

@@ -112,6 +112,10 @@ def lecture_settings(tmp_path: Path, **overrides) -> LectureSettings:
         analysis_min_interval_s=0.0,
         max_chunk_seconds=base["chunk_seconds"],
         min_speech_fraction=0.0,
+        # No wait for "which topics did you complete?": a lecture finished
+        # without an answer times out at once (every topic not completed).
+        # tests/test_lecture_completion.py sets its own wait.
+        completion_wait_s=0.0,
     )
     base.update(overrides)
     return LectureSettings(**base)
@@ -276,16 +280,40 @@ def notes() -> str:
 STUDY_PROMPT_START = "You write study notes for ONE topic"
 
 
-def study(sections: list[tuple[str, list[str], list[int]]]) -> str:
-    """Study notes for one topic: (heading, points, segment ids) per section."""
-    return json.dumps(
-        {
-            "sections": [
-                {"heading": h, "points": points, "segment_ids": ids}
-                for h, points, ids in sections
-            ]
-        }
-    )
+def study(
+    sections: list[tuple[str, list[str], list[int]]], questions: object = None
+) -> str:
+    """Study notes for one topic: (heading, points, segment ids) per section,
+    and, when given, the reply's "questions" value exactly as passed (so a
+    test can send a malformed one)."""
+    reply: dict = {
+        "sections": [
+            {"heading": h, "points": points, "segment_ids": ids}
+            for h, points, ids in sections
+        ]
+    }
+    if questions is not None:
+        reply["questions"] = questions
+    return json.dumps(reply)
+
+
+def question(
+    concept_idx: int = 0,
+    level: str = "basic",
+    scope: str = "taught",
+    ids: list[int] = (0,),
+    text: str = "What is it?",
+    points: list[str] = ("point one", "point two"),
+) -> dict:
+    """One interview question as the model writes it (questions.Question)."""
+    return {
+        "concept_idx": concept_idx,
+        "level": level,
+        "scope": scope,
+        "question": text,
+        "key_points": list(points),
+        "segment_ids": list(ids),
+    }
 
 
 def study_reply(messages) -> str:
