@@ -677,9 +677,15 @@ max_questions = 15
 max_cross_questions = 2
 # A question where the student asked for a hint scores at most this (0..1).
 hint_cap = 0.5
-# Each key point of a question: at least / at most this many.
+# Key points per question: at least / at most this many (fewer: dropped).
 min_outline_points = 2
 max_outline_points = 5
+# ...except an EASY question, which may have ONE key point, as Observe's
+# question_outline_min_points_basic allows: a concept the class taught in one
+# line has one taught point, and asking for 2 would push the planner to pad
+# with untaught content. With 2 for every level, the synthetic lecture kept 1
+# of 7 questions (scripts/plan_debug.py, 2026-12-09). Medium and hard keep 2.
+min_outline_points_easy = 1
 # The planner is asked for this many extra questions per lecture, so a
 # question code drops (ungrounded, a duplicate concept) can be replaced by
 # another grounded one. Never padding: an unused spare is simply not kept.
@@ -688,6 +694,10 @@ spare_per_lecture = 1
 # at most this many tokens; above it the interview is refused at create time
 # ("pick fewer lectures"). Set it below your provider's tokens-per-minute.
 planner_max_tokens = 150000
+# When code's checks drop at least one planned question, the planner's raw
+# replies go to <this folder>/plan_raw_<interview id>.txt (relative to
+# backend/; backend/data/ is gitignored). For debugging; never printed.
+plan_debug_dir = "data/debug"
 # A hint that repeats this many words in a row from one of its question's
 # key points gives the answer away: code removes it.
 hint_overlap_words = 4

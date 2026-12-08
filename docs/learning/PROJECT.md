@@ -369,10 +369,17 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2).
    row (`planning`) and answers 202. `interviews/jobs.py` sends ONE request to
    `[lecture]`'s analysis model through `lectures/model.py` (`ModelCaller`, the process's
    one `Pacer`, which `app.py` now shares between Observe's `Analyzer` and the interview).
+   The prompt shows each taught concept with the study-note points on its lines, the
+   class's own questions without their key points (each has one, and the model copied that
+   pattern), and one worked 3-point example on an unrelated topic.
    `interviews/plan_checks.py` drops and counts every question that names an unknown or
-   untaught concept or whose key points cite lines outside their topic, dedupes by
-   concept, fills quotas, then cross questions, then spares, and orders easy to hard. Never
-   padded: fewer questions come with a `notice`.
+   untaught concept, has the wrong number of key points (2 to 5; an easy question may have
+   1, `min_outline_points_easy`, as Observe's basic questions) or whose key points cite
+   lines outside their topic, dedupes by concept, fills quotas, then cross questions, then
+   spares, and orders easy to hard. Never padded: fewer questions come with a `notice`.
+   When anything is dropped, the raw replies go to `backend/data/debug/plan_raw_<id>.txt`
+   (`plan_debug_dir`, gitignored, never printed). Synthetic lecture on real Gemini: 0 of 7
+   kept before these changes, 6 of 7 after (`scripts/plan_debug.py`, 2026-12-09).
 3. **Ending and scoring.** Any ending (the session, or `POST .../end`) moves `planned`/`live`
    to `scoring` with a guarded UPDATE. `interviews/jobs.py` reads each lecture's lines
    (`store.lecture_lines`). `interviews/scoring.py` sends ONE request for the whole interview,
@@ -581,6 +588,6 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - Delivery (measured, feat/observe-trust) has been run only on the synthetic lecture (Windows voices): pace 175 wpm, pitch spread 2.38 semitones, no monotone or low-energy stretch (`docs/findings/lecture-mode/eval_synthetic_trust_20261206.txt`, `report_v3_trust_20261206.json`). The pitch tracker is validated on tones and synthetic vowels (median error at most 0.67%), but `monotone_max_st` (1.0) is not calibrated on a real classroom: pitch spread is measured inside each segment, and three real speech clips read 1.02 to 2.00 semitones (`pitch_validation_20261206.txt`). Pace counts words split by spaces, so a Hindi transcript's pace is in Whisper's words, not syllables.
 - The Hindi report language (feat/observe-trust) is tested with a scripted model only: no report has been written in Hindi by the real analysis model yet.
 - When a local `frontend/dist` exists (it is gitignored, and left over from any `npm run build`), the local backend on :8000 also serves that build at `/`, possibly stale. Vite on :5173 is unaffected.
-- Mock interview (feat/mock-interview, section d7): planning, the session and scoring have run only against fakes and scripted models in tests; no real planner or scoring request has been made, so drop rates, scoring agreement and whether a planted wrong statement is caught are not measured (`backend/scripts/interview_eval.py` and `interview_run.py` are ready). Scoring has no JSON mode until the provider fix from dev is merged. Version 1 reports (stored before report version 2) are not rebuilt: both report routes answer `409 INTERVIEW_REPORT_OUTDATED`. Lectures analysed before LECTURE API v0.8 are not selectable until re-analysed. The server must run a single worker: live interviews are found through an in-memory dict.
+- Mock interview (feat/mock-interview, section d7): planning, the session and scoring have run only against fakes and scripted models in tests; planning was measured on the synthetic lecture only (6 of 7 kept); no real scoring request has completed yet, so scoring agreement and whether a planted wrong statement is caught are not measured (`backend/scripts/interview_eval.py` and `interview_run.py` are ready). Scoring has no JSON mode until the provider fix from dev is merged. Version 1 reports (stored before report version 2) are not rebuilt: both report routes answer `409 INTERVIEW_REPORT_OUTDATED`. Lectures analysed before LECTURE API v0.8 are not selectable until re-analysed. The server must run a single worker: live interviews are found through an in-memory dict.
 - `db.py`'s writer thread stops for good if a coroutine awaiting `DbWriter.submit` is cancelled before the write lands: `set_result` on a cancelled future raises `InvalidStateError` in the writer thread (found by feat/mock-interview's socket-drop test; the interview end is now shielded from it, other callers are not). Not fixed: outside that PR's files.
 - The server is started with `uvicorn vaani.app:create_app --factory` (feat/mock-interview): there is no module-level `app`, so importing `vaani.app` (a test helper, a script) never opens or migrates the database.

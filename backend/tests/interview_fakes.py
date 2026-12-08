@@ -186,7 +186,11 @@ def make_app(tmp_path: Path, llm=None, **interview):
         _env_file=None,
         db=DbSettings(enabled=True, path=str(tmp_path / "v.db")),
         lecture=lecture_settings(tmp_path),
-        interview=interview_settings(**interview),
+        # The planner's debug file goes to the test's own folder, never to
+        # backend/data/debug.
+        interview=interview_settings(
+            **{"plan_debug_dir": str(tmp_path / "debug"), **interview}
+        ),
         auth=AuthSettings(
             enabled=True,
             google_client_id="test-client-id",

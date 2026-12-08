@@ -155,16 +155,20 @@ def test_planned_questions_hide_their_answers_until_the_end(tmp_path) -> None:
     assert len(llm.calls) == 1  # one planner request
     report = client.get(f"/api/interviews/{interview_id}/report", headers=H)
     assert report.json()["code"] == "INTERVIEW_NOT_READY"
+    # Nothing was dropped: no debug file.
+    assert not (tmp_path / "debug").exists()
 
 
 def test_a_plan_with_nothing_grounded_fails_and_says_why(tmp_path) -> None:
-    _, client, _ = setup(
-        tmp_path, replies=[plan_reply([pq(sources=[("L1", 0, "C3")])])]
-    )
+    reply = plan_reply([pq(sources=[("L1", 0, "C3")])])  # C3 is not taught
+    _, client, _ = setup(tmp_path, replies=[reply])
     interview_id = client.post("/api/interviews", json=BODY, headers=H).json()["id"]
     body = wait_state(client, interview_id, H, ("plan_failed",))
     assert body["state"] == "plan_failed"
     assert body["error"] == "no question could be grounded in the selected lectures"
+    # A question was dropped: the raw reply is kept, UTF-8, for debugging.
+    debug = tmp_path / "debug" / f"plan_raw_{interview_id}.txt"
+    assert debug.read_text(encoding="utf-8") == reply + "\n"
 
 
 def test_end_then_scoring_then_the_report_and_its_download(tmp_path) -> None:

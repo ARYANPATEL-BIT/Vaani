@@ -13,15 +13,19 @@
 3. Creates a 6-question interview (answer_language hinglish, typed), waits
    for the plan, then plays it over the socket one question at a time: each
    answer is typed in pieces (user.text, added to the answer), then the
-   "next" button (interview.command):
-     question 1  a good answer (its key points, in two pieces)
-     question 2  a partly right answer (its first key point only)
-     question 3  its first key point, then a CONFIDENT WRONG statement
-                 (heavier objects have less inertia, and accelerate more
-                 for the same force): the report must catch it
-     question 4  skip
-     question 5  hint, then a good answer
-     question 6  a Hinglish answer, in Roman script
+   "next" button (interview.command). Each answer has a ROLE (`roles`,
+   adapted to the questions actually planned):
+     good      its key points, in two pieces when it has two or more
+     partly    its first key point only (half of it, when it has just one)
+     wrong     its first key point, then a CONFIDENT WRONG statement
+               (heavier objects have less inertia, and accelerate more for
+               the same force): the report must catch it. Given to the
+               first question after the first whose key points speak of
+               inertia, mass or acceleration, so its lines can correct it
+     skip      the skip button
+     hint      the hint button, then a good answer
+     hinglish  its first key point in Hinglish, in Roman script
+   The other questions take good, partly, skip, hint, hinglish, in order.
    "next" after the last question ends it: completed.
 4. Waits for scoring and prints the report (ASCII only): per question the
    answer, the verdict, each key point's result and quotes, the wrong
@@ -31,8 +35,9 @@
    docs/findings/interview/run_<yyyymmdd-hhmmss>.txt.
 
 BUDGET (real requests): Gemini 1 plan + 1 scoring (at most 3 each with
-retries: at most 6). Groq 0: the interviewer calls no model (no live
-judge), and typed answers send no audio, so no speech-to-text request.
+retries). Set VAANI_LLM__MAX_REQUESTS_PER_PROCESS to hold the server to a
+hard total (the spend cap is checked before every request). Groq 0: the
+interviewer calls no model, and typed answers send no audio.
 """
 
 import argparse
@@ -183,22 +188,42 @@ def button(ws, command: str) -> None:
     show(until_idle(ws))
 
 
+def roles(questions: list[dict]) -> list[str]:
+    """One role per question (module doc): `wrong` where the lecture can
+    correct it, the others in order."""
+    about = ("inertia", "mass", "accelerat")
+    hits = [
+        i
+        for i, q in enumerate(questions)
+        if i > 0 and any(w in p["text"].lower() for p in q["key_points"] for w in about)
+    ]
+    wrong_at = hits[0] if hits else min(2, len(questions) - 1)
+    rest = iter(["good", "partly", "skip", "hint", "hinglish"])
+    return [
+        "wrong" if i == wrong_at else next(rest, "good") for i in range(len(questions))
+    ]
+
+
 def play(ws, questions: list[dict]) -> None:
     """The scripted answers, one question at a time (module doc)."""
-    for i, q in enumerate(questions):
+    for i, (q, role) in enumerate(zip(questions, roles(questions), strict=True)):
         points = [p["text"] for p in q["key_points"]]
-        out(f"Q{i + 1} ({q['difficulty']}, {q['type']}): {q['text']}")
-        if i == 0:
+        out(f"Q{i + 1} ({q['difficulty']}, {q['type']}, {role}): {q['text']}")
+        if role == "good":
             piece(ws, points[0])
-            piece(ws, " ".join(points[1:]))
-        elif i == 1:
-            piece(ws, points[0])
-        elif i == 2:
+            if len(points) > 1:
+                piece(ws, " ".join(points[1:]))
+        elif role == "partly":
+            words = points[0].split()
+            piece(
+                ws, points[0] if len(points) > 1 else " ".join(words[: len(words) // 2])
+            )
+        elif role == "wrong":
             piece(ws, f"{points[0]}. {WRONG}")
-        elif i == 3:
+        elif role == "skip":
             button(ws, "skip")
             continue
-        elif i == 4:
+        elif role == "hint":
             button(ws, "hint")
             piece(ws, " ".join(points))
         else:
@@ -274,7 +299,11 @@ def main() -> int:
             "SELECT text, type, difficulty, key_points_json FROM interview_questions "
             "WHERE interview_id = ? ORDER BY idx", (iid,)
         ).fetchall()  # fmt: skip
+        (plan_json,) = conn.execute(
+            "SELECT plan_json FROM interviews WHERE id = ?", (iid,)
+        ).fetchone()
         conn.close()
+        out(f"planning cost {json.loads(plan_json)['llm_calls']} model requests")
         questions = [
             {"text": t, "type": k, "difficulty": d, "key_points": json.loads(kp)}
             for t, k, d, kp in rows
@@ -290,10 +319,18 @@ def main() -> int:
     finally:
         server.terminate()
         server.wait(timeout=30)
+    # Every model request the server made (any job: planning, scoring, or a
+    # lecture analysis it resumed from the copied database), from its log.
+    log = (work / "server.log").read_text(encoding="utf-8", errors="replace")
+    out(f"server: {log.count('analysis request answered')} model requests answered")
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"run_{datetime.now():%Y%m%d-%H%M%S}.txt"
     path.write_text("\n".join(LINES) + "\n", encoding="utf-8", newline="\n")
     print(f"written: {path.relative_to(ROOT).as_posix()}")
+    if scored["state"] != "scored":
+        # Kept: the database copy (POST .../score can retry it) and the log.
+        print(f"kept for a retry: {work}")
+        return 1
     shutil.rmtree(work, ignore_errors=True)
     return 0
 

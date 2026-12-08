@@ -18,6 +18,12 @@ RESTART (`start`). A job does not survive the process. At startup:
 Shutdown (`stop`) cancels the tasks; asyncio cancellation closes the HTTP
 stream (aclosing in ModelCaller), and the row stays in its state for the
 next start.
+
+DEBUG FILE. When code's checks drop at least one planned question, the
+planner's raw replies (retries included) are written, UTF-8, to
+[interview].plan_debug_dir/plan_raw_<interview id>.txt (under backend/,
+gitignored), so the reason can be read later. They hold lecture content,
+so they are never logged or printed; the log names the file only.
 """
 
 import asyncio
@@ -25,6 +31,7 @@ import json
 import logging
 
 from vaani.config import InterviewSettings
+from vaani.db import resolve
 from vaani.interviews import planner, report, scoring
 from vaani.interviews.store import InterviewStore
 from vaani.lectures.model import Cancelled, ModelCaller, Pacer, StepFailed
@@ -118,6 +125,8 @@ class InterviewJobs:
             plan["dropped"],
             caller.calls,
         )
+        if picked.dropped:
+            await self._save_raw(interview_id, caller.replies)
         if not picked.questions:
             await self._store.plan_failed(interview_id, NOTHING_GROUNDED, plan)
             return
@@ -126,6 +135,24 @@ class InterviewJobs:
             for lec, n in zip(cat["lectures"], goal["quota"], strict=True)
         }
         await self._store.planned(interview_id, picked.questions, quota, plan)
+
+    async def _save_raw(self, interview_id: str, replies: list[str]) -> None:
+        """The planner's raw replies, to the debug file (module doc). On a
+        worker thread: the event loop never waits for the disk. A failed
+        write is logged and planning goes on."""
+        path = resolve(self._cfg.plan_debug_dir) / f"plan_raw_{interview_id}.txt"
+        text = "\n\n----- next request -----\n\n".join(replies) + "\n"
+
+        def write() -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+
+        try:
+            await asyncio.to_thread(write)
+        except OSError:
+            log.exception("interview %s: planner reply not written", interview_id)
+            return
+        log.info("interview %s: planner reply written to %s", interview_id, path)
 
     async def _score(self, interview_id: str) -> None:
         interview = await self._store.interview(interview_id)

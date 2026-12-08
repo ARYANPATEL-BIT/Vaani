@@ -569,8 +569,10 @@ class InterviewSettings(BaseModel):
     hint_cap: float
     min_outline_points: int
     max_outline_points: int
+    min_outline_points_easy: int  # an easy question may have fewer
     spare_per_lecture: int
     planner_max_tokens: int
+    plan_debug_dir: str
     hint_overlap_words: int
     strong_at: float
     revise_below: float
