@@ -34,13 +34,14 @@ TEXT INPUT (protocol v0.13, on_user_text): a user.text message skips steps
 1 to 4. It opens a turn (or barges in, through `_interrupt` again), and its
 text goes to step 5 as if it were the turn's transcript.
 
-MOCK INTERVIEW (protocol v0.14): built with an InterviewSetup, the session's
-step 5 is interviews/interviewer.py instead of reply.py, with the same
-surface. The only other differences, all chosen here at construction: a
-longer end-of-turn silence and utterance cap ([interview]), a longer ASR
-timeout and, for English answers, one forced English request per turn; the
-agent may open a turn itself (greeting, silence nudge); no TurnLog rows.
-A talk session builds exactly what it always has.
+MOCK INTERVIEW (protocol v0.14): built with an InterviewSetup, always a ptt
+session. Step 5 changes: a finished turn (a press, or typed text) is not
+answered; its words are ADDED to the current answer (`_reply`), and the
+interviewer (interviews/interviewer.py) speaks only when the agent opens a
+turn itself: the greeting, and every button (on_interview_command). Also
+chosen here at construction: a longer ASR timeout and, for English answers,
+one forced English request per turn; no TurnLog rows. A talk session builds
+exactly what it always has.
 """
 
 import logging
@@ -93,17 +94,10 @@ class TurnPipeline:
         self._telemetry = telemetry
         self._send_json = send_json
         self._frame_ms = settings.audio.frame_ms
-        self._interview = interview
-        # An interview's own end of turn and ASR timeout, on COPIES: the
-        # shared settings (and so every talk session) are never changed.
-        endpoint_cfg, asr_cfg = settings.endpoint, settings.asr
+        # An interview's longer transcription timeout, on a COPY: the shared
+        # settings (and so every talk session) are never changed.
+        asr_cfg = settings.asr
         if interview is not None:
-            endpoint_cfg = endpoint_cfg.model_copy(
-                update={
-                    "end_of_turn_silence_ms": interview.cfg.end_of_turn_silence_ms,
-                    "max_utterance_ms": interview.cfg.max_answer_ms,
-                }
-            )
             asr_cfg = asr_cfg.model_copy(
                 update={"timeout_s": interview.cfg.asr_timeout_s}
             )
@@ -130,7 +124,7 @@ class TurnPipeline:
         )
         self._endpointer = (
             Endpointer(
-                endpoint_cfg,
+                settings.endpoint,
                 self._frame_ms,
                 settings.vad.threshold,
                 session.session_id,
@@ -140,7 +134,7 @@ class TurnPipeline:
         )
         self._ptt = (
             PttBuffer(
-                endpoint_cfg,
+                settings.endpoint,
                 self._frame_ms,
                 settings.vad.threshold,
                 session.session_id,
@@ -164,14 +158,11 @@ class TurnPipeline:
         )
         self._responder: Responder | Interviewer | None = None
         if self._asr is not None and chain is not None:
-            parts = (chain, voices, settings, session, telemetry, send_json)
-            parts += (send_bytes, self._machine.move_to)
+            parts = (voices, settings, session, telemetry, send_json, send_bytes)
             if interview is None:
-                self._responder = Responder(*parts)
-            else:
-                self._responder = Interviewer(interview, *parts, self._agent_turn)
-                # The silence-nudge timer hears every state change (no TurnLog).
-                self._machine.on_change = self._responder.on_state
+                self._responder = Responder(chain, *parts, self._machine.move_to)
+            else:  # the interviewer calls no model: it speaks stored text
+                self._responder = Interviewer(interview, *parts, self._machine.move_to)
         self._barge = BargeIn(settings.barge_in, settings.vad, self._frame_ms)
         # Rows only for sessions that can reply: a turn is a question + answer.
         self._log = None
@@ -182,6 +173,9 @@ class TurnPipeline:
         self._ended_at = 0.0
         # Turns whose final transcript has been asked for and not yet come.
         self._awaiting_final: set[str] = set()
+        # Interview only: a button pressed while a piece of the answer was
+        # still being transcribed; it runs once that piece is added.
+        self._held: str | None = None
         # Words of turns a barge-in cut before the user heard any reply.
         self._carried = ""
         # The turn after a cut was too short: answer carried words on arrival.
@@ -316,6 +310,11 @@ class TurnPipeline:
             # A spoken turn (or a ptt press) is open; closing it from here
             # would mean forcing the endpointer shut mid-utterance.
             return "you are speaking: send text after your turn has ended"
+        if self._awaiting_final and isinstance(self._responder, Interviewer):
+            # The last press is still being transcribed. Text now would cut
+            # that turn, and its words, arriving later, would be carried
+            # into whatever piece comes next: maybe the next question's.
+            return "your last answer is still being transcribed: send it in a moment"
         if (
             self._last_text_at is not None
             and now - self._last_text_at < self._text_gap_s
@@ -333,33 +332,63 @@ class TurnPipeline:
         await self._agent_turn(self._responder.begin)
 
     async def on_interview_command(self, command: str) -> None:
-        """interview.command. finish_answer ends the open answer now; every
-        other command goes the way typed text goes (on_user_text: same
-        barge-in, same refusals), as the phrase it stands for."""
-        if not isinstance(self._responder, Interviewer):
+        """interview.command: a button (next, redo, repeat, hint, skip, end).
+        It runs as a turn the agent opens, depending on what is happening:
+          idle       at once;
+          listening  refused: the student is holding push-to-talk;
+          thinking, a piece of the answer still being transcribed: HELD and
+                     run once that piece is added (_reply), so "next" right
+                     after a press never loses the press's words;
+          thinking or speaking, the interviewer's own words: they are cut
+                     first, with the same steps as a barge-in, then it runs.
+        """
+        interviewer = self._responder
+        if not isinstance(interviewer, Interviewer):
             return
-        if command != "finish_answer":
-            await self.on_user_text(self._responder.command_text(command))
+        state = self._machine.state
+        if state is TurnState.LISTENING:
+            await self._send_json(
+                error(ErrorCode.BAD_MESSAGE, "release push-to-talk first")
+            )
             return
-        if self._ptt is not None:
-            if self._ptt.holding:
-                await self._release()
+        # Whose turn is open: the interviewer's own (it set turn_id when it
+        # started speaking it), or the student's piece being transcribed.
+        own = interviewer.turn_id == self._session.current_turn_id
+        if state is TurnState.THINKING and not own:
+            if self._held is not None:
+                await self._send_json(
+                    error(ErrorCode.BAD_MESSAGE, "the last button is still waiting")
+                )
+                return
+            self._held = command
             return
-        ep = self._endpointer
-        if ep is None or not ep.utterance_open or not self._session.turn_open:
-            return  # nothing being said: nothing to finish
-        turn = ep.finish_now()
-        if turn is None:
-            await self._discard_turn()  # too short to be an answer
-        else:
-            await self._end_turn(turn)
+        if state is not TurnState.IDLE:
+            # The token first, then audio.flush (barge_in.stop_reply): the
+            # interviewer stops at once. cancelling -> thinking just below is
+            # legal in an interview session only (turn_state._AGENT_OPENS).
+            await stop_reply(
+                interviewer,
+                self._session,
+                self._telemetry,
+                self._send_json,
+                perf_counter(),
+                state,
+            )
+            await self._machine.move_to(TurnState.CANCELLING)
+        await self._agent_turn(lambda tid, at: interviewer.command(command, tid, at))
+
+    async def _run_held(self) -> None:
+        """Run the held button, once the agent is idle again. Not idle (the
+        student pressed to talk meanwhile): it stays held for the next piece."""
+        if self._held is None or self._machine.state is not TurnState.IDLE:
+            return
+        command, self._held = self._held, None
+        await self.on_interview_command(command)
 
     async def _agent_turn(self, speak) -> None:
-        """A turn the AGENT opens (greeting, silence nudge): idle -> thinking,
-        then `speak(turn_id, opened_at)`. Only from idle: a student speaking,
-        or a reply in progress, wins."""
-        if self._machine.state is not TurnState.IDLE:
-            return
+        """A turn the AGENT opens (greeting, a button): -> thinking, then
+        `speak(turn_id, opened_at)`. Callers make sure the state allows it:
+        idle, or cancelling just after cutting the interviewer's speech."""
         turn_id = self._session.open_turn()
         self._session.close_turn()  # nobody is speaking: no user utterance
         self._ended_at = perf_counter()
@@ -537,6 +566,7 @@ class TurnPipeline:
             self._asr.abandon_turn(turn_id)
         if not self._carried and not self._awaiting_final:
             await self._machine.move_to(TurnState.IDLE)
+            await self._run_held()  # interview: a button held for this press
             return
         # Too short to be a turn (a "hmm"), but it cut words off that were
         # never answered: answer them, now or when their transcript comes.
@@ -584,6 +614,16 @@ class TurnPipeline:
         assert self._responder is not None  # thinking needs one
         text = join_speech(self._carried, text)
         self._carried, self._answer_carried = "", False
+        if isinstance(self._responder, Interviewer):
+            # An interview answers nothing: the words join the current
+            # answer (saved, and sent back as interview.answer) and the agent
+            # goes idle. A failed transcription adds nothing. Then a button
+            # held while this piece was transcribed runs.
+            if text:
+                await self._responder.add_piece(text)
+            await self._machine.move_to(TurnState.IDLE)
+            await self._run_held()
+            return
         if not text:  # failed, or nothing to answer
             await self._machine.move_to(TurnState.IDLE)
             return

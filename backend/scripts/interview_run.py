@@ -11,23 +11,28 @@
    voice) and the Groq recogniser (built, never called: typed answers send
    no audio). Keys come from backend/.env as usual and are never printed.
 3. Creates a 6-question interview (answer_language hinglish, typed), waits
-   for the plan, then plays it over the socket with typed answers:
-     question 1  a good answer (its key points, in our own words)
-     question 2  a partial answer (one key point), to draw the follow-up;
-                 the follow-up is answered with the rest
-     question 3  skip
-     question 4  hint, then a good answer
-     question 5  a Hinglish answer, in Roman script
-   then "end interview".
+   for the plan, then plays it over the socket one question at a time: each
+   answer is typed in pieces (user.text, added to the answer), then the
+   "next" button (interview.command):
+     question 1  a good answer (its key points, in two pieces)
+     question 2  a partly right answer (its first key point only)
+     question 3  its first key point, then a CONFIDENT WRONG statement
+                 (heavier objects have less inertia, and accelerate more
+                 for the same force): the report must catch it
+     question 4  skip
+     question 5  hint, then a good answer
+     question 6  a Hinglish answer, in Roman script
+   "next" after the last question ends it: completed.
 4. Waits for scoring and prints the report (ASCII only): per question the
-   answer, the follow-up, each key point's result and quotes, the score;
-   the summary; scoring.corrections; and the plan's drop counts. Also
-   written, UTF-8, to docs/findings/interview/run_<yyyymmdd-hhmmss>.txt.
+   answer, the verdict, each key point's result and quotes, the wrong
+   statements with their corrections and cited lines, how to improve, the
+   score; the summary (strong, weak, missing, wrong, focus next);
+   scoring.corrections; and the plan's drop counts. Also written, UTF-8, to
+   docs/findings/interview/run_<yyyymmdd-hhmmss>.txt.
 
 BUDGET (real requests): Gemini 1 plan + 1 scoring (at most 3 each with
-retries); Groq judge (the live chain) one per first answer: questions 1, 2,
-4 and 5 = 4 (a Groq failure fails over to Gemini, at most 4 more). No
-speech-to-text request.
+retries: at most 6). Groq 0: the interviewer calls no model (no live
+judge), and typed answers send no audio, so no speech-to-text request.
 """
 
 import argparse
@@ -149,71 +154,92 @@ def until_idle(ws) -> list[dict]:
             return msgs
 
 
-def turn(ws, text: str) -> list[dict]:
-    out(f"  student: {text}")
-    ws.send(json.dumps({"type": "user.text", "text": text}))
-    msgs = until_idle(ws)
+WRONG = (
+    "I am sure about this: heavier objects have less inertia, and for the "
+    "same force a heavier object accelerates more."
+)
+
+
+def show(msgs: list[dict]) -> None:
     said = "".join(m["delta"] for m in msgs if m["type"] == "agent.text").strip()
-    out(f"  interviewer: {said}")
+    if said:
+        out(f"  interviewer: {said}")
     for m in msgs:
         if m["type"].startswith("interview.") or m["type"] == "error":
             out(f"    [{m['type']}] {json.dumps(m, ensure_ascii=True)}")
+
+
+def piece(ws, text: str) -> None:
+    """One typed piece of the answer: added to it, never answered."""
+    out(f"  student types: {text}")
+    ws.send(json.dumps({"type": "user.text", "text": text}))
+    show(until_idle(ws))
     time.sleep(1.1)  # [gateway] min_text_interval_ms between typed messages
-    return msgs
 
 
-def play(ws, questions: list[dict]) -> int:
-    """The scripted answers; returns how many judge calls they cost."""
-    calls = 0
-    for i, q in enumerate(questions[:5]):
+def button(ws, command: str) -> None:
+    out(f"  student presses: {command}")
+    ws.send(json.dumps({"type": "interview.command", "command": command}))
+    show(until_idle(ws))
+
+
+def play(ws, questions: list[dict]) -> None:
+    """The scripted answers, one question at a time (module doc)."""
+    for i, q in enumerate(questions):
         points = [p["text"] for p in q["key_points"]]
         out(f"Q{i + 1} ({q['difficulty']}, {q['type']}): {q['text']}")
         if i == 0:
-            turn(ws, " ".join(points))
-            calls += 1
+            piece(ws, points[0])
+            piece(ws, " ".join(points[1:]))
         elif i == 1:
-            msgs = turn(ws, points[0])
-            calls += 1
-            if any(m["type"] == "interview.follow_up" for m in msgs):
-                turn(ws, " ".join(points[1:]))
+            piece(ws, points[0])
         elif i == 2:
-            turn(ws, "skip")
+            piece(ws, f"{points[0]}. {WRONG}")
         elif i == 3:
-            turn(ws, "hint")
-            turn(ws, " ".join(points))
-            calls += 1
+            button(ws, "skip")
+            continue
+        elif i == 4:
+            button(ws, "hint")
+            piece(ws, " ".join(points))
         else:
-            turn(ws, f"Mujhe lagta hai ki {points[0].lower()}, matlab yahi hota hai")
-            calls += 1
-    turn(ws, "end interview")
-    return calls
+            piece(ws, f"Mujhe lagta hai ki {points[0].lower()}, matlab yahi hota hai")
+        button(ws, "next")
 
 
 def print_report(report: dict) -> None:
     s = report["summary"]
     out()
     out(
-        f"REPORT: overall {s['overall_pct']}%, {s['counted']} of {s['total']} counted; "
-        f"answered {s['answered']}, skipped {s['skipped']}, did not know "
-        f"{s['dont_know']}, not answered {s['not_answered']}, not asked "
+        f"REPORT v{report['version']}: overall {s['overall_pct']}%, {s['counted']} "
+        f"of {s['total']} counted; answered {s['answered']}, skipped "
+        f"{s['skipped']}, not answered {s['not_answered']}, not asked "
         f"{s['not_asked']}, unscored {s['unscored']}, hints {s['hints_used']}"
     )
     for q in report["questions"]:
         capped = " (capped: hint)" if q["capped_by_hint"] else ""
-        out(f"- Q{q['index'] + 1} {q['status']}, score {q['score_pct']}{capped}")
+        out(f"- Q{q['index'] + 1} {q['status']}, verdict {q['verdict']}, "
+            f"score {q['score_pct']}{capped}")  # fmt: skip
         out(f"    {q['text']}")
         if q["answer"]:
             out(f"    answer: {q['answer']}")
-        if q["follow_up"]:
-            out(f"    follow-up: {q['follow_up']['question']}")
-            out(f"    follow-up answer: {q['follow_up']['answer']}")
         for p in q["key_points"]:
             cites = [c["segment_ids"] for c in p["cites"]]
             out(f"    [{p['result']}] {p['text']} (lines {cites})")
             for quote in p["quotes"]:
                 out(f'        quote: "{quote}"')
-    out(f"strongest: {[c['concept'] for c in s['strongest']]}")
-    out(f"revise next: {[(c['concept'], c['segment_ids']) for c in s['revise_next']]}")
+        for w in q["wrong"]:
+            out(f'    WRONG: "{w["quote"]}" -- {w["why"]}')
+            out(f"        correct: {w['correct']}")
+            cites = [(c["segment_id"], c["start_ms"]) for c in w["cites"]]
+            out(f"        cites (line, ms): {cites}")
+        for line in q["improve"]:
+            out(f"    improve: {line}")
+    out(f"strong: {[c['concept'] for c in s['strong']]}")
+    out(f"weak: {[c['concept'] for c in s['weak']]}")
+    out(f"missing: {[(c['concept'], c['key_points']) for c in s['missing']]}")
+    out(f"wrong: {[(w['question'] + 1, w['quote']) for w in s['wrong']]}")
+    out("focus next: " + str([(c["concept"], c["score_pct"],
+        [x["segment_id"] for x in c["lines"]]) for c in s["focus_next"]]))  # fmt: skip
     out(f"scoring: {report['scoring']}")
     out(f"plan: {report['plan']}")
 
@@ -256,12 +282,11 @@ def main() -> int:
         with connect(f"ws://127.0.0.1:{args.port}/ws/session") as ws:
             ws.send(json.dumps({**START, "interview_id": iid}))
             out(f"interviewer: {''.join(m.get('delta', '') for m in until_idle(ws))}")
-            judge_calls = play(ws, questions)
+            play(ws, questions)
         scored = wait_for(http, iid, ("scored", "score_failed"))
         out(f"scoring: {scored['state']} {scored['error'] or ''}")
         if scored["state"] == "scored":
             print_report(http.get(f"/api/interviews/{iid}/report").json())
-        out(f"judge requests sent by this script's answers: {judge_calls}")
     finally:
         server.terminate()
         server.wait(timeout=30)

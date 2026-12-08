@@ -109,14 +109,15 @@ min_text_interval_ms after the last accepted one, or sent while the user is
 speaking (turn.state listening).
 
 v0.14 is the MOCK INTERVIEW session (INTERVIEW API, contracts.md section 7).
-session.start gains `interview_id`: the session then runs that interview
-(the agent speaks first, in English). Refused with INTERVIEW_NOT_FOUND
-(unknown, or someone else's) or INTERVIEW_NOT_STARTABLE (not 'planned', or
-this server cannot run it). The client may send interview.command
-(repeat, skip, hint, end, finish_answer); the server sends interview.started,
-interview.phase, interview.question, interview.follow_up, interview.hint and
-interview.ended, beside the usual turn messages. A normal session is
-unchanged.
+session.start gains `interview_id`: the session then runs that interview,
+always push-to-talk (or typed), one question at a time (the agent speaks
+first, in English). Refused with INTERVIEW_NOT_FOUND (unknown, or someone
+else's) or INTERVIEW_NOT_STARTABLE (not 'planned', or this server cannot run
+it). Every press or typed text is ADDED to the current answer. The client
+sends interview.command (next, redo, repeat, hint, skip, end); the server
+sends interview.question, interview.answer, interview.hint and
+interview.ended, beside the usual turn messages. Nothing advances on its
+own. A normal session is unchanged.
 
 Pydantic models are used because they validate incoming JSON for us: if the
 client sends the wrong shape, constructing the model raises instead of letting
@@ -205,8 +206,8 @@ class SessionStart(BaseModel):
     # Anything else fails validation too: BAD_MESSAGE, like an unknown mode.
     reply_language: ReplyLanguage = "any"
     audio: AudioParams
-    # v0.14: run this mock interview (INTERVIEW API). The reply language is
-    # then English, whatever reply_language says.
+    # v0.14: run this mock interview (INTERVIEW API). The mode is then "ptt"
+    # and the reply language English, whatever mode and reply_language say.
     interview_id: str | None = None
 
 
@@ -241,12 +242,11 @@ class UserText(BaseModel):
 
 
 class InterviewCommand(BaseModel):
-    """v0.14, an interview session only: a button or a typed command.
-    finish_answer ends the student's open answer at once; the others act
-    exactly as if the student had said the command."""
+    """v0.14, an interview session only: one of the interview's buttons.
+    What each does: interviews/flow.py."""
 
     type: Literal["interview.command"]
-    command: Literal["repeat", "skip", "hint", "end", "finish_answer"]
+    command: Literal["next", "redo", "repeat", "hint", "skip", "end"]
 
 
 class FlushAck(BaseModel):
@@ -426,30 +426,14 @@ def agent_done(turn_id: str, text: str) -> dict:
 # --- v0.14: the mock interview's events (plain dicts: server -> client only) ---
 
 
-def interview_started(total: int) -> dict:
-    """The session runs an interview of `total` questions."""
-    return {"type": "interview.started", "total": total}
+def interview_question(index: int, total: int, text: str) -> dict:
+    """The question now open (0-based `index`)."""
+    return {"type": "interview.question", "index": index, "total": total, "text": text}
 
 
-def interview_phase(phase: str) -> dict:
-    """greeting, question, follow_up or closing."""
-    return {"type": "interview.phase", "phase": phase}
-
-
-def interview_question(index: int, total: int, text: str, repeat: bool) -> dict:
-    """The question now asked (0-based `index`); `repeat` when said again."""
-    return {
-        "type": "interview.question",
-        "index": index,
-        "total": total,
-        "text": text,
-        "repeat": repeat,
-    }
-
-
-def interview_follow_up(index: int, text: str) -> dict:
-    """The one follow-up of question `index`."""
-    return {"type": "interview.follow_up", "index": index, "text": text}
+def interview_answer(index: int, text: str) -> dict:
+    """The whole answer to question `index` so far ("" after redo)."""
+    return {"type": "interview.answer", "index": index, "text": text}
 
 
 def interview_hint(index: int, text: str) -> dict:

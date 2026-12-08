@@ -135,10 +135,23 @@ class InterviewJobs:
         answers = await self._store.answers(interview_id)
         lectures = await self._store.lectures(interview_id)
         settings = json.loads(interview["settings_json"])
+        # Each lecture's lines, in the interview's lecture order (L1, L2...):
+        # the scoring prompt shows the ones key points cite; the report
+        # turns their start_ms into times.
+        lines = {
+            lec["lecture_id"]: await self._store.lecture_lines(lec["lecture_id"])
+            for lec in lectures
+        }
         caller = ModelCaller(self._llm, self._pacer)
         try:
             results, corrections = await scoring.score(
-                caller, questions, answers, settings["answer_language"], asyncio.Event()
+                caller,
+                questions,
+                answers,
+                settings["answer_language"],
+                lines,
+                self._cfg,
+                asyncio.Event(),
             )
             built, scores = report.build(
                 interview,
@@ -148,6 +161,7 @@ class InterviewJobs:
                 results,
                 corrections,
                 caller.calls,
+                lines,
                 self._cfg,
             )
         except (StepFailed, Cancelled) as exc:

@@ -194,6 +194,29 @@ def test_end_then_scoring_then_the_report_and_its_download(tmp_path) -> None:
     assert listed[0]["lectures"] == ["Newton"] and listed[0]["question_count"] == 2
 
 
+def test_a_report_from_an_earlier_version_is_refused_clearly(tmp_path) -> None:
+    app, client, _ = setup(tmp_path)
+    interview_id = planned(client)
+    # A version 1 report, as stored before report version 2 (its summary has
+    # "strongest" and "revise_next", no "focus_next"): written straight in.
+    old = {"version": 1, "summary": {"overall_pct": 50.0, "strongest": []}}
+    app.state.db.submit(
+        "test_old_report",
+        [
+            (
+                "UPDATE interviews SET state = 'scored', report_json = :r "
+                "WHERE id = :id",
+                {"id": interview_id, "r": json.dumps(old)},
+            )
+        ],
+    ).result(timeout=5)
+    for route in ("report", "report.md"):
+        got = client.get(f"/api/interviews/{interview_id}/{route}", headers=H)
+        assert got.status_code == 409  # never a 500
+        assert got.json()["code"] == "INTERVIEW_REPORT_OUTDATED"
+        assert "made by an earlier version" in got.json()["message"]
+
+
 def test_a_failed_scoring_can_be_retried(tmp_path) -> None:
     app, client, _ = setup(tmp_path, replies=[PLAN, "bad", "still bad", SCORES])
     interview_id = planned(client)

@@ -54,7 +54,7 @@ Only the PR that changes this file bumps the version.
 | v0.11 | Sign-in. No new socket message or field. The `/ws/session` handshake is refused (HTTP 403) without an allowed `Origin` and a valid `vaani_session` cookie; `/auth/google`, `/auth/me`, `/auth/logout` HTTP routes; `AUTH_*` error codes (HTTP only) | 2.9 |
 | v0.12 | Served personas. No new message or field. A server may serve only some personas (`served_personas`); a known persona it does not serve gets `PERSONA_NOT_SERVED` instead of `session.started` | 2.1, 2.3 |
 | v0.13 | Text input (sign input). `user.text`: a finished typed or signed message, answered like a spoken turn (no VAD or ASR); barges in like speech; `BAD_MESSAGE` when empty, too long, too soon, or sent while the user is speaking | 2.3, 2.10 |
-| v0.14 | Mock interview session. `session.start.interview_id`; `interview.command`; `interview.started`, `interview.phase`, `interview.question`, `interview.follow_up`, `interview.hint`, `interview.ended`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_NOT_STARTABLE`. The agent may open a turn itself (`turn.state thinking` straight from `idle`) in an interview session only. A session without `interview_id` is unchanged | 2.3, 2.11 |
+| v0.14 | Mock interview session, one question at a time (rewritten in place on 2026-12-09, before it shipped). `session.start.interview_id` (always push-to-talk); `interview.command` (`next`, `redo`, `repeat`, `hint`, `skip`, `end`); `interview.question`, `interview.answer`, `interview.hint`, `interview.ended`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_NOT_STARTABLE`. The agent may open a turn itself (`turn.state thinking` from `idle`, or from `cancelling` after a button cut its speech) in an interview session only. A session without `interview_id` is unchanged | 2.3, 2.11 |
 
 ### 2.1 Client → Server: Audio Frames (Agreed / Client Implemented)
 
@@ -114,12 +114,12 @@ Control messages use JSON text frames (not binary).
 
 | Type             | Payload                                                   | When                                             |
 |------------------|-----------------------------------------------------------|--------------------------------------------------|
-| `session.start`  | `{ "type": "session.start", "persona": "default", "mode": "vad", "reply_language": "any", "audio": { "sample_rate": 16000, "channels": 1, "frame_ms": 20 } }` | After WebSocket connects. `mode` (v0.9) is optional: `"vad"` (hands-free, the default) or `"ptt"` (push-to-talk, §2.8). `reply_language` (v0.10) is optional: `"any"` (the reply follows the user's language, the default), `"en"` or `"hi"` (every reply in that language, §2.5). Both are fixed for the whole session. `interview_id` (v0.14) is optional: run that mock interview (§2.11) |
+| `session.start`  | `{ "type": "session.start", "persona": "default", "mode": "vad", "reply_language": "any", "audio": { "sample_rate": 16000, "channels": 1, "frame_ms": 20 } }` | After WebSocket connects. `mode` (v0.9) is optional: `"vad"` (hands-free, the default) or `"ptt"` (push-to-talk, §2.8). `reply_language` (v0.10) is optional: `"any"` (the reply follows the user's language, the default), `"en"` or `"hi"` (every reply in that language, §2.5). Both are fixed for the whole session. `interview_id` (v0.14) is optional: run that mock interview (§2.11), always push-to-talk |
 | `session.end`    | `{ "type": "session.end" }`                               | User ends conversation                           |
 | `ptt.start`      | `{ "type": "ptt.start" }`                                 | v0.9, `ptt` sessions only: the user pressed speak (§2.8) |
 | `ptt.end`        | `{ "type": "ptt.end" }`                                   | v0.9, `ptt` sessions only: the user pressed stop, sent after the press's last audio frame (§2.8) |
 | `user.text`      | `{ "type": "user.text", "text": "<string>" }`             | v0.13, either mode: a finished typed message, answered as a turn (§2.10) |
-| `interview.command` | `{ "type": "interview.command", "command": "repeat" \| "skip" \| "hint" \| "end" \| "finish_answer" }` | v0.14, an interview session only (§2.11): a button or typed command |
+| `interview.command` | `{ "type": "interview.command", "command": "next" \| "redo" \| "repeat" \| "hint" \| "skip" \| "end" }` | v0.14, an interview session only (§2.11): one of the interview's buttons |
 | `flush.ack`      | `{ "type": "flush.ack", "turn_id": "<string>", "client_ts": <number> }` | As soon as the flushed turn's audio has stopped. `client_ts` is the browser's `performance.now()`; the server logs it but never subtracts it from its own clock. v0.7: by then a newer turn is usually current (a barge-in opens one at once); ack the flushed `turn_id` anyway |
 
 `dev.flush` was removed in v0.7: barge-in replaced it. It now gets
@@ -474,74 +474,81 @@ With `[llm]` off it gets `LLM_FAILED` (`no language model`); before `session.sta
 ### 2.11 Mock interview session — SHARED PROTOCOL v0.14 (Implemented: backend feat/mock-interview; frontend pending)
 
 The interview itself (INTERVIEW API, section 7, plans it and scores it). It runs on the same
-socket and pipeline as a conversation: hands-free (`vad`) or push-to-talk, voice or typed
-(`user.text`), with barge-in. Everything in §2.4 to §2.10 still applies; this section lists
-only what differs.
+socket and pipeline as a conversation, **one question at a time, and only the student moves
+on**: the student answers in pieces (push-to-talk presses, or typed `user.text`), each piece
+is ADDED to the current answer, and a button moves on. Nothing advances on its own: no
+follow-up questions, no silence nudge, no spoken commands. Everything in §2.4 to §2.10 still
+applies; this section lists only what differs.
 
 **Starting.** `session.start` with `"interview_id": "<id from POST /api/interviews>"`. The
 interview must be the signed-in account's own (with `[auth] enabled = false`, every request
 is `local`) and `planned`, else `INTERVIEW_NOT_FOUND` / `INTERVIEW_NOT_STARTABLE` and no
-session starts. On success it becomes `live` (GET `/api/interviews/{id}`), `session.started`
-comes as usual with `reply_language: "en"` (**the interviewer speaks English in v1**, whatever
-the student answers in), and then **the agent speaks first**: `turn.state thinking` with a new
-`turn_id` straight from `idle` (legal only in an interview session), `interview.started`,
-`interview.phase greeting`, the greeting as `agent.text` (and audio), `interview.phase question`,
-`interview.question`, the question as `agent.text`, `agent.done`, `turn.state idle`.
+session starts. On success it becomes `live` (GET `/api/interviews/{id}`), and
+`session.started` comes as usual with **`mode: "ptt"`** (an interview is always push-to-talk,
+§2.8, or typed, whatever `mode` asked for; there is no hands-free mode) and
+**`reply_language: "en"`** (the interviewer speaks English in v1, whatever the student answers
+in). Then **the agent speaks first**: `turn.state thinking` with a new `turn_id` straight
+from `idle` (legal only in an interview session), `interview.question` for question 0 (it is
+open from now: a press during the greeting already answers it), the greeting and the question
+as `agent.text` (and audio), `agent.done`, `turn.state idle`.
 
 **Server → client events** (alongside the usual turn messages; none carries a `turn_id`):
 
 | Type | Payload | When |
 |---|---|---|
-| `interview.started` | `{ "type": "interview.started", "total": 6 }` | Once, first |
-| `interview.phase` | `{ "type": "interview.phase", "phase": "greeting" \| "question" \| "follow_up" \| "closing" }` | On entering each phase |
-| `interview.question` | `{ "type": "interview.question", "index": 0, "total": 6, "text": "...", "repeat": false }` | A question is asked (`index` 0-based); again with `repeat: true` after "repeat" |
-| `interview.follow_up` | `{ "type": "interview.follow_up", "index": 0, "text": "..." }` | The one follow-up of question `index` (and again after "repeat" while it is open) |
+| `interview.question` | `{ "type": "interview.question", "index": 0, "total": 6, "text": "..." }` | A question opens (`index` 0-based), before it is spoken |
+| `interview.answer` | `{ "type": "interview.answer", "index": 0, "text": "..." }` | After every piece: the WHOLE answer so far. After `redo`: `"text": ""` |
 | `interview.hint` | `{ "type": "interview.hint", "index": 0, "text": "..." }` | A hint was given. It caps that question at 50% (`[interview] hint_cap`) |
 | `interview.ended` | `{ "type": "interview.ended", "reason": "completed" \| "student_ended" \| "asr_cap", "answered": 3, "total": 6 }` | The interview is over; scoring has started (poll `GET /api/interviews/{id}`) |
 
 The interviewer's own words arrive as `agent.text` / `agent.done` (and audio), exactly as a
 reply; show them as the interviewer's lines. After `interview.ended` the socket stays open but
-nothing more is answered: send `session.end`.
+nothing more is recorded and buttons do nothing: send `session.end`.
 
-**What the student can do.** Answer (speak or `user.text`), or a command, spoken, typed or as
-`interview.command`:
+**Answering.** Each push-to-talk press (`ptt.start` … `ptt.end`, at most `[endpoint]
+max_utterance_ms`, 30 s) is transcribed when it ends and added to the current answer;
+`user.text` is added the same way. Either way: `turn.state listening`, `thinking`,
+`transcript.final`, `interview.answer`, `idle`. The interviewer says nothing to a piece. A
+piece blocked by the guardrail gets `INPUT_REJECTED` and is not added. A press whose
+transcription fails (`ASR_FAILED`) adds nothing. `user.text` sent while a press is still being
+transcribed is `BAD_MESSAGE` ("your last answer is still being transcribed: send it in a
+moment"). English answers (`answer_language` `en`) cost one forced-English speech-to-text
+request per press; Hindi and Hinglish use the recogniser's own language pick.
 
-| Command | Spoken / typed (whole utterance, at most 6 words; `[interview.phrases]`) | Effect |
-|---|---|---|
-| `repeat` | "repeat", "say that again", "phir se", "दोबारा" ... | The question (or open follow-up) again |
-| `skip` | "skip", "next question", "agla sawal" ... | Skipped (0 points), next question |
-| `hint` | "hint", "give me a hint" ... | `interview.hint`; the question is capped at 50% |
-| — | "I don't know", "pata nahi", "मुझे नहीं पता" ... | Recorded as not known (0 points), next question (no control message) |
-| `end` | "end interview", "end the interview" ... | Goodbye, `interview.ended` reason `student_ended` |
-| `finish_answer` | (control message only) | Ends the spoken answer at once instead of waiting for the silence below; in push-to-talk, like `ptt.end` |
+**Buttons** (`interview.command`):
 
-An `interview.command` other than `finish_answer` is handled exactly like `user.text` of that
-command (so `transcript.final` shows it, and §2.10's refusals apply: not while the student is
-speaking, not within `min_text_interval_ms` of the last one). `interview.command` outside an
-interview session, or with another `command`, is `BAD_MESSAGE`. A sentence that merely
-contains a command word ("I'd skip the cache") is an answer. A trailing "done" ("... that's
-it, done") ends nothing early but is removed from the answer.
+| `command` | Effect |
+|---|---|
+| `next` | With an answer: the next question is opened and spoken. With an empty answer: exactly as `skip` |
+| `skip` | The question is skipped (0 points); a partial answer is cleared. Then the next question |
+| `redo` | The answer is cleared: `interview.answer` with `""`. Nothing is spoken |
+| `repeat` | The question is spoken again (no new `interview.question`) |
+| `hint` | `interview.hint`, and the hint is spoken; the question is capped at 50%. A question with no stored hint: a spoken line saying so, no `interview.hint`, no cap |
+| `end` | The closing line, then `interview.ended` `student_ended` |
 
-**Answers.** After the first answer to a question the interviewer says "Okay." at once, while
-one model request (at most `[interview] judge_timeout_s`, 4 s) decides whether to ask ONE
-follow-up; then the follow-up (`interview.phase follow_up`, `interview.follow_up`) or the next
-question. The interviewer never reveals the key points or the model answer. Speaking over the
-interviewer is a barge-in (§2.7): while it is still deciding ("Okay."), the new words are added
-to the same answer and judged again; once the follow-up or next question has started, they
-answer that. An answer blocked by the guardrail gets `INPUT_REJECTED` and is not kept.
+`next` or `skip` on the last question ends the interview: `completed`. Each button runs as a
+turn the agent opens (`turn.state thinking`, its lines, `idle`; for `redo` just `thinking`,
+`idle`), depending on what is happening when it arrives:
 
-**End of turn.** A student pauses to think: an answer ends after **3000 ms** of silence
-(`[interview] end_of_turn_silence_ms`; a conversation keeps 700 ms), or at once with
-`finish_answer`. An answer may run 120 s. After a question or follow-up, 20 s with no speech
-(`silence_nudge_s`) gets ONE spoken nudge ("Take your time...") as an agent-opened turn
-(`turn.state thinking` from `idle`); nothing is ever skipped automatically.
+- **idle**: at once.
+- **The interviewer is speaking** (or about to): its speech is cut first, exactly as a
+  barge-in cuts a reply (§2.7: `audio.flush` first, `turn.state cancelling`), then the
+  button's turn goes `cancelling` → `thinking` (legal in an interview session only).
+- **A press is still being transcribed**: the button waits, and runs right after that piece
+  is added, so "next" pressed right after releasing push-to-talk keeps the press's words. A
+  second button while one waits is `BAD_MESSAGE`.
+- **Push-to-talk is held** (`listening`): `BAD_MESSAGE` ("release push-to-talk first").
+
+`interview.command` outside an interview session, or with another `command`, is
+`BAD_MESSAGE`. The interviewer never reveals the key points or the model answer.
 
 **Ending.** `interview.ended` reasons: `completed` (after the last question), `student_ended`
-(the end command, or `POST /api/interviews/{id}/end` while live), `asr_cap` (this server's
+(the `end` button, or `POST /api/interviews/{id}/end` while live), `asr_cap` (this server's
 speech-to-text request cap ran out: the interview stops, says so, and scores what was
-answered; no `ASR_FAILED` is sent for that turn). A socket that closes mid-interview ends it
+answered; no `ASR_FAILED` is sent for that press). A socket that closes mid-interview ends it
 as `disconnect` (no message: the socket is gone). There is no resume. Every answer is stored
-as it is given, so each ending is scored.
+each time it changes, so each ending is scored with every answer given so far, including a
+partial answer to the open question.
 
 ---
 
@@ -914,7 +921,7 @@ and one recorded before v6 (no owner), answer exactly like one that does not exi
 
 ---
 
-## 7. Mock interview API — INTERVIEW API v0.1 (Implemented: feat/mock-interview, HTTP part)
+## 7. Mock interview API — INTERVIEW API v0.2 (Implemented: feat/mock-interview)
 
 A student picks one or more of their own analysed lectures (section 5) and is interviewed
 on exactly what those lectures taught, then gets a scored report. Served by the backend
@@ -933,7 +940,7 @@ INTERVIEW_NOT_FOUND`); someone else's lecture, like a lecture that does not exis
 Errors use the shared shape `{ "type": "error", "code": "...", "message": "..." }`;
 `message` is written for the student.
 
-**Language.** The interviewer, the questions, hints and key points are English in v0.1.
+**Language.** The interviewer, the questions, hints and key points are English.
 `answer_language` (`en`, `hi`, `hinglish`) is the language the student will answer in: it
 changes speech recognition and scoring only, and is never penalised.
 
@@ -949,7 +956,7 @@ changes speech recognition and scoring only, and is never penalised.
 | `scored` | The report is ready | `GET .../report` |
 | `score_failed` | The scoring request failed; `error` says why | Offer "Score again" (`POST .../score`) |
 
-`end_reason`: `completed` (after the last question), `student_ended` (the end command, or
+`end_reason`: `completed` (after the last question), `student_ended` (the `end` button, or
 `POST .../end`), `disconnect` (the socket closed mid-interview), `asr_cap` (the server's
 speech-to-text request cap ran out), `server_restart` (the server restarted during a live
 session). Every one is scored with what was answered. A server restart also turns `planning` into `plan_failed`
@@ -966,7 +973,7 @@ session). Every one is scored with what was answered. A server restart also turn
 | `GET /api/interviews/{id}` | the cookie | `200 interview` | `404` |
 | `POST /api/interviews/{id}/end` | no body | `202 { "state": "scoring" }`; a live session also gets `interview.ended` (`student_ended`) and answers nothing more | `404`; `409 INTERVIEW_CONFLICT` unless `planned` or `live` |
 | `POST /api/interviews/{id}/score` | no body | `202 { "state": "scoring" }` | `404`; `409 INTERVIEW_CONFLICT` unless `score_failed` |
-| `GET /api/interviews/{id}/report` | the cookie | `200 report` | `404`; `409 INTERVIEW_NOT_READY` (not scored yet); `409 INTERVIEW_SCORE_FAILED` |
+| `GET /api/interviews/{id}/report` | the cookie | `200 report` | `404`; `409 INTERVIEW_NOT_READY` (not scored yet); `409 INTERVIEW_SCORE_FAILED`; `409 INTERVIEW_REPORT_OUTDATED` (made by an earlier report version: the message says so) |
 | `GET /api/interviews/{id}/report.md` | the cookie | `200 text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="interview-2026-12-08-1a2b3c4d.md"` (ASCII) | as `.../report` |
 
 **Selectable lectures.** `selectable` is true only for a lecture whose analysis finished with
@@ -1026,32 +1033,43 @@ when none) and `key_points: [ { "text", "cites": [ { "lecture_id", "segment_ids"
 (null until scored), "created_at", "ended_at", "question_count", "lectures": ["<title>",
 ...] }`.
 
-### 7.3 The report (version 1)
+### 7.3 The report (version 2)
 
-Everything numeric is computed in code; the model only judges each key point covered,
-partly or missed, quoting the student's words, and a quote not found in what the student
-said turns that point to missed.
+Everything numeric, and every verdict, is computed in code. The model only judges meaning and
+writes short text: each key point covered, partly or missed, quoting the student's words; the
+wrong statements, each quoting the student, saying why and giving the correct version with the
+lecture lines that teach it; and one or two lines on how to improve. Code checks all of it
+(below) before anything reaches the report.
 
 ```json
-{ "version": 1, "interview_id": "1a2b...", "mode": "multi", "input": "voice",
+{ "version": 2, "interview_id": "1a2b...", "mode": "multi", "input": "voice",
   "settings": { ... }, "end_reason": "student_ended",
   "lectures": [ { "lecture_id", "title" } ],
   "summary": {
     "overall_pct": 62.5, "counted": 8, "total": 10,
-    "answered": 6, "skipped": 1, "dont_know": 1, "not_answered": 1, "not_asked": 1,
+    "answered": 6, "skipped": 2, "not_answered": 1, "not_asked": 1,
     "unscored": 0, "hints_used": 2,
     "per_lecture": [ { "lecture_id", "title", "questions": 5, "score_pct": 70.0 } ],
-    "strongest": [ { "concept", "title", "topic", "score_pct" } ],
-    "weakest": [ { "concept", "title", "topic", "score_pct" } ],
-    "revise_next": [ { "concept", "lecture_id", "title", "topic", "score_pct", "segment_ids" } ] },
+    "strong": [ { "concept", "lecture_id", "title", "topic", "score_pct" } ],
+    "weak": [ { "concept", "lecture_id", "title", "topic", "score_pct" } ],
+    "missing": [ { "concept", "lecture_id", "title", "topic", "score_pct",
+                   "key_points": ["<a key point the answer missed>"] } ],
+    "wrong": [ { "question": 2, "quote", "why", "correct",
+                 "cites": [ { "lecture_id", "title", "segment_id", "start_ms" } ] } ],
+    "focus_next": [ { "concept", "lecture_id", "title", "topic", "score_pct",
+                      "key_points": ["<a key point to study>"],
+                      "lines": [ { "segment_id": 4012, "start_ms": 725000 } ] } ] },
   "questions": [ {
     "index": 0, "text", "type", "difficulty",
     "sources": [ { "lecture_id", "title", "topic_idx", "topic", "concept_idx", "concept" } ],
-    "status": "answered", "answer": "<what the student said or typed>",
-    "follow_up": { "question": "...", "answer": "..." },
+    "status": "answered", "answer": "<every piece the student said or typed, joined>",
     "hint_used": true, "repeats": 0,
+    "verdict": "partly correct",
     "key_points": [ { "text", "result": "covered", "quotes": ["..."],
                       "cites": [ { "lecture_id", "title", "segment_ids" } ] } ],
+    "wrong": [ { "quote", "why", "correct",
+                 "cites": [ { "lecture_id", "title", "segment_id", "start_ms" } ] } ],
+    "improve": ["<one or two short lines>"],
     "score": 0.5, "score_pct": 50.0, "capped_by_hint": true, "counted": true } ],
   "scoring": { "llm_calls": 1, "corrections": { "quote not found -> missed": 1 } },
   "plan": { "requested": 10, "target": 10, "cross_target": 2, "kept": 9,
@@ -1061,28 +1079,48 @@ said turns that point to missed.
 ```
 
 - **Per question**: `score` = (covered 1 + partly 0.5 + missed 0) / number of key points.
-  A hint caps it at `[interview] hint_cap` (0.5; `capped_by_hint` true when that lowered
-  it). The answer and its one follow-up answer are scored together, with no penalty.
-  `status`: `answered`, `skipped` and `dont_know` (both score 0) are counted;
-  `not_answered` (asked, the interview ended before an answer) counts as 0 when the student
-  ended it (`end_reason` `student_ended`), and is listed with `score: null`, not counted,
-  for any other ending; `not_asked` is never counted. An `answered` question the scorer said nothing usable about is
-  `counted: false`, `score: null` and adds to `unscored`. `result` is null on a question
-  that was not scored.
+  A hint caps it at `[interview] hint_cap` (0.5; `capped_by_hint` true when that lowered it).
+  Wrong statements do not change the score; they change the verdict.
+  `status`: `answered` and `skipped` (scores 0) are counted; `not_answered` (asked, the
+  interview ended before an answer) counts as 0 when the student ended it (`end_reason`
+  `student_ended`), and is listed with `score: null`, not counted, for any other ending;
+  `not_asked` is never counted. An `answered` question the scorer said nothing usable about
+  is `counted: false`, `score: null`, `verdict: null` and adds to `unscored`. `result` is
+  null on a question that was not scored.
+- **Verdict** (from the score BEFORE the hint cap, so a hint never makes a right answer look
+  wrong): `correct` at or above `[interview] strong_at` (0.75) with no wrong statement;
+  `incorrect` below `revise_below` (0.5); `partly correct` in between, or a high score with a
+  wrong statement; `not answered` for every status but `answered`.
 - **Summary**: `overall_pct` = mean `score` of the counted questions × 100 (null when none);
   `per_lecture`: the same over the questions drawing on that lecture (a cross-lecture
-  question counts for both). `strongest`: concepts at or above `[interview] strong_at`
-  (0.75), best first. `weakest` and `revise_next`: below `revise_below` (0.5), worst first;
-  `revise_next` adds the lecture and `segment_ids` where it was taught.
+  question counts for both). Per concept: the mean score of the counted questions drawing on
+  it. `strong`: at or above `strong_at`, best first. `weak`: below `revise_below`, worst
+  first. `missing`: the key points answered questions missed, grouped by concept. `wrong`:
+  every kept wrong statement, with its question. `focus_next`: the weak concepts and every
+  concept with a key point to study, lowest score first. Its `key_points` are the ones an
+  answer missed plus ALL the key points of a question that was skipped (or, in rows from
+  before the buttons, "I don't know"), or left unanswered when the student ended it; its
+  `lines` (segment id and `start_ms` in the recording; `start_ms` null if the lecture was
+  deleted) say where they were taught.
 - **Model answer outline**: the `key_points` themselves (what the lecture taught), with
   `cites` saying where. No extra model text.
+- **Citations.** A wrong statement may cite only the lecture lines its own question's key
+  points cite (shown to the model with their text); those were checked at planning to belong
+  to the question's own lecture and topic.
 - **`scoring.corrections`** (reason → count): `quote not found -> missed`, `no result for a
-  key point -> missed`, `malformed result -> missed`, `question not scored`.
+  key point -> missed`, `malformed result -> missed`, `question not scored`,
+  `wrong-statement quote not found -> dropped` (the student never said it), `malformed wrong
+  statement -> dropped`, `citation outside the question's lines -> dropped` (the statement
+  stays, without that cite).
 - **`plan.dropped`** (reason → count): the planner questions code refused: `malformed`,
   `unknown type or difficulty`, `bad sources`, `unknown lecture, topic or concept`,
   `concept not taught`, `difficulty not asked for`, `key point count`, `key point with no
   segment ids`, `segment outside its topic`, `cross question not grounded in both
   lectures`, `duplicate concept`, `over the cross-lecture cap`.
+- **Version 1** reports (before 2026-12-09) are never served: both report routes answer
+  `409 INTERVIEW_REPORT_OUTDATED` ("This report was made by an earlier version of Vaani and
+  can no longer be shown. ..."). `POST .../score` is only for `score_failed`, so an old
+  report is not rebuilt.
 
 **PDF.** No PDF route: as for the lecture report (section 5), the page renders the report
 JSON in a print view and the browser saves it as PDF.
@@ -1124,3 +1162,4 @@ JSON in a print view and the browser saves it as PDF.
 | 2026-12-08 | Aryan   | LECTURE API v0.9 (feat/topic-completion), schema v9 (`lectures.completion`, `lectures.finished_at`, `lecture_topics.completed`). `POST .../finish` takes an optional `{ completed_topics }`; new `POST .../completion` (`{ completed_topics }` or `{ skip: true }`, 409 when not waiting); without an answer the analysis waits at most `[lecture] completion_wait_s` (300 s) and then runs with every topic not completed. `GET` adds `completion` and `topics[*].completed`. Report (still version 3): optional `completion`, and per study-notes topic `completed` and `important_for_interviews`; a completed topic gets beyond questions on the whole topic and the interview list, a not-completed or discovered one taught questions only; a completed topic's `planned_for_later` becomes `not_covered` (typed expectations) or an interview entry (inferred). Request budget unchanged. SHARED PROTOCOL version unchanged |
 | 2026-12-08 | Aryan   | INTERVIEW API v0.1 (feat/mock-interview, HTTP part), schema v10 (`interviews`, `interview_lectures`, `interview_questions`, `interview_answers`): section 7. `GET /api/interviews/lectures` (selectable lectures with a reason), `POST /api/interviews` (202, planned in the background by one analysis-model request), `GET /api/interviews`, `GET /api/interviews/{id}` (hint and key points hidden until ended), `POST .../end`, `POST .../score`, `GET .../report`, `GET .../report.md`; states `planning`, `plan_failed`, `planned`, `live`, `scoring`, `scored`, `score_failed`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_BAD_REQUEST`, `INTERVIEW_TOO_LARGE`, `INTERVIEW_CONFLICT`, `INTERVIEW_NOT_READY`, `INTERVIEW_SCORE_FAILED`; report version 1, every number computed in code. The interview session on `/ws/session` (SHARED PROTOCOL v0.14) is not built yet. SHARED PROTOCOL version unchanged |
 | 2026-12-08 | Aryan   | Shared protocol v0.14 (feat/mock-interview, interviewer session): §2.11. `session.start.interview_id` (the agent then speaks first: `idle` → `thinking` in an interview session only; reply language English); `interview.command` (`repeat`, `skip`, `hint`, `end`, `finish_answer`); `interview.started`, `interview.phase`, `interview.question`, `interview.follow_up`, `interview.hint`, `interview.ended`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_NOT_STARTABLE`. Section 7 (INTERVIEW API, same v0.1, no route added): `live` reachable, end reasons `completed`, `disconnect`, `asr_cap`, `POST .../end` stops a live session, and an asked question left unanswered counts 0 when the student ended the interview. A session without `interview_id` is unchanged |
+| 2026-12-09 | Aryan   | Shared protocol v0.14 rewritten in place (never shipped; feat/mock-interview): §2.11 is one question at a time and push-to-talk or typed only. Removed `interview.started`, `interview.phase`, `interview.follow_up`, the `repeat` field of `interview.question`, `finish_answer`, spoken and typed commands, the live follow-up judge, the silence nudge and the interview's own 3000 ms end of turn. Added `interview.answer` (the whole answer after every piece) and the buttons `next`, `redo`; `cancelling` → `thinking` for a button that cuts the interviewer. INTERVIEW API v0.2: report version 2 (`verdict`, `wrong`, `improve` per question; `strong`, `weak`, `missing`, `wrong`, `focus_next` in the summary; `dont_know` and `follow_up` gone; three new correction reasons; `focus_next` lists the key points to study, skipped questions' included; `409 INTERVIEW_REPORT_OUTDATED` for a version 1 report on both report routes). No schema change |

@@ -41,7 +41,8 @@ checked (auth.handshake_refusal); a refused handshake is never accepted.
 
 Mock interview (v0.14): a session.start with interview_id runs that
 interview (interviews/interviewer.py open_setup: the signed-in owner's own,
-still 'planned'; it becomes 'live'). Its reply language is English. After
+still 'planned'; it becomes 'live'). It is always push-to-talk and its
+reply language is English, whatever session.start asked for. After
 session.started, the agent speaks first (pipeline.begin_interview).
 interview.command goes to the pipeline, in an interview session only.
 """
@@ -276,8 +277,9 @@ async def session_endpoint(websocket: WebSocket) -> None:
                 session = Session(
                     session_id=uuid.uuid4().hex,
                     persona=start.persona,
-                    mode=start.mode,
-                    # The interviewer speaks English in v1.
+                    # An interview is push-to-talk (or typed): each press is
+                    # one piece of the answer. The interviewer speaks English.
+                    mode="ptt" if interview else start.mode,
                     reply_language="en" if interview else start.reply_language,
                     owner_email=owner,
                     interview_id=interview.interview_id if interview else None,

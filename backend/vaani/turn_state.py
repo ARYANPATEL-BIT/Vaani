@@ -44,10 +44,15 @@ _LEGAL: dict[TurnState, set[TurnState]] = {
 }
 
 
-# The one extra move of an INTERVIEW session (TurnStateMachine(agent_opens=
-# True)): the agent opens a turn itself, idle -> thinking, to greet the
-# student or nudge them after a long silence. Never legal in talk.
-_AGENT_OPENS: dict[TurnState, set[TurnState]] = {TurnState.IDLE: {TurnState.THINKING}}
+# The extra moves of an INTERVIEW session (TurnStateMachine(agent_opens=
+# True)): the agent opens a turn itself, -> thinking, to greet the student or
+# to act on a button (next, repeat, hint...). From idle; or from cancelling,
+# when that button cut the interviewer's own speech first. Never legal in
+# talk.
+_AGENT_OPENS: dict[TurnState, set[TurnState]] = {
+    TurnState.IDLE: {TurnState.THINKING},
+    TurnState.CANCELLING: {TurnState.THINKING},
+}
 
 
 class IllegalTransition(Exception):

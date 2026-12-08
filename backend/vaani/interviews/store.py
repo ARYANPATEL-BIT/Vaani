@@ -201,17 +201,17 @@ class InterviewStore:
     async def save_answer(self, interview_id: str, idx: int, row: dict) -> None:
         """Insert or replace question `idx`'s answer row as it stands now
         (the interviewer writes it after every change, so an interview cut
-        short keeps what was said). `row`: status, answer_text,
-        follow_up_text, follow_up_answer, hint_used, repeats."""
+        short keeps what was said). `row`: status, answer_text, hint_used,
+        repeats. The follow-up columns of schema v10 are no longer written
+        (the interview asks no follow-up): they stay NULL."""
         await self._write(
             "interview_answer",
             [
                 (
                     "INSERT OR REPLACE INTO interview_answers (interview_id, "
-                    "question_idx, status, answer_text, follow_up_text, "
-                    "follow_up_answer, hint_used, repeats, updated_at) VALUES "
-                    "(:id, :idx, :status, :answer_text, :follow_up_text, "
-                    ":follow_up_answer, :hint_used, :repeats, :at)",
+                    "question_idx, status, answer_text, hint_used, repeats, "
+                    "updated_at) VALUES (:id, :idx, :status, :answer_text, "
+                    ":hint_used, :repeats, :at)",
                     {"id": interview_id, "idx": idx, "at": now_iso(), **row},
                 )
             ],
@@ -251,6 +251,16 @@ class InterviewStore:
         )
 
     # --- scoring ----------------------------------------------------------------
+
+    async def lecture_lines(self, lecture_id: str) -> dict[int, dict]:
+        """A lecture's lines: segment id -> {text, start_ms}. The scoring
+        prompt shows the lines a question's key points cite, and the report
+        turns start_ms into timestamps. A deleted lecture gives {}."""
+        rows = await self._read(
+            "SELECT id, text, start_ms FROM lecture_segments WHERE lecture_id = :id",
+            id=lecture_id,
+        )
+        return {r["id"]: {"text": r["text"], "start_ms": r["start_ms"]} for r in rows}
 
     async def rescore(self, interview_id: str) -> bool:
         """'score_failed' -> 'scoring'. True if this call moved it."""
