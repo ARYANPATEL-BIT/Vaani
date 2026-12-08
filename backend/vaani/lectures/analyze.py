@@ -111,14 +111,21 @@ def build_analysis_llm(settings: Settings, cap: RequestCap) -> LLMProvider:
 
 class Analyzer:
     def __init__(
-        self, store: LectureStore, cfg: LectureSettings, llm: LLMProvider | None
+        self,
+        store: LectureStore,
+        cfg: LectureSettings,
+        llm: LLMProvider | None,
+        pacer: Pacer | None = None,
     ) -> None:
         self._store = store
         self._cfg = cfg
         self._llm = llm  # None: [llm].enabled is false; model stages then fail
         # One pacer for the process: two lectures analysed at once still
-        # share the provider's requests-a-minute limit.
-        self._pacer = Pacer(cfg.analysis_min_interval_s)
+        # share the provider's requests-a-minute limit. app.py passes in the
+        # one it also gives the mock interview (planning and scoring use the
+        # same analysis model); a script that builds an Analyzer alone gets
+        # its own, as before.
+        self._pacer = pacer or Pacer(cfg.analysis_min_interval_s)
 
     async def run(self, lecture_id: str, cancel: asyncio.Event) -> None:
         """Analyse one lecture and store its report (status ready), or mark

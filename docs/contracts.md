@@ -838,6 +838,179 @@ and one recorded before v6 (no owner), answer exactly like one that does not exi
 
 ---
 
+## 7. Mock interview API — INTERVIEW API v0.1 (Implemented: feat/mock-interview, HTTP part)
+
+A student picks one or more of their own analysed lectures (section 5) and is interviewed
+on exactly what those lectures taught, then gets a scored report. Served by the backend
+(`backend/vaani/interviews/api.py`) under `/api/interviews`, only when `[interview]
+enabled`, `[lecture] enabled` and `[db] enabled` are all true.
+
+**Why its own version.** HTTP routes, versioned on their own like sections 4 to 6. The
+interview SESSION (the interviewer speaking and listening) will run on `/ws/session` as
+SHARED PROTOCOL v0.14; that part is not built yet and is not in this section. Until it is,
+an interview goes `planned` → (`POST .../end`) → `scoring` → `scored`.
+
+**Sign-in and owner-only**, exactly as section 5: the `vaani_session` cookie on every route
+(else `401 AUTH_REQUIRED`), an allowed `Origin` on every POST (else `403 AUTH_BAD_ORIGIN`).
+Someone else's interview answers exactly like one that does not exist (`404
+INTERVIEW_NOT_FOUND`); someone else's lecture, like a lecture that does not exist.
+Errors use the shared shape `{ "type": "error", "code": "...", "message": "..." }`;
+`message` is written for the student.
+
+**Language.** The interviewer, the questions, hints and key points are English in v0.1.
+`answer_language` (`en`, `hi`, `hinglish`) is the language the student will answer in: it
+changes speech recognition and scoring only, and is never penalised.
+
+### 7.1 States
+
+| `state` | Meaning | What the page does |
+|---|---|---|
+| `planning` | The planner request is running (one model request, at most 3 with retries; its duration is not measured yet) | Poll `GET /api/interviews/{id}` (every 2 s is plenty) |
+| `plan_failed` | Planning failed, or no question could be grounded; `error` says which | Show `error`; offer to create a new interview |
+| `planned` | Questions stored; the session has not started | Show the questions (text only); start, or end |
+| `live` | The session is running (v0.14, not built yet) | — |
+| `scoring` | Ended (`end_reason`); the answers are being scored (one request) | Poll |
+| `scored` | The report is ready | `GET .../report` |
+| `score_failed` | The scoring request failed; `error` says why | Offer "Score again" (`POST .../score`) |
+
+`end_reason`: `student_ended` (`POST .../end`), `server_restart` (the server restarted
+during a live session: what was answered is scored); `completed`, `disconnect` and
+`asr_cap` come with v0.14. A server restart also turns `planning` into `plan_failed`
+(`error`: `the server restarted while planning: create the interview again`) and scores
+`scoring` again.
+
+### 7.2 Routes
+
+| Route | Request | Success | Errors |
+|---|---|---|---|
+| `GET /api/interviews/lectures` | the cookie | `200 [ { "id", "title", "subject", "created_at", "selectable", "reason", "taught_concepts" } ]`, newest first | — |
+| `POST /api/interviews` | JSON, below | `202 { "id", "state": "planning" }` | `422 INTERVIEW_BAD_REQUEST`, `422 INTERVIEW_TOO_LARGE`, `422` (FastAPI's own) for a wrong type or enum |
+| `GET /api/interviews` | the cookie | `200 [ history item ]`, newest first | — |
+| `GET /api/interviews/{id}` | the cookie | `200 interview` | `404` |
+| `POST /api/interviews/{id}/end` | no body | `202 { "state": "scoring" }` | `404`; `409 INTERVIEW_CONFLICT` unless `planned` or `live` |
+| `POST /api/interviews/{id}/score` | no body | `202 { "state": "scoring" }` | `404`; `409 INTERVIEW_CONFLICT` unless `score_failed` |
+| `GET /api/interviews/{id}/report` | the cookie | `200 report` | `404`; `409 INTERVIEW_NOT_READY` (not scored yet); `409 INTERVIEW_SCORE_FAILED` |
+| `GET /api/interviews/{id}/report.md` | the cookie | `200 text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="interview-2026-12-08-1a2b3c4d.md"` (ASCII) | as `.../report` |
+
+**Selectable lectures.** `selectable` is true only for a lecture whose analysis finished with
+interview questions stored (LECTURE API v0.8 or later). Otherwise `reason` is one of
+`"needs re-analysis"` (analysed before v0.8), `"analysis failed"`, `"not analysed yet"`
+(recording or processing), `"nothing taught to ask about"` (no concept the assessment found
+covered). `taught_concepts`: how many concepts can be asked about (0 when not selectable).
+
+**Create.**
+
+```json
+POST /api/interviews
+{ "lecture_ids": ["8f1c...", "2b7a..."], "question_count": 10,
+  "difficulty": "mixed", "answer_language": "hinglish", "input": "voice" }
+```
+
+`lecture_ids`: 1 to `[interview] max_lectures` (8), no repeats, each the caller's own and
+selectable; one is `mode: "single"`, more is `"multi"`. `question_count`: `min_questions`
+to `max_questions` (5 to 15). `difficulty`: `easy`, `medium`, `hard` or `mixed` (default).
+`answer_language`: `en` (default), `hi`, `hinglish`. `input`: `voice` (default) or `text`.
+
+`422 INTERVIEW_BAD_REQUEST` messages: `A lecture is listed twice.`, `At most 8 lectures.`,
+`question_count must be 5 to 15.`, `No such lecture: <id>.`, `<title>: <reason>.` (not
+selectable). `422 INTERVIEW_TOO_LARGE`: the lectures are too much material for one planner
+request (`[interview] planner_max_tokens`): pick fewer lectures. Every refusal comes before
+any model request.
+
+**What gets asked.** Only concepts the lecture's assessment marked covered, each question on
+a different concept, every key point citing the lecture lines (segment ids, section 5's
+transcript) that teach it; in multi mode at most `max_cross_questions` (2) questions join
+concepts of two lectures. Questions come easy to hard. Each lecture's share is proportional
+to how many concepts it taught. There may be FEWER questions than asked for (never
+invented ones): `notice` then says `only <n> questions could be grounded`.
+
+**Interview** (`GET /api/interviews/{id}`):
+
+```json
+{ "id": "1a2b...", "state": "planned", "mode": "multi", "input": "voice",
+  "settings": { "question_count": 10, "difficulty": "mixed", "answer_language": "hinglish" },
+  "end_reason": null, "error": null, "notice": null, "score_pct": null,
+  "created_at": "...", "started_at": null, "ended_at": null, "scored_at": null,
+  "lectures": [ { "lecture_id": "8f1c...", "title": "Newton's laws", "quota": 6 } ],
+  "questions": [ { "index": 0, "type": "scenario", "difficulty": "easy",
+                   "text": "A bus brakes suddenly. Why do standing passengers lurch forward?",
+                   "sources": [ { "lecture_id": "8f1c...", "topic_idx": 0,
+                                  "topic": "Newton's first law", "concept_idx": 1,
+                                  "concept": "Inertia" } ] } ] }
+```
+
+`type`: `conceptual`, `mechanism`, `trade-off`, `scenario`, `debugging`. `difficulty`:
+`easy`, `medium`, `hard`. A cross-lecture question has two `sources`. **`hint` and
+`key_points` are left out until the interview has ended** (`scoring`, `scored`,
+`score_failed`): they are the answer. Then each question also has `hint` (a string, or null
+when none) and `key_points: [ { "text", "cites": [ { "lecture_id", "segment_ids" } ] } ]`.
+
+**History item:** `{ "id", "state", "mode", "input", "settings", "end_reason", "score_pct"
+(null until scored), "created_at", "ended_at", "question_count", "lectures": ["<title>",
+...] }`.
+
+### 7.3 The report (version 1)
+
+Everything numeric is computed in code; the model only judges each key point covered,
+partly or missed, quoting the student's words, and a quote not found in what the student
+said turns that point to missed.
+
+```json
+{ "version": 1, "interview_id": "1a2b...", "mode": "multi", "input": "voice",
+  "settings": { ... }, "end_reason": "student_ended",
+  "lectures": [ { "lecture_id", "title" } ],
+  "summary": {
+    "overall_pct": 62.5, "counted": 8, "total": 10,
+    "answered": 6, "skipped": 1, "dont_know": 1, "not_answered": 1, "not_asked": 1,
+    "unscored": 0, "hints_used": 2,
+    "per_lecture": [ { "lecture_id", "title", "questions": 5, "score_pct": 70.0 } ],
+    "strongest": [ { "concept", "title", "topic", "score_pct" } ],
+    "weakest": [ { "concept", "title", "topic", "score_pct" } ],
+    "revise_next": [ { "concept", "lecture_id", "title", "topic", "score_pct", "segment_ids" } ] },
+  "questions": [ {
+    "index": 0, "text", "type", "difficulty",
+    "sources": [ { "lecture_id", "title", "topic_idx", "topic", "concept_idx", "concept" } ],
+    "status": "answered", "answer": "<what the student said or typed>",
+    "follow_up": { "question": "...", "answer": "..." },
+    "hint_used": true, "repeats": 0,
+    "key_points": [ { "text", "result": "covered", "quotes": ["..."],
+                      "cites": [ { "lecture_id", "title", "segment_ids" } ] } ],
+    "score": 0.5, "score_pct": 50.0, "capped_by_hint": true, "counted": true } ],
+  "scoring": { "llm_calls": 1, "corrections": { "quote not found -> missed": 1 } },
+  "plan": { "requested": 10, "target": 10, "cross_target": 2, "kept": 9,
+            "dropped": { "segment outside its topic": 1 }, "unused_spares": 2,
+            "hints_removed": 0, "notice": "only 9 questions could be grounded",
+            "llm_calls": 1 } }
+```
+
+- **Per question**: `score` = (covered 1 + partly 0.5 + missed 0) / number of key points.
+  A hint caps it at `[interview] hint_cap` (0.5; `capped_by_hint` true when that lowered
+  it). The answer and its one follow-up answer are scored together, with no penalty.
+  `status`: `answered`, `skipped` and `dont_know` (both score 0) are counted;
+  `not_answered` (asked, the interview ended first) and `not_asked` are listed with
+  `score: null`, not counted. An `answered` question the scorer said nothing usable about is
+  `counted: false`, `score: null` and adds to `unscored`. `result` is null on a question
+  that was not scored.
+- **Summary**: `overall_pct` = mean `score` of the counted questions × 100 (null when none);
+  `per_lecture`: the same over the questions drawing on that lecture (a cross-lecture
+  question counts for both). `strongest`: concepts at or above `[interview] strong_at`
+  (0.75), best first. `weakest` and `revise_next`: below `revise_below` (0.5), worst first;
+  `revise_next` adds the lecture and `segment_ids` where it was taught.
+- **Model answer outline**: the `key_points` themselves (what the lecture taught), with
+  `cites` saying where. No extra model text.
+- **`scoring.corrections`** (reason → count): `quote not found -> missed`, `no result for a
+  key point -> missed`, `malformed result -> missed`, `question not scored`.
+- **`plan.dropped`** (reason → count): the planner questions code refused: `malformed`,
+  `unknown type or difficulty`, `bad sources`, `unknown lecture, topic or concept`,
+  `concept not taught`, `difficulty not asked for`, `key point count`, `key point with no
+  segment ids`, `segment outside its topic`, `cross question not grounded in both
+  lectures`, `duplicate concept`, `over the cross-lecture cap`.
+
+**PDF.** No PDF route: as for the lecture report (section 5), the page renders the report
+JSON in a print view and the browser saves it as PDF.
+
+---
+
 ## Changelog
 
 | Date       | Author  | Change                                                                                  |
@@ -871,3 +1044,4 @@ and one recorded before v6 (no owner), answer exactly like one that does not exi
 | 2026-12-07 | Aryan   | LECTURE API v0.7 (fix/observe-pauses), schema v8 (`lecture_chunks.speech_json`). Report (still version 3, same shape): `pauses` and the `timeline`'s pauses are measured with Silero VAD per chunk, between the first and the last segment, wherever they fall; segments with speech under less than `[lecture] min_speech_fraction` (0.15) of their length are dropped as hallucinations, and every kept segment's `start_ms` / `end_ms` (in the report and `GET .../transcript`) is trimmed to the speech inside it, so its `wpm` counts speech time only. SHARED PROTOCOL version unchanged |
 | 2026-12-08 | Aryan   | LECTURE API v0.8 (feat/interview-questions). Report (still version 3): optional `notes.detailed[*].questions`, interview questions per topic (`concept`, `level`, `question`, `key_points`, `scope` taught / beyond, `segment_ids`), written in the same request as that topic's study notes (request budget unchanged); taught ones pass the evidence check, beyond ones cite nothing; malformed ones dropped and counted, never costing the notes; absent in older reports. `summary.md` and the PDF show them. No schema change. SHARED PROTOCOL version unchanged |
 | 2026-12-08 | Aryan   | LECTURE API v0.9 (feat/topic-completion), schema v9 (`lectures.completion`, `lectures.finished_at`, `lecture_topics.completed`). `POST .../finish` takes an optional `{ completed_topics }`; new `POST .../completion` (`{ completed_topics }` or `{ skip: true }`, 409 when not waiting); without an answer the analysis waits at most `[lecture] completion_wait_s` (300 s) and then runs with every topic not completed. `GET` adds `completion` and `topics[*].completed`. Report (still version 3): optional `completion`, and per study-notes topic `completed` and `important_for_interviews`; a completed topic gets beyond questions on the whole topic and the interview list, a not-completed or discovered one taught questions only; a completed topic's `planned_for_later` becomes `not_covered` (typed expectations) or an interview entry (inferred). Request budget unchanged. SHARED PROTOCOL version unchanged |
+| 2026-12-08 | Aryan   | INTERVIEW API v0.1 (feat/mock-interview, HTTP part), schema v10 (`interviews`, `interview_lectures`, `interview_questions`, `interview_answers`): section 7. `GET /api/interviews/lectures` (selectable lectures with a reason), `POST /api/interviews` (202, planned in the background by one analysis-model request), `GET /api/interviews`, `GET /api/interviews/{id}` (hint and key points hidden until ended), `POST .../end`, `POST .../score`, `GET .../report`, `GET .../report.md`; states `planning`, `plan_failed`, `planned`, `live`, `scoring`, `scored`, `score_failed`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_BAD_REQUEST`, `INTERVIEW_TOO_LARGE`, `INTERVIEW_CONFLICT`, `INTERVIEW_NOT_READY`, `INTERVIEW_SCORE_FAILED`; report version 1, every number computed in code. The interview session on `/ws/session` (SHARED PROTOCOL v0.14) is not built yet. SHARED PROTOCOL version unchanged |

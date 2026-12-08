@@ -544,6 +544,26 @@ class HistorySettings(BaseModel):
     first_line_chars: int
 
 
+class InterviewSettings(BaseModel):
+    """Mock interview (vaani/interviews/), under [interview] in config.toml.
+    No defaults except `enabled`: config.toml is the one place a limit is
+    written. Each field is explained there."""
+
+    enabled: bool = True
+    max_lectures: int
+    min_questions: int
+    max_questions: int
+    max_cross_questions: int
+    hint_cap: float
+    min_outline_points: int
+    max_outline_points: int
+    spare_per_lecture: int
+    planner_max_tokens: int
+    hint_overlap_words: int
+    strong_at: float
+    revise_below: float
+
+
 class FrontendSettings(BaseModel):
     """The built browser app, under [frontend] in config.toml."""
 
@@ -636,6 +656,7 @@ class Settings(BaseSettings):
     db: DbSettings = DbSettings()
     lecture: LectureSettings
     history: HistorySettings
+    interview: InterviewSettings
     auth: AuthSettings = AuthSettings()
     # Persona key -> system prompt. session.start's "persona" must be a key.
     personas: dict[str, str]

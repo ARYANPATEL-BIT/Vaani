@@ -54,6 +54,7 @@ MIGRATIONS = {
     7: Path(__file__).resolve().parent / "schema_v7.sql",  # delivery, report language
     8: Path(__file__).resolve().parent / "schema_v8.sql",  # chunk speech runs (pauses)
     9: Path(__file__).resolve().parent / "schema_v9.sql",  # topic completion
+    10: Path(__file__).resolve().parent / "schema_v10.sql",  # mock interviews
 }
 # The newest version: what every opened file is brought up to.
 SCHEMA_VERSION = max(MIGRATIONS)

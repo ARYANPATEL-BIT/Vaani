@@ -1,0 +1,167 @@
+"""The interview's two background jobs: planning and scoring.
+
+Both are one model request (plus ModelCaller's retries) that can take tens
+of seconds, so a route never waits for them: it stores the state
+('planning', 'scoring'), starts the job as an asyncio task and answers at
+once; the page polls GET /api/interviews/{id}.
+
+Both use [lecture]'s analysis model and the process's ONE Pacer, shared with
+Vaani Observe's analysis (app.py), so interviews and lecture reports
+together stay inside the provider's requests-a-minute limit.
+
+RESTART (`start`). A job does not survive the process. At startup:
+  planning  -> plan_failed: the request is gone; the student creates the
+               interview again (the catalog it needs was built by the route)
+  live      -> ended with reason server_restart, then scored: answers are
+               stored as they happen, so what was said is still scored
+  scoring   -> scored again
+Shutdown (`stop`) cancels the tasks; asyncio cancellation closes the HTTP
+stream (aclosing in ModelCaller), and the row stays in its state for the
+next start.
+"""
+
+import asyncio
+import json
+import logging
+
+from vaani.config import InterviewSettings
+from vaani.interviews import planner, report, scoring
+from vaani.interviews.store import InterviewStore
+from vaani.lectures.model import Cancelled, ModelCaller, Pacer, StepFailed
+from vaani.providers.base import LLMProvider
+
+log = logging.getLogger("vaani.interviews.jobs")
+
+RESTARTED = "the server restarted while planning: create the interview again"
+NOTHING_GROUNDED = "no question could be grounded in the selected lectures"
+
+
+class InterviewJobs:
+    def __init__(
+        self,
+        store: InterviewStore,
+        cfg: InterviewSettings,
+        llm: LLMProvider | None,  # None: [llm].enabled is false; jobs fail
+        pacer: Pacer,
+    ) -> None:
+        self._store = store
+        self._cfg = cfg
+        self._llm = llm
+        self._pacer = pacer
+        self._tasks: dict[str, asyncio.Task] = {}  # interview id -> its job
+
+    async def start(self) -> None:
+        for interview_id in await self._store.by_state("planning"):
+            await self._store.plan_failed(interview_id, RESTARTED)
+        for interview_id in await self._store.by_state("live"):
+            await self._store.end(interview_id, "server_restart")
+        for interview_id in await self._store.by_state("scoring"):
+            self.score(interview_id)
+
+    async def stop(self) -> None:
+        tasks = list(self._tasks.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    def plan(self, interview_id: str, cat: dict, goal: dict, settings: dict) -> None:
+        self._run(interview_id, self._plan(interview_id, cat, goal, settings))
+
+    def score(self, interview_id: str) -> None:
+        self._run(interview_id, self._score(interview_id))
+
+    async def wait(self, interview_id: str) -> None:
+        """Tests and scripts: wait for this interview's job, if one runs."""
+        task = self._tasks.get(interview_id)
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
+
+    def _run(self, interview_id: str, job) -> None:
+        if interview_id in self._tasks:
+            job.close()  # one job per interview at a time; never started
+            return
+        task = asyncio.create_task(job)
+        self._tasks[interview_id] = task
+        task.add_done_callback(lambda _: self._tasks.pop(interview_id, None))
+
+    async def _plan(
+        self, interview_id: str, cat: dict, goal: dict, settings: dict
+    ) -> None:
+        # Never set: a job is stopped by task cancellation (stop), not a token.
+        caller = ModelCaller(self._llm, self._pacer)
+        try:
+            picked = await planner.plan(
+                caller, cat, goal, settings, self._cfg, asyncio.Event()
+            )
+        except (StepFailed, Cancelled) as exc:
+            await self._store.plan_failed(interview_id, f"planning failed: {exc}")
+            return
+        except Exception as exc:  # anything unexpected: the state says so
+            log.exception("interview %s: planning failed", interview_id)
+            await self._store.plan_failed(interview_id, f"planning failed: {exc}")
+            return
+        plan = {
+            "requested": settings["question_count"],
+            "target": goal["total"],
+            "cross_target": goal["cross"],
+            "kept": len(picked.questions),
+            "dropped": dict(picked.dropped),
+            "unused_spares": picked.unused_spares,
+            "hints_removed": picked.hints_removed,
+            "notice": picked.notice,
+            "llm_calls": caller.calls,
+        }
+        log.info(
+            "interview %s: %d questions kept, dropped %s, %d model requests",
+            interview_id,
+            len(picked.questions),
+            plan["dropped"],
+            caller.calls,
+        )
+        if not picked.questions:
+            await self._store.plan_failed(interview_id, NOTHING_GROUNDED, plan)
+            return
+        quota = {
+            lec["lecture_id"]: n
+            for lec, n in zip(cat["lectures"], goal["quota"], strict=True)
+        }
+        await self._store.planned(interview_id, picked.questions, quota, plan)
+
+    async def _score(self, interview_id: str) -> None:
+        interview = await self._store.interview(interview_id)
+        if interview is None or interview["state"] != "scoring":
+            return
+        questions = await self._store.questions(interview_id)
+        answers = await self._store.answers(interview_id)
+        lectures = await self._store.lectures(interview_id)
+        settings = json.loads(interview["settings_json"])
+        caller = ModelCaller(self._llm, self._pacer)
+        try:
+            results, corrections = await scoring.score(
+                caller, questions, answers, settings["answer_language"], asyncio.Event()
+            )
+            built, scores = report.build(
+                interview,
+                lectures,
+                questions,
+                answers,
+                results,
+                corrections,
+                caller.calls,
+                self._cfg,
+            )
+        except (StepFailed, Cancelled) as exc:
+            await self._store.score_failed(interview_id, f"scoring failed: {exc}")
+            return
+        except Exception as exc:
+            log.exception("interview %s: scoring failed", interview_id)
+            await self._store.score_failed(interview_id, f"scoring failed: {exc}")
+            return
+        await self._store.scored(interview_id, built, scores)
+        log.info(
+            "interview %s: scored, %s%% overall, %d model requests, corrections %s",
+            interview_id,
+            built["summary"]["overall_pct"],
+            caller.calls,
+            dict(corrections),
+        )
