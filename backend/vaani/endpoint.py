@@ -237,6 +237,18 @@ class Endpointer:
         """Audio of the open utterance so far, pre-roll included."""
         return self._buffer.snapshot()
 
+    def finish_now(self) -> TurnEnded | None:
+        """End the open utterance at once, without waiting for silence (an
+        interview's "finish answer" button). In the silence window: as if
+        the window had run out. Mid-speech: everything so far, like a
+        forced end. None when nothing is open, or (in the window) when it
+        is too short to be a turn."""
+        if self._start_frame is None:
+            return None
+        if self._ended_frame is not None:
+            return self._finish(self._ended_frame, forced=False)
+        return self._finish(self._frame_index, forced=True)
+
     def close(self) -> None:
         """Session ending: an open utterance has nobody to receive it."""
         if self._start_frame is not None:

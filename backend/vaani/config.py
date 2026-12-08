@@ -544,6 +544,41 @@ class HistorySettings(BaseModel):
     first_line_chars: int
 
 
+class InterviewPhrases(BaseModel):
+    """[interview.phrases]: what the student may say for each command."""
+
+    repeat: list[str]
+    skip: list[str]
+    hint: list[str]
+    dont_know: list[str]
+    end: list[str]
+    done: list[str]
+    fillers: list[str]
+
+
+class InterviewLines(BaseModel):
+    """[interview.lines]: everything the interviewer says that is not a
+    stored question, follow-up or hint. A missing line stops the server
+    at startup, not mid-interview."""
+
+    greeting: str
+    first_question: str
+    next_question: str
+    ack: str
+    follow_up_generic: str
+    repeat: str
+    hint_none: str
+    hint_again: str
+    skip: str
+    dont_know: str
+    empty: str
+    off_topic: str
+    nudge: str
+    closing_completed: str
+    closing_student: str
+    closing_asr_cap: str
+
+
 class InterviewSettings(BaseModel):
     """Mock interview (vaani/interviews/), under [interview] in config.toml.
     No defaults except `enabled`: config.toml is the one place a limit is
@@ -562,6 +597,17 @@ class InterviewSettings(BaseModel):
     hint_overlap_words: int
     strong_at: float
     revise_below: float
+    # The interviewer session (interviews/interviewer.py).
+    end_of_turn_silence_ms: int
+    max_answer_ms: int
+    asr_timeout_s: float
+    judge_timeout_s: float
+    silence_nudge_s: float
+    command_max_words: int
+    follow_up_overlap_words: int
+    follow_up_max_chars: int
+    phrases: InterviewPhrases
+    lines: InterviewLines
 
 
 class FrontendSettings(BaseModel):

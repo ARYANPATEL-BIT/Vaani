@@ -30,7 +30,7 @@ Words used below:
 ## 1. The 30-second version
 
 1. The backend is one Python process: a FastAPI app served by uvicorn, started from
-   `backend/` with `uv run uvicorn vaani.app:app`.
+   `backend/` with `uv run uvicorn vaani.app:create_app --factory`.
 2. At start it loads everything once: settings, the database, the speech detector
    (Silero VAD), the recogniser (Whisper), the two LLM clients (Groq, Gemini) and the voices (Piper).
 3. It serves `GET /health`, three sign-in routes under `/auth`, and one WebSocket, `/ws/session`.
@@ -42,13 +42,14 @@ Words used below:
 
 ## 2. Startup, in order
 
-Everything in steps 4 to 14 runs inside one call, `create_app()`, while the module is
-being imported. If any step raises, uvicorn has no app and the server does not start.
+Everything in steps 4 to 14 runs inside one call, `create_app()`, which uvicorn makes
+after importing the module (`--factory`; feat/mock-interview: importing `vaani.app`
+builds nothing). If any step raises, uvicorn has no app and the server does not start.
 
-1. `uv run uvicorn vaani.app:app` -> uvicorn imports the module `vaani.app` and takes its `app` attribute -> next: Python runs the package first.
+1. `uv run uvicorn vaani.app:create_app --factory` -> uvicorn imports the module `vaani.app` (which builds nothing on import) and calls its `create_app()` -> next: Python runs the package first.
 2. `vaani/__init__.py` -> sets `__version__` (`"0.1.0"`) -> next: `app.py`'s imports.
-3. `vaani/app.py` lines 18-40 -> the imports pull in every `vaani` module except `asr/whisper.py` and `tts/piper.py` (most arrive through `gateway.py` -> `turns.py`), plus httpx, numpy, onnxruntime and google-auth. faster-whisper and Piper are NOT imported yet; those two files load them in steps 11 and 13 -> next: the last line of the file.
-4. `vaani/app.py` line 235 -> `app = create_app()` -> next: settings.
+3. `vaani/app.py` lines 18-40 -> the imports pull in every `vaani` module except `asr/whisper.py` and `tts/piper.py` (most arrive through `gateway.py` -> `turns.py`), plus httpx, numpy, onnxruntime and google-auth. faster-whisper and Piper are NOT imported yet; those two files load them in steps 11 and 13 -> next: uvicorn calls `create_app()`.
+4. uvicorn calls `vaani.app.create_app()` (the factory) -> next: settings.
 5. `vaani/config.py` -> `get_settings` (505) builds `Settings()` once and caches it. `settings_customise_sources` (480) sets who wins, highest first: values passed in code (tests only), real environment variables (`VAANI_` prefix, `__` between levels, e.g. `VAANI_ASR__TIMEOUT_S`), the gitignored `backend/.env`, `backend/config.toml`, then the defaults written in the settings classes. pydantic's secrets-directory source is last and nothing configures it. Sections with no defaults (`vad`, `asr`, `llm`, `tts`, `chunker`, `guardrail`, `personas`) must be present. Four checks run here: the time zone exists (`_known_zone`), every guardrail pattern compiles (`_compiles`), allowlist emails are lowercased (`_lowercase`), and `served_personas` names only `[personas]` keys and is not empty (`_served_are_personas`, 463; unset, it becomes every persona). Unknown keys are ignored -> next: logging.
 6. `vaani/app.py` -> `_configure_logging` (50) attaches one handler to the `vaani` logger at INFO -> next: the first startup check.
 7. `vaani/auth.py` -> `check_settings` (59), only if `[auth].enabled`: raises `AuthConfigError` naming the missing variable (client ID, session secret, a secret under 32 characters, empty allowlist, empty origin list), never its value -> next: the database.
@@ -303,7 +304,7 @@ with `_` are private to their file.
 - `create_app` - runs every startup step and returns the app; takes test stand-ins.
 - `lifespan` (inside `create_app`) - at shutdown, stops the database writer.
 - `health` (inside `create_app`) - `GET /health`.
-- `app` - the module-level app uvicorn serves.
+- (no module-level `app`: uvicorn runs `vaani.app:create_app --factory`, so importing the module opens nothing.)
 
 `auth.py` - Google sign-in, the session cookie, the handshake check. The only file that imports google-auth.
 - `AuthConfigError`, `GoogleUnavailable` - the two errors of this file.

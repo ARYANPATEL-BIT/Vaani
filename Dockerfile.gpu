@@ -85,5 +85,6 @@ USER vaani
 
 # Port 8000 inside the container; compose publishes it on 127.0.0.1 only and
 # Caddy proxies to it. exec: uvicorn gets the stop signal itself, so the
-# database writer closes cleanly.
-CMD ["sh", "-c", "exec .venv/bin/uvicorn vaani.app:app --host 0.0.0.0 --port 8000"]
+# database writer closes cleanly. --factory: uvicorn calls create_app() itself;
+# importing vaani.app builds nothing.
+CMD ["sh", "-c", "exec .venv/bin/uvicorn vaani.app:create_app --factory --host 0.0.0.0 --port 8000"]

@@ -37,7 +37,7 @@ from time import monotonic
 import httpx
 from pydantic import SecretStr
 
-from vaani.asr.base import AsrError, Recognizer, Segment, Transcript
+from vaani.asr.base import AsrCapError, AsrError, Recognizer, Segment, Transcript
 from vaani.config import AsrSettings
 from vaani.providers.streaming import Cancelled, until_cancelled
 from vaani.spend import RequestCap, SpendCapExceededError
@@ -101,23 +101,27 @@ class GroqRecognizer(Recognizer):
         self._min_interval_s = min_interval_s
         self._next_at = 0.0
 
-    async def transcribe(self, pcm: bytes, cancel: asyncio.Event) -> Transcript | None:
+    async def transcribe(
+        self, pcm: bytes, cancel: asyncio.Event, language: str | None = None
+    ) -> Transcript | None:
         if cancel.is_set():
             return None  # abandoned before we began: send nothing, pay nothing
+        # A language given for this call (an interview answered in English)
+        # means ONE forced request, never the two-request pick.
+        pick = self._pick and language is None
+        forced = language or self._language
         try:
             # Checked and counted BEFORE anything is sent: a refused request
             # costs nothing. Both pick requests together, or neither.
-            # Converted to AsrError because the runner turns only AsrError
-            # into ASR_FAILED; any other exception would leave the turn
-            # waiting for a transcript that never comes.
-            self._cap.check_and_count(2 if self._pick else 1)
+            # Converted to AsrError (AsrCapError) because the runner turns
+            # only AsrError into ASR_FAILED; any other exception would leave
+            # the turn waiting for a transcript that never comes.
+            self._cap.check_and_count(2 if pick else 1)
         except SpendCapExceededError as exc:
-            raise AsrError(f"groq stt: {exc}") from exc
+            raise AsrCapError(f"groq stt: {exc}") from exc
 
         wav = pcm_to_wav(pcm, self._sample_rate)
-        work = (
-            self._pick_language(wav) if self._pick else self._post(wav, self._language)
-        )
+        work = self._pick_language(wav) if pick else self._post(wav, forced)
         try:
             # Races the request(s) against the cancel token (providers/
             # streaming.py). If the token wins, the work is cancelled, which
@@ -125,12 +129,12 @@ class GroqRecognizer(Recognizer):
             result = await until_cancelled(work, cancel)
         except Cancelled:
             return None  # a barge-in or timeout: not an error
-        if self._pick:
+        if pick:
             return result
         text, _ = result
         # Forced, so Groq's json answer has no language field: report the
         # forced one, as faster-whisper does when the language is forced.
-        return Transcript(text, self._language)
+        return Transcript(text, forced)
 
     async def _pick_language(self, wav: bytes) -> Transcript:
         """Both requests at once; the auto one wins only if it heard English.
@@ -219,7 +223,7 @@ class GroqRecognizer(Recognizer):
         try:
             self._cap.check_and_count()  # before anything is sent
         except SpendCapExceededError as exc:
-            raise AsrError(f"groq stt: {exc}") from exc
+            raise AsrCapError(f"groq stt: {exc}") from exc
         try:
             body = await until_cancelled(
                 self._post_verbose(pcm_to_wav(pcm, self._sample_rate)), cancel

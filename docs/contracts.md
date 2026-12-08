@@ -35,7 +35,7 @@ Real-time bidirectional channel for voice conversation.
 | Direction   | Bidirectional                  |
 | Initiated by| Frontend                       |
 
-**Current version: SHARED PROTOCOL v0.13.** This file is the source of truth
+**Current version: SHARED PROTOCOL v0.14.** This file is the source of truth
 for version numbers; `backend/vaani/protocol.py` repeats the same history.
 Only the PR that changes this file bumps the version.
 
@@ -54,6 +54,7 @@ Only the PR that changes this file bumps the version.
 | v0.11 | Sign-in. No new socket message or field. The `/ws/session` handshake is refused (HTTP 403) without an allowed `Origin` and a valid `vaani_session` cookie; `/auth/google`, `/auth/me`, `/auth/logout` HTTP routes; `AUTH_*` error codes (HTTP only) | 2.9 |
 | v0.12 | Served personas. No new message or field. A server may serve only some personas (`served_personas`); a known persona it does not serve gets `PERSONA_NOT_SERVED` instead of `session.started` | 2.1, 2.3 |
 | v0.13 | Text input (sign input). `user.text`: a finished typed or signed message, answered like a spoken turn (no VAD or ASR); barges in like speech; `BAD_MESSAGE` when empty, too long, too soon, or sent while the user is speaking | 2.3, 2.10 |
+| v0.14 | Mock interview session. `session.start.interview_id`; `interview.command`; `interview.started`, `interview.phase`, `interview.question`, `interview.follow_up`, `interview.hint`, `interview.ended`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_NOT_STARTABLE`. The agent may open a turn itself (`turn.state thinking` straight from `idle`) in an interview session only. A session without `interview_id` is unchanged | 2.3, 2.11 |
 
 ### 2.1 Client → Server: Audio Frames (Agreed / Client Implemented)
 
@@ -113,11 +114,12 @@ Control messages use JSON text frames (not binary).
 
 | Type             | Payload                                                   | When                                             |
 |------------------|-----------------------------------------------------------|--------------------------------------------------|
-| `session.start`  | `{ "type": "session.start", "persona": "default", "mode": "vad", "reply_language": "any", "audio": { "sample_rate": 16000, "channels": 1, "frame_ms": 20 } }` | After WebSocket connects. `mode` (v0.9) is optional: `"vad"` (hands-free, the default) or `"ptt"` (push-to-talk, §2.8). `reply_language` (v0.10) is optional: `"any"` (the reply follows the user's language, the default), `"en"` or `"hi"` (every reply in that language, §2.5). Both are fixed for the whole session |
+| `session.start`  | `{ "type": "session.start", "persona": "default", "mode": "vad", "reply_language": "any", "audio": { "sample_rate": 16000, "channels": 1, "frame_ms": 20 } }` | After WebSocket connects. `mode` (v0.9) is optional: `"vad"` (hands-free, the default) or `"ptt"` (push-to-talk, §2.8). `reply_language` (v0.10) is optional: `"any"` (the reply follows the user's language, the default), `"en"` or `"hi"` (every reply in that language, §2.5). Both are fixed for the whole session. `interview_id` (v0.14) is optional: run that mock interview (§2.11) |
 | `session.end`    | `{ "type": "session.end" }`                               | User ends conversation                           |
 | `ptt.start`      | `{ "type": "ptt.start" }`                                 | v0.9, `ptt` sessions only: the user pressed speak (§2.8) |
 | `ptt.end`        | `{ "type": "ptt.end" }`                                   | v0.9, `ptt` sessions only: the user pressed stop, sent after the press's last audio frame (§2.8) |
 | `user.text`      | `{ "type": "user.text", "text": "<string>" }`             | v0.13, either mode: a finished typed message, answered as a turn (§2.10) |
+| `interview.command` | `{ "type": "interview.command", "command": "repeat" \| "skip" \| "hint" \| "end" \| "finish_answer" }` | v0.14, an interview session only (§2.11): a button or typed command |
 | `flush.ack`      | `{ "type": "flush.ack", "turn_id": "<string>", "client_ts": <number> }` | As soon as the flushed turn's audio has stopped. `client_ts` is the browser's `performance.now()`; the server logs it but never subtracts it from its own clock. v0.7: by then a newer turn is usually current (a barge-in opens one at once); ack the flushed `turn_id` anyway |
 
 `dev.flush` was removed in v0.7: barge-in replaced it. It now gets
@@ -163,6 +165,8 @@ on `code`.
 | `INPUT_REJECTED` | The user's turn was blocked by the input guardrail before reaching the model | `turn.state idle`. The message is deliberately vague ("that turn wasn't processed") |
 | `TTS_FAILED` | The reply could not be spoken (speech synthesis failed) | `audio.end` if audio had started, then `error`, then `turn.state idle`; no `agent.done` (v0.6) |
 | `PERSONA_NOT_SERVED` | `session.start` named a persona that exists but is not served by this server (v0.12). `message` names the persona and the ones that are served | No `session.started`; the socket stays open, send `session.start` with a served persona |
+| `INTERVIEW_NOT_FOUND` | v0.14: `session.start.interview_id` is unknown, or another account's interview | No `session.started`; the socket stays open |
+| `INTERVIEW_NOT_STARTABLE` | v0.14: the interview is not `planned` (it already ran, or is still planning), another socket already started it, or this server cannot run interviews | No `session.started`; the socket stays open |
 
 ### 2.4 Transcripts — SHARED PROTOCOL v0.3 (Agreed)
 
@@ -466,6 +470,78 @@ a cut turn whose reply was not heard are answered together with the text, before
 With `[llm]` off it gets `LLM_FAILED` (`no language model`); before `session.start`,
 `SESSION_NOT_STARTED`. The two limits are mirrored for the page in
 `frontend/src/turnState/turnContracts.js`; the server's values win.
+
+### 2.11 Mock interview session — SHARED PROTOCOL v0.14 (Implemented: backend feat/mock-interview; frontend pending)
+
+The interview itself (INTERVIEW API, section 7, plans it and scores it). It runs on the same
+socket and pipeline as a conversation: hands-free (`vad`) or push-to-talk, voice or typed
+(`user.text`), with barge-in. Everything in §2.4 to §2.10 still applies; this section lists
+only what differs.
+
+**Starting.** `session.start` with `"interview_id": "<id from POST /api/interviews>"`. The
+interview must be the signed-in account's own (with `[auth] enabled = false`, every request
+is `local`) and `planned`, else `INTERVIEW_NOT_FOUND` / `INTERVIEW_NOT_STARTABLE` and no
+session starts. On success it becomes `live` (GET `/api/interviews/{id}`), `session.started`
+comes as usual with `reply_language: "en"` (**the interviewer speaks English in v1**, whatever
+the student answers in), and then **the agent speaks first**: `turn.state thinking` with a new
+`turn_id` straight from `idle` (legal only in an interview session), `interview.started`,
+`interview.phase greeting`, the greeting as `agent.text` (and audio), `interview.phase question`,
+`interview.question`, the question as `agent.text`, `agent.done`, `turn.state idle`.
+
+**Server → client events** (alongside the usual turn messages; none carries a `turn_id`):
+
+| Type | Payload | When |
+|---|---|---|
+| `interview.started` | `{ "type": "interview.started", "total": 6 }` | Once, first |
+| `interview.phase` | `{ "type": "interview.phase", "phase": "greeting" \| "question" \| "follow_up" \| "closing" }` | On entering each phase |
+| `interview.question` | `{ "type": "interview.question", "index": 0, "total": 6, "text": "...", "repeat": false }` | A question is asked (`index` 0-based); again with `repeat: true` after "repeat" |
+| `interview.follow_up` | `{ "type": "interview.follow_up", "index": 0, "text": "..." }` | The one follow-up of question `index` (and again after "repeat" while it is open) |
+| `interview.hint` | `{ "type": "interview.hint", "index": 0, "text": "..." }` | A hint was given. It caps that question at 50% (`[interview] hint_cap`) |
+| `interview.ended` | `{ "type": "interview.ended", "reason": "completed" \| "student_ended" \| "asr_cap", "answered": 3, "total": 6 }` | The interview is over; scoring has started (poll `GET /api/interviews/{id}`) |
+
+The interviewer's own words arrive as `agent.text` / `agent.done` (and audio), exactly as a
+reply; show them as the interviewer's lines. After `interview.ended` the socket stays open but
+nothing more is answered: send `session.end`.
+
+**What the student can do.** Answer (speak or `user.text`), or a command, spoken, typed or as
+`interview.command`:
+
+| Command | Spoken / typed (whole utterance, at most 6 words; `[interview.phrases]`) | Effect |
+|---|---|---|
+| `repeat` | "repeat", "say that again", "phir se", "दोबारा" ... | The question (or open follow-up) again |
+| `skip` | "skip", "next question", "agla sawal" ... | Skipped (0 points), next question |
+| `hint` | "hint", "give me a hint" ... | `interview.hint`; the question is capped at 50% |
+| — | "I don't know", "pata nahi", "मुझे नहीं पता" ... | Recorded as not known (0 points), next question (no control message) |
+| `end` | "end interview", "end the interview" ... | Goodbye, `interview.ended` reason `student_ended` |
+| `finish_answer` | (control message only) | Ends the spoken answer at once instead of waiting for the silence below; in push-to-talk, like `ptt.end` |
+
+An `interview.command` other than `finish_answer` is handled exactly like `user.text` of that
+command (so `transcript.final` shows it, and §2.10's refusals apply: not while the student is
+speaking, not within `min_text_interval_ms` of the last one). `interview.command` outside an
+interview session, or with another `command`, is `BAD_MESSAGE`. A sentence that merely
+contains a command word ("I'd skip the cache") is an answer. A trailing "done" ("... that's
+it, done") ends nothing early but is removed from the answer.
+
+**Answers.** After the first answer to a question the interviewer says "Okay." at once, while
+one model request (at most `[interview] judge_timeout_s`, 4 s) decides whether to ask ONE
+follow-up; then the follow-up (`interview.phase follow_up`, `interview.follow_up`) or the next
+question. The interviewer never reveals the key points or the model answer. Speaking over the
+interviewer is a barge-in (§2.7): while it is still deciding ("Okay."), the new words are added
+to the same answer and judged again; once the follow-up or next question has started, they
+answer that. An answer blocked by the guardrail gets `INPUT_REJECTED` and is not kept.
+
+**End of turn.** A student pauses to think: an answer ends after **3000 ms** of silence
+(`[interview] end_of_turn_silence_ms`; a conversation keeps 700 ms), or at once with
+`finish_answer`. An answer may run 120 s. After a question or follow-up, 20 s with no speech
+(`silence_nudge_s`) gets ONE spoken nudge ("Take your time...") as an agent-opened turn
+(`turn.state thinking` from `idle`); nothing is ever skipped automatically.
+
+**Ending.** `interview.ended` reasons: `completed` (after the last question), `student_ended`
+(the end command, or `POST /api/interviews/{id}/end` while live), `asr_cap` (this server's
+speech-to-text request cap ran out: the interview stops, says so, and scores what was
+answered; no `ASR_FAILED` is sent for that turn). A socket that closes mid-interview ends it
+as `disconnect` (no message: the socket is gone). There is no resume. Every answer is stored
+as it is given, so each ending is scored.
 
 ---
 
@@ -846,9 +922,9 @@ on exactly what those lectures taught, then gets a scored report. Served by the 
 enabled`, `[lecture] enabled` and `[db] enabled` are all true.
 
 **Why its own version.** HTTP routes, versioned on their own like sections 4 to 6. The
-interview SESSION (the interviewer speaking and listening) will run on `/ws/session` as
-SHARED PROTOCOL v0.14; that part is not built yet and is not in this section. Until it is,
-an interview goes `planned` → (`POST .../end`) → `scoring` → `scored`.
+interview SESSION (the interviewer speaking and listening) runs on `/ws/session`: SHARED
+PROTOCOL v0.14, §2.11. There is no HTTP start route: `session.start` with `interview_id`
+starts it (`planned` → `live`).
 
 **Sign-in and owner-only**, exactly as section 5: the `vaani_session` cookie on every route
 (else `401 AUTH_REQUIRED`), an allowed `Origin` on every POST (else `403 AUTH_BAD_ORIGIN`).
@@ -868,14 +944,15 @@ changes speech recognition and scoring only, and is never penalised.
 | `planning` | The planner request is running (one model request, at most 3 with retries; its duration is not measured yet) | Poll `GET /api/interviews/{id}` (every 2 s is plenty) |
 | `plan_failed` | Planning failed, or no question could be grounded; `error` says which | Show `error`; offer to create a new interview |
 | `planned` | Questions stored; the session has not started | Show the questions (text only); start, or end |
-| `live` | The session is running (v0.14, not built yet) | — |
+| `live` | The session is running on the socket (§2.11) | Show the session; `POST .../end` ends it from outside too |
 | `scoring` | Ended (`end_reason`); the answers are being scored (one request) | Poll |
 | `scored` | The report is ready | `GET .../report` |
 | `score_failed` | The scoring request failed; `error` says why | Offer "Score again" (`POST .../score`) |
 
-`end_reason`: `student_ended` (`POST .../end`), `server_restart` (the server restarted
-during a live session: what was answered is scored); `completed`, `disconnect` and
-`asr_cap` come with v0.14. A server restart also turns `planning` into `plan_failed`
+`end_reason`: `completed` (after the last question), `student_ended` (the end command, or
+`POST .../end`), `disconnect` (the socket closed mid-interview), `asr_cap` (the server's
+speech-to-text request cap ran out), `server_restart` (the server restarted during a live
+session). Every one is scored with what was answered. A server restart also turns `planning` into `plan_failed`
 (`error`: `the server restarted while planning: create the interview again`) and scores
 `scoring` again.
 
@@ -887,7 +964,7 @@ during a live session: what was answered is scored); `completed`, `disconnect` a
 | `POST /api/interviews` | JSON, below | `202 { "id", "state": "planning" }` | `422 INTERVIEW_BAD_REQUEST`, `422 INTERVIEW_TOO_LARGE`, `422` (FastAPI's own) for a wrong type or enum |
 | `GET /api/interviews` | the cookie | `200 [ history item ]`, newest first | — |
 | `GET /api/interviews/{id}` | the cookie | `200 interview` | `404` |
-| `POST /api/interviews/{id}/end` | no body | `202 { "state": "scoring" }` | `404`; `409 INTERVIEW_CONFLICT` unless `planned` or `live` |
+| `POST /api/interviews/{id}/end` | no body | `202 { "state": "scoring" }`; a live session also gets `interview.ended` (`student_ended`) and answers nothing more | `404`; `409 INTERVIEW_CONFLICT` unless `planned` or `live` |
 | `POST /api/interviews/{id}/score` | no body | `202 { "state": "scoring" }` | `404`; `409 INTERVIEW_CONFLICT` unless `score_failed` |
 | `GET /api/interviews/{id}/report` | the cookie | `200 report` | `404`; `409 INTERVIEW_NOT_READY` (not scored yet); `409 INTERVIEW_SCORE_FAILED` |
 | `GET /api/interviews/{id}/report.md` | the cookie | `200 text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="interview-2026-12-08-1a2b3c4d.md"` (ASCII) | as `.../report` |
@@ -987,8 +1064,9 @@ said turns that point to missed.
   A hint caps it at `[interview] hint_cap` (0.5; `capped_by_hint` true when that lowered
   it). The answer and its one follow-up answer are scored together, with no penalty.
   `status`: `answered`, `skipped` and `dont_know` (both score 0) are counted;
-  `not_answered` (asked, the interview ended first) and `not_asked` are listed with
-  `score: null`, not counted. An `answered` question the scorer said nothing usable about is
+  `not_answered` (asked, the interview ended before an answer) counts as 0 when the student
+  ended it (`end_reason` `student_ended`), and is listed with `score: null`, not counted,
+  for any other ending; `not_asked` is never counted. An `answered` question the scorer said nothing usable about is
   `counted: false`, `score: null` and adds to `unscored`. `result` is null on a question
   that was not scored.
 - **Summary**: `overall_pct` = mean `score` of the counted questions × 100 (null when none);
@@ -1045,3 +1123,4 @@ JSON in a print view and the browser saves it as PDF.
 | 2026-12-08 | Aryan   | LECTURE API v0.8 (feat/interview-questions). Report (still version 3): optional `notes.detailed[*].questions`, interview questions per topic (`concept`, `level`, `question`, `key_points`, `scope` taught / beyond, `segment_ids`), written in the same request as that topic's study notes (request budget unchanged); taught ones pass the evidence check, beyond ones cite nothing; malformed ones dropped and counted, never costing the notes; absent in older reports. `summary.md` and the PDF show them. No schema change. SHARED PROTOCOL version unchanged |
 | 2026-12-08 | Aryan   | LECTURE API v0.9 (feat/topic-completion), schema v9 (`lectures.completion`, `lectures.finished_at`, `lecture_topics.completed`). `POST .../finish` takes an optional `{ completed_topics }`; new `POST .../completion` (`{ completed_topics }` or `{ skip: true }`, 409 when not waiting); without an answer the analysis waits at most `[lecture] completion_wait_s` (300 s) and then runs with every topic not completed. `GET` adds `completion` and `topics[*].completed`. Report (still version 3): optional `completion`, and per study-notes topic `completed` and `important_for_interviews`; a completed topic gets beyond questions on the whole topic and the interview list, a not-completed or discovered one taught questions only; a completed topic's `planned_for_later` becomes `not_covered` (typed expectations) or an interview entry (inferred). Request budget unchanged. SHARED PROTOCOL version unchanged |
 | 2026-12-08 | Aryan   | INTERVIEW API v0.1 (feat/mock-interview, HTTP part), schema v10 (`interviews`, `interview_lectures`, `interview_questions`, `interview_answers`): section 7. `GET /api/interviews/lectures` (selectable lectures with a reason), `POST /api/interviews` (202, planned in the background by one analysis-model request), `GET /api/interviews`, `GET /api/interviews/{id}` (hint and key points hidden until ended), `POST .../end`, `POST .../score`, `GET .../report`, `GET .../report.md`; states `planning`, `plan_failed`, `planned`, `live`, `scoring`, `scored`, `score_failed`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_BAD_REQUEST`, `INTERVIEW_TOO_LARGE`, `INTERVIEW_CONFLICT`, `INTERVIEW_NOT_READY`, `INTERVIEW_SCORE_FAILED`; report version 1, every number computed in code. The interview session on `/ws/session` (SHARED PROTOCOL v0.14) is not built yet. SHARED PROTOCOL version unchanged |
+| 2026-12-08 | Aryan   | Shared protocol v0.14 (feat/mock-interview, interviewer session): §2.11. `session.start.interview_id` (the agent then speaks first: `idle` → `thinking` in an interview session only; reply language English); `interview.command` (`repeat`, `skip`, `hint`, `end`, `finish_answer`); `interview.started`, `interview.phase`, `interview.question`, `interview.follow_up`, `interview.hint`, `interview.ended`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_NOT_STARTABLE`. Section 7 (INTERVIEW API, same v0.1, no route added): `live` reachable, end reasons `completed`, `disconnect`, `asr_cap`, `POST .../end` stops a live session, and an asked question left unanswered counts 0 when the student ended the interview. A session without `interview_id` is unchanged |

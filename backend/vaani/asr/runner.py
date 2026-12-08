@@ -32,7 +32,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from time import perf_counter
 
-from vaani.asr.base import AsrError, Recognizer, Transcript
+from vaani.asr.base import AsrCapError, AsrError, Recognizer, Transcript
 from vaani.config import AsrSettings
 from vaani.endpoint import Endpointer, ms_to_frames
 from vaani.protocol import ErrorCode, error, transcript_final, transcript_partial
@@ -45,6 +45,9 @@ SendJson = Callable[[dict], Awaitable[None]]
 # recogniser picked: "en"/"hi", None when forced). Must return quickly: the
 # next transcription waits for it.
 OnFinal = Callable[[str, str | None, str | None], Awaitable[None]]
+# (turn_id) whose transcription hit the recogniser's request cap. Interview
+# sessions only: the interview ends (asr_cap) instead of the turn failing.
+OnCap = Callable[[str], Awaitable[None]]
 
 
 @dataclass
@@ -71,9 +74,16 @@ class AsrRunner:
         send_json: SendJson,
         telemetry: Telemetry,
         on_final: OnFinal,
+        language: str | None = None,
+        on_cap: OnCap | None = None,
     ) -> None:
         self._recognizer = recognizer
         self._on_final = on_final
+        # Interview sessions only: a language forced on every call (an
+        # interview answered in English: one request, no pick), and what to
+        # do when the request cap is hit. Both None in talk: unchanged.
+        self._language = language
+        self._on_cap = on_cap
         self._timeout_s = cfg.timeout_s
         # Partial re-decode interval in frames; 0 = partials off.
         interval = cfg.partial_interval_ms
@@ -183,7 +193,7 @@ class AsrRunner:
 
     async def _run(self, job: _Job) -> None:
         started = self._telemetry.record(ASR_START, job.turn_id).at
-        inner = asyncio.create_task(self._recognizer.transcribe(job.pcm, job.cancel))
+        inner = asyncio.create_task(self._transcribe(job))
         try:
             # asyncio.wait with a timeout does NOT cancel `inner` when time is
             # up, unlike asyncio.timeout. That is the point: we report the
@@ -196,6 +206,14 @@ class AsrRunner:
                 await asyncio.wait({inner})
                 return
             result = inner.result()
+        except AsrCapError as exc:
+            if self._on_cap is None:  # talk: a failed turn, exactly as before
+                await self._fail(job, str(exc))
+                return
+            log.warning("session %s: %s", self._session_id, exc)
+            if not job.abandoned and not self._closed:
+                await self._on_cap(job.turn_id)
+            return
         except AsrError as exc:
             await self._fail(job, str(exc))
             return
@@ -203,6 +221,13 @@ class AsrRunner:
             inner.cancel()  # teardown: stop waiting for the recogniser too
             raise
         await self._emit(job, result, started)
+
+    def _transcribe(self, job: _Job):
+        """The recogniser call. `language=` is passed only when set, so talk
+        calls transcribe(pcm, cancel) exactly as it always has."""
+        if self._language is None:
+            return self._recognizer.transcribe(job.pcm, job.cancel)
+        return self._recognizer.transcribe(job.pcm, job.cancel, language=self._language)
 
     async def _emit(self, job: _Job, result: Transcript | None, started: float) -> None:
         # The abandon check is IMMEDIATELY before the send, with no await in

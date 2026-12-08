@@ -186,13 +186,13 @@ def test_the_prompt_asks_for_exact_quotes_and_never_a_number() -> None:
 # --- the report -------------------------------------------------------------------
 
 
-def build(questions, answers, results, lectures=None):
+def build(questions, answers, results, lectures=None, end_reason="student_ended"):
     interview = {
         "id": "abcdef1234",
         "mode": "multi",
         "input": "text",
         "settings_json": json.dumps({"question_count": 5, "answer_language": "en"}),
-        "end_reason": "student_ended",
+        "end_reason": end_reason,
         "plan_json": json.dumps({"dropped": {"key point count": 1}}),
         "created_at": "2026-12-08T10:00:00+00:00",
     }
@@ -212,7 +212,20 @@ def build(questions, answers, results, lectures=None):
     )
 
 
-def test_the_report_counts_answers_skips_and_excludes_what_was_not_asked() -> None:
+@pytest.mark.parametrize(
+    "end_reason, overall, counted, lec_a, lec_a_n",
+    [
+        # Not the student's choice: the question in flight is not counted.
+        ("disconnect", 25.0, 4, 25.0, 4),
+        ("server_restart", 25.0, 4, 25.0, 4),
+        ("asr_cap", 25.0, 4, 25.0, 4),
+        # The student ended it: the asked, unanswered question scores 0.
+        ("student_ended", 20.0, 5, 20.0, 5),
+    ],
+)
+def test_the_report_counts_answers_skips_and_excludes_what_was_not_asked(
+    end_reason, overall, counted, lec_a, lec_a_n
+) -> None:
     qs = [
         question(0),  # answered, all covered, hint used: capped
         question(1, lectures=("lecA", "lecB"), concept="Mix"),  # cross: half
@@ -229,19 +242,20 @@ def test_the_report_counts_answers_skips_and_excludes_what_was_not_asked() -> No
         4: answer("asked"),
     }
     results = {0: marks("covered", "covered"), 1: marks("covered", "missed")}
-    built, scores = build(qs, rows, results)
+    built, scores = build(qs, rows, results, end_reason=end_reason)
     s = built["summary"]
-    # (0.5 + 0.5 + 0 + 0) / 4 counted questions
-    assert s["overall_pct"] == 25.0 and s["counted"] == 4 and s["total"] == 6
+    # (0.5 + 0.5 + 0 + 0) / 4, plus the unanswered 0 when the student ended it
+    assert (s["overall_pct"], s["counted"], s["total"]) == (overall, counted, 6)
     assert (s["answered"], s["skipped"], s["dont_know"]) == (2, 1, 1)
     assert (s["not_answered"], s["not_asked"], s["hints_used"]) == (1, 1, 1)
     per = {x["lecture_id"]: x for x in s["per_lecture"]}
-    assert per["lecA"]["score_pct"] == 25.0 and per["lecA"]["questions"] == 4
+    assert (per["lecA"]["score_pct"], per["lecA"]["questions"]) == (lec_a, lec_a_n)
     assert per["lecB"]["score_pct"] == 50.0 and per["lecB"]["questions"] == 1
     entries = built["questions"]
     assert entries[0]["capped_by_hint"] and entries[0]["score_pct"] == 50.0
     assert [e["status"] for e in entries[4:]] == ["not_answered", "not_asked"]
-    assert set(scores) == {0, 1, 2, 3}
+    assert entries[4]["counted"] == (end_reason == "student_ended")
+    assert set(scores) == ({0, 1, 2, 3, 4} if counted == 5 else {0, 1, 2, 3})
     assert built["scoring"]["corrections"] == {QUOTE_NOT_FOUND: 1}
     assert built["plan"]["dropped"] == {"key point count": 1}
 

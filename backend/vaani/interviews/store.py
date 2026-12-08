@@ -217,6 +217,22 @@ class InterviewStore:
             ],
         )
 
+    async def start(self, interview_id: str) -> bool:
+        """'planned' -> 'live' (a session.start). True if this call won."""
+        return (
+            await self._write(
+                "interview_start",
+                [
+                    (
+                        "UPDATE interviews SET state = 'live', started_at = :at "
+                        "WHERE id = :id AND state = 'planned'",
+                        {"id": interview_id, "at": now_iso()},
+                    )
+                ],
+            )
+            > 0
+        )
+
     async def end(self, interview_id: str, reason: str) -> bool:
         """'planned' or 'live' -> 'scoring'. True if this call ended it."""
         return (

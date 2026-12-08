@@ -17,7 +17,7 @@ agent.text N ms"; speaker.py: "turn_ended->first audio N ms").
 Run the server first (echo is off by default since day 12), e.g. on GPU ASR:
     VAANI_ASR__WHISPER__MODEL=large-v3 \
     VAANI_ASR__WHISPER__DEVICE=cuda VAANI_ASR__WHISPER__COMPUTE_TYPE=float16 \
-    uv run --extra gpu uvicorn vaani.app:app
+    uv run --extra gpu uvicorn vaani.app:create_app --factory
 then:
     uv run python scripts/measure_turn.py --speech-wav hinglish_16k.wav --turns 12 \
         --label "cuda/large-v3, gemini"

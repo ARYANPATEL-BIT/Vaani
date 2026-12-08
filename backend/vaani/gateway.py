@@ -38,6 +38,12 @@ and handed to the pipeline's close, which records it (turn_log.py).
 
 Sign-in (v0.11): before accept, the Origin header and the session cookie are
 checked (auth.handshake_refusal); a refused handshake is never accepted.
+
+Mock interview (v0.14): a session.start with interview_id runs that
+interview (interviews/interviewer.py open_setup: the signed-in owner's own,
+still 'planned'; it becomes 'live'). Its reply language is English. After
+session.started, the agent speaks first (pipeline.begin_interview).
+interview.command goes to the pipeline, in an interview session only.
 """
 
 import asyncio
@@ -53,9 +59,11 @@ from starlette.websockets import WebSocketDisconnect
 
 from vaani.auth import COOKIE_NAME, handshake_refusal, owner_of
 from vaani.config import AudioSettings, Settings
+from vaani.interviews.interviewer import InterviewSetup, open_setup
 from vaani.protocol import (
     ErrorCode,
     FlushAck,
+    InterviewCommand,
     SessionStart,
     UserText,
     error,
@@ -254,12 +262,25 @@ async def session_endpoint(websocket: WebSocket) -> None:
                         )
                     )
                     continue
+                # v0.14: an interview, checked and marked live before any
+                # session exists (a refusal leaves the socket as it was).
+                interview: InterviewSetup | None = None
+                if start.interview_id is not None:
+                    found = await open_setup(
+                        websocket.app.state, owner, start.interview_id
+                    )
+                    if not isinstance(found, InterviewSetup):
+                        await websocket.send_json(error(*found))
+                        continue
+                    interview = found
                 session = Session(
                     session_id=uuid.uuid4().hex,
                     persona=start.persona,
                     mode=start.mode,
-                    reply_language=start.reply_language,
+                    # The interviewer speaks English in v1.
+                    reply_language="en" if interview else start.reply_language,
                     owner_email=owner,
+                    interview_id=interview.interview_id if interview else None,
                 )
                 telemetry = Telemetry(session.session_id)
                 # Fresh per-session VAD / endpointing / ASR / reply state. The
@@ -283,6 +304,7 @@ async def session_endpoint(websocket: WebSocket) -> None:
                     getattr(websocket.app.state, "llm", None),
                     voices,
                     getattr(websocket.app.state, "db", None),
+                    interview,
                 )
                 log_task = asyncio.create_task(
                     _log_frames(session, telemetry, interval_s, vad_enabled)
@@ -292,6 +314,8 @@ async def session_endpoint(websocket: WebSocket) -> None:
                         session.session_id, session.mode, session.reply_language
                     )
                 )
+                if interview is not None:
+                    await pipeline.begin_interview()
                 continue
 
             # Every other control message requires a live session first.
@@ -337,6 +361,25 @@ async def session_endpoint(websocket: WebSocket) -> None:
                     )
                     continue
                 await pipeline.on_user_text(message.text)
+                continue
+
+            if mtype == "interview.command":
+                try:
+                    command = InterviewCommand.model_validate(payload)
+                except ValidationError:
+                    await websocket.send_json(
+                        error(ErrorCode.BAD_MESSAGE, "malformed interview.command")
+                    )
+                    continue
+                if session.interview_id is None:
+                    await websocket.send_json(
+                        error(
+                            ErrorCode.BAD_MESSAGE,
+                            "interview.command needs an interview session",
+                        )
+                    )
+                    continue
+                await pipeline.on_interview_command(command.command)
                 continue
 
             if mtype == "session.end":

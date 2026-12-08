@@ -52,7 +52,7 @@ cp .env.example .env
 
 # Start the API server. The first start also downloads the Whisper model
 # named in config.toml ([asr.whisper] model = "small") from Hugging Face.
-uv run uvicorn vaani.app:app --reload
+uv run uvicorn vaani.app:create_app --factory --reload
 ```
 
 At startup, `create_app` in `backend/vaani/app.py` loads, in this order: the

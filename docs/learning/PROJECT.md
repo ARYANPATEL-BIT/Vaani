@@ -350,14 +350,14 @@ phone bar and the sidebar; feat/notes-history). Routes: [`docs/contracts.md` sec
    conversation as a chat (You / Vaani); a lecture opens `lecture/LectureDetail.jsx`, so its report,
    Markdown and PDF downloads are the Observe page's own.
 
-## d7. Mock interview (INTERVIEW API v0.1, HTTP part)
+## d7. Mock interview (INTERVIEW API v0.1, SHARED PROTOCOL v0.14)
 
 A student picks their own analysed lectures and is interviewed on exactly what they taught,
 then gets a scored report (feat/mock-interview). Routes: [`docs/contracts.md` section
-7](../contracts.md). Settings: `[interview]` in `config.toml`. Per-PR document:
-`backend-learning/40-mock-interview-planner-scoring.md`. Built so far: planning, storage, the
-API, scoring and the report. The interviewer session on `/ws/session` (SHARED PROTOCOL
-v0.14) is not built yet.
+7](../contracts.md) and the session §2.11. Settings: `[interview]`, `[interview.phrases]` and
+`[interview.lines]` in `config.toml`. Per-PR documents: `backend-learning/40-mock-interview-
+planner-scoring.md` (planning, storage, API, scoring, report) and `41-interviewer-mode.md`
+(the session).
 
 1. **What may be asked.** `vaani/interviews/sources.py` reads each lecture's stored Observe
    report. A lecture is selectable only with stored interview questions (LECTURE API v0.8+);
@@ -381,8 +381,28 @@ v0.14) is not built yet.
    per lecture, strongest, weakest, revise next) and the Markdown download.
 4. **Restart.** At startup `planning` becomes `plan_failed`, `live` is ended
    (`server_restart`) and scored, `scoring` is scored again.
-5. **Budget.** Two analysis-model requests per interview (one plan, one scoring), at most
-   three each with `ModelCaller`'s retries; none for scoring when nothing was answered.
+5. **The session** (`gateway.py`, `turns.py`, `interviews/interviewer.py`, `flow.py`,
+   `commands.py`, `follow_up.py`). `session.start` with `interview_id` (the owner's own,
+   `planned`; it becomes `live`). `TurnPipeline` then builds an `Interviewer` in the
+   responder's place: same surface, so VAD, endpointing, ASR, Piper, barge-in and
+   `user.text` are shared with talk unchanged. The agent opens the first turn itself
+   (`idle -> thinking`, legal only with `TurnStateMachine(agent_opens=True)`) and greets in
+   English. Code drives the interview: canned lines, stored questions and hints, commands
+   matched against phrase lists (whole utterance, at most 6 words). After a question's first
+   answer, ONE live-chain request (`judge_timeout_s` 4 s over the whole chain; any failure
+   counts as complete) decides on at most one follow-up, which code checks for leaked key
+   points. Answers are written as they come (`store.save_answer`). The pipeline uses copies
+   of `[endpoint]` and `[asr]` (3000 ms end of turn, 120 s answers, 30 s ASR timeout);
+   `finish_answer` calls `Endpointer.finish_now()`; English answers send one forced English
+   request (`Recognizer.transcribe(language="en")`); the Groq cap (`AsrCapError`) ends the
+   interview as `asr_cap`. 20 s of silence after a question gets one spoken nudge. Endings:
+   completed, student_ended (command or route, via `app.state.live_interviews`, one dict in
+   the single worker process), disconnect, asr_cap; each is scored. No TurnLog rows.
+6. **Budget.** Gemini: two requests per interview (one plan, one scoring), at most three
+   each with `ModelCaller`'s retries; none for scoring when nothing was answered. Groq, per
+   10-question interview (estimate, not measured): at most 10 judge requests; speech to text
+   about 18 requests for voice in English (one per answer, follow-up answer or spoken
+   command), about 36 for Hindi or Hinglish (the language pick sends two), 0 typed.
 
 ## d5. Text input (protocol v0.13)
 
@@ -533,7 +553,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - With `[asr].engine = "groq"` (feat/groq-stt) every turn's audio is uploaded to Groq. `whisper-large-v3` is used because `-turbo` with our romanized prompt wrote even pure Hindi in Latin letters (`docs/findings/groq-stt/smoke_20261125.txt`); large-v3 wrote Hindi in Devanagari and English in Latin, but on 2 clips only, one request each (`docs/findings/groq-stt/script_20261125.txt`). Its latency through the runner was not measured. The turn log does not record which ASR engine ran (no column; schema unchanged). Groq's free-tier STT limits were not read from the console; the 20 a minute / 2,000 a day in `config.toml` are the docs' Developer-plan numbers.
 - Text input (protocol v0.13, section d5): a text sent while the user is speaking is refused, not queued. The server's refusal carries no request id, so the page links a `BAD_MESSAGE` to its text by timing; a `BAD_MESSAGE` from another cause while a text is in flight would show as the box's note, not the banner. The server-refusal path was not reproduced in a live run (the page's own checks caught every case tried).
 - `backend/tests/test_turn_log.py::test_a_socket_closed_mid_reply_is_a_closed_row` fails on `dev` as of 2026-12-05 (no `turns` row written; 3 of 3 runs). Not investigated.
-- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (397), `gateway.py` (374); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (543: grew from 369 with push-to-talk, the flushed-turn filter, the reply language and text input to 591, then down when feat/sign-and-text-input moved the mic graph to `micGraph.js` and feat/observe-trust removed `stopMic`), `frontend/src/pages/ConversationPage.jsx` (464), `backend/vaani/lectures/analyze.py` (312, since feat/observe-trust's delivery lines). `StudioPage.jsx` is back under the limit (285) with the Sign wiring gone. `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
+- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`, 588 since feat/mock-interview's interviewer wiring; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (467 since v0.14), `gateway.py` (421 since v0.14); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (543: grew from 369 with push-to-talk, the flushed-turn filter, the reply language and text input to 591, then down when feat/sign-and-text-input moved the mic graph to `micGraph.js` and feat/observe-trust removed `stopMic`), `frontend/src/pages/ConversationPage.jsx` (464), `backend/vaani/lectures/analyze.py` (312, since feat/observe-trust's delivery lines). `StudioPage.jsx` is back under the limit (285) with the Sign wiring gone. `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
 - The enrolment endpoints the browser calls (`/api/enrol/upload`, `/status`, and the assumed `/api/enrol/verify/{id}/render` and `/approve`) are not served by the backend and not in `contracts.md`; every enrolment screen past recording shows a "not available" error against the real server. Files over ~300 lines in the frontend enrolment code: `src/api/enrolApi.js` (409), `EnrolRecordPage.jsx` (550) and the consent, record and validation stylesheets.
 - Database timings: "end of speech" in hands-free mode is VAD's `speech_ended`, which lags the last sound (`perf-1-latency-budget.md`); "first audio" is the first frame sent, not heard. No `measure_turn.py` run has checked the rows against a real turn (`backend-learning/18-database.md`).
 - The database writer's queue is unbounded: a stalled disk would hold rows in memory. A row whose write fails is lost (logged as a warning).
@@ -550,4 +570,6 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - Delivery (measured, feat/observe-trust) has been run only on the synthetic lecture (Windows voices): pace 175 wpm, pitch spread 2.38 semitones, no monotone or low-energy stretch (`docs/findings/lecture-mode/eval_synthetic_trust_20261206.txt`, `report_v3_trust_20261206.json`). The pitch tracker is validated on tones and synthetic vowels (median error at most 0.67%), but `monotone_max_st` (1.0) is not calibrated on a real classroom: pitch spread is measured inside each segment, and three real speech clips read 1.02 to 2.00 semitones (`pitch_validation_20261206.txt`). Pace counts words split by spaces, so a Hindi transcript's pace is in Whisper's words, not syllables.
 - The Hindi report language (feat/observe-trust) is tested with a scripted model only: no report has been written in Hindi by the real analysis model yet.
 - When a local `frontend/dist` exists (it is gitignored, and left over from any `npm run build`), the local backend on :8000 also serves that build at `/`, possibly stale. Vite on :5173 is unaffected.
-- Mock interview (feat/mock-interview, section d7): planning and scoring have run only against scripted models in tests; no real planner or scoring request has been made, so drop rates and scoring quality are not measured (`backend/scripts/interview_eval.py` is ready). The interviewer session (asking aloud, hints, follow-ups, the longer end of turn) is not built, so `live` cannot be reached yet. Lectures analysed before LECTURE API v0.8 are not selectable until re-analysed.
+- Mock interview (feat/mock-interview, section d7): planning, the session and scoring have run only against fakes and scripted models in tests; no real planner, judge or scoring request has been made, so drop rates, follow-up quality and scoring agreement are not measured (`backend/scripts/interview_eval.py` and `interview_run.py` are ready). The 3000 ms end of turn and the 20 s nudge are not measured with students. Words that finish a previous answer over the NEXT question are filed under the new one. Lectures analysed before LECTURE API v0.8 are not selectable until re-analysed. The server must run a single worker: live interviews are found through an in-memory dict.
+- `db.py`'s writer thread stops for good if a coroutine awaiting `DbWriter.submit` is cancelled before the write lands: `set_result` on a cancelled future raises `InvalidStateError` in the writer thread (found by feat/mock-interview's socket-drop test; the interview end is now shielded from it, other callers are not). Not fixed: outside that PR's files.
+- The server is started with `uvicorn vaani.app:create_app --factory` (feat/mock-interview): there is no module-level `app`, so importing `vaani.app` (a test helper, a script) never opens or migrates the database.

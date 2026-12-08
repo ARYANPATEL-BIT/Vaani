@@ -11,8 +11,8 @@ answers 202 with state 'planning', and the page polls GET .../{id}. Before
 the interview has ended, GET .../{id} shows each question's text but never
 its key points or hint: those are the answer.
 
-The interview SESSION itself runs on the talk WebSocket (step 4, not in
-this file).
+The interview SESSION itself runs on the talk WebSocket (SHARED PROTOCOL
+v0.14, interviews/interviewer.py); the end route also stops a live one.
 """
 
 import json
@@ -200,6 +200,11 @@ async def end(interview_id: str, request: Request) -> dict:
     if not await store.end(interview_id, "student_ended"):
         raise LectureError(409, "INTERVIEW_CONFLICT", "This interview is not running.")
     jobs.score(interview_id)
+    # A live session hears it too: interview.ended, then it says nothing more.
+    # One dict in this process: the server runs a single worker.
+    session = request.app.state.live_interviews.get(interview_id)
+    if session is not None:
+        await session.stopped_by_route()
     return {"state": "scoring"}
 
 

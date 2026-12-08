@@ -89,5 +89,6 @@ USER vaani
 
 # sh -c so ${PORT} (set by Render; 8000 elsewhere) is expanded. exec makes
 # uvicorn replace the shell, so the stop signal reaches uvicorn itself and the
-# database writer closes cleanly instead of being killed.
-CMD ["sh", "-c", "exec .venv/bin/uvicorn vaani.app:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# database writer closes cleanly instead of being killed. --factory: uvicorn
+# calls create_app() itself; importing vaani.app builds nothing.
+CMD ["sh", "-c", "exec .venv/bin/uvicorn vaani.app:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]

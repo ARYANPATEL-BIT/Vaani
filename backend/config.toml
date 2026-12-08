@@ -695,6 +695,66 @@ hint_overlap_words = 4
 # revise_below it goes in "revise these next".
 strong_at = 0.75
 revise_below = 0.5
+# --- The interviewer session (vaani/interviews/interviewer.py) ---
+# End of turn in an interviewer session ONLY: a student pauses to think, so
+# the silence after speech that ends an answer is much longer than talk's
+# [endpoint] end_of_turn_silence_ms (700). Not measured: a starting value.
+# The "finish answer" control message ends an answer at once.
+end_of_turn_silence_ms = 3000
+# Longest answer before it is cut into a second turn (talk: 30 s).
+max_answer_ms = 120000
+# A 2-minute answer takes longer to transcribe than talk's 5 s allows.
+asr_timeout_s = 30.0
+# The live judge (one model request after an answer's first turn): past
+# this many seconds, the whole call (failover included) is abandoned, the
+# answer counts as complete (no follow-up) and the interview moves on.
+judge_timeout_s = 4.0
+# After a question or a follow-up has been asked, this many seconds with no
+# speech get ONE nudge (lines.nudge). No auto-skip.
+silence_nudge_s = 20.0
+# A spoken or typed command is matched only on an utterance of at most this
+# many words, so "I'd skip the cache layer" stays an answer.
+command_max_words = 6
+# A follow-up question sharing this many words in a row with a key point,
+# or longer than follow_up_max_chars, gives the answer away: replaced by
+# lines.follow_up_generic.
+follow_up_overlap_words = 4
+follow_up_max_chars = 200
+
+[interview.phrases]
+# Lower-case; an utterance matches when, after the fillers are trimmed from
+# both ends, it EQUALS one phrase (punctuation ignored). The first phrase of
+# each command is what the interview.command control message stands for.
+repeat = ["repeat", "repeat the question", "repeat that", "say that again", "come again", "again please", "phir se", "dobara", "phir se boliye", "फिर से", "दोबारा", "फिर से बोलिए"]
+skip = ["skip", "skip this", "skip this one", "skip this question", "next question", "next", "pass", "agla question", "agla sawal", "अगला सवाल", "अगला प्रश्न"]
+hint = ["hint", "give me a hint", "can i get a hint", "a hint", "hint please", "hint dijiye", "hint do", "संकेत", "हिंट"]
+dont_know = ["i don't know", "i dont know", "i do not know", "no idea", "not sure", "pata nahi", "mujhe nahi pata", "nahi pata", "पता नहीं", "मुझे नहीं पता", "नहीं पता"]
+end = ["end interview", "end the interview", "stop the interview", "finish the interview", "i want to stop", "interview khatam", "interview band karo", "इंटरव्यू खत्म", "इंटरव्यू बंद करो"]
+# A trailing one of these marks the end of an answer and is removed from it.
+done = ["done", "i'm done", "im done", "i am done", "that's it", "thats it", "that's all", "bas", "ho gaya", "बस", "हो गया"]
+# Single words trimmed from both ends before a command is matched.
+fillers = ["please", "okay", "ok", "um", "uh", "hmm", "so", "sorry", "ji", "haan", "can", "you", "could", "just"]
+
+[interview.lines]
+# Everything the interviewer says that is not a stored question, follow-up
+# or hint. English: the interviewer speaks English in v1. {total}: the
+# number of questions.
+greeting = "Hi, I'm your interviewer today. I'll ask you {total} questions on your lectures, one at a time. Take a moment to think before you answer, and pause or say done when you finish. You can say repeat, hint, skip or end interview at any time."
+first_question = "Here is the first question."
+next_question = "Next question."
+ack = "Okay."
+follow_up_generic = "Can you say a bit more about that?"
+repeat = "Sure."
+hint_none = "There is no hint for this one. Think about how the lecture explained it, step by step."
+hint_again = "Here is the hint again."
+skip = "Okay, let's skip that one."
+dont_know = "That's alright."
+empty = "I didn't catch an answer there. Go ahead when you're ready."
+off_topic = "Let's stay on the question."
+nudge = "Take your time. When you're ready, answer, or say hint, repeat or skip."
+closing_completed = "That was the last question. Thank you, your report will be ready in a moment."
+closing_student = "Okay, we'll stop here. Thank you, your report will be ready in a moment."
+closing_asr_cap = "I'm sorry, the speech service has reached its limit for now, so we have to stop here. Your report will cover what you answered."
 
 [frontend]
 # Vite's production build of the browser app (npm run build), relative to

@@ -7,8 +7,13 @@ Which questions count toward the overall score:
   answered      scored by scoring.py (unscored ones are shown, not counted)
   skipped       0 (the student said skip)
   dont_know     0 (the student said they did not know)
+  not_answered  asked, no answer, and the STUDENT ended the interview
+                (end_reason student_ended: the end command or the end
+                route): 0, as if skipped
 Not counted, but listed:
-  not_answered  asked, and the interview ended before an answer came
+  not_answered  asked, no answer, and the interview ended any other way
+                (disconnect, server_restart, asr_cap): the student did not
+                choose to stop, so the question is not held against them
   not_asked     the interview ended before it was asked
 
 Per lecture: the mean of the counted questions drawing on that lecture (a
@@ -27,7 +32,9 @@ from vaani.config import InterviewSettings
 from vaani.interviews.scoring import question_score
 
 REPORT_VERSION = 1
-COUNTED = ("answered", "skipped", "dont_know")
+COUNTED = ("answered", "skipped", "dont_know", "not_answered")
+# The only end_reason under which an asked, unanswered question scores 0.
+STUDENT_ENDED = "student_ended"
 FOOTER = (
     "Key point results are an AI assessment of meaning, checked against your "
     "own words; every score is computed in code."
@@ -46,7 +53,10 @@ def build(
 ) -> tuple[dict, dict[int, tuple[str, float]]]:
     """The report, and per answer row (results JSON, score) for the DB."""
     titles = {lec["lecture_id"]: lec["title"] for lec in lectures}
-    entries = [_entry(q, answers, results, titles, cfg) for q in questions]
+    student_ended = interview["end_reason"] == STUDENT_ENDED
+    entries = [
+        _entry(q, answers, results, titles, cfg, student_ended) for q in questions
+    ]
     counted = [e for e in entries if e["counted"]]
     per_lecture = []
     for lec in lectures:
@@ -131,7 +141,9 @@ def build(
     return report, scores
 
 
-def _entry(q: dict, answers: dict, results: dict, titles: dict, cfg) -> dict:
+def _entry(
+    q: dict, answers: dict, results: dict, titles: dict, cfg, student_ended: bool
+) -> dict:
     row = answers.get(q["index"])
     status = "not_asked" if row is None else row["status"]
     if status == "asked":
@@ -155,7 +167,9 @@ def _entry(q: dict, answers: dict, results: dict, titles: dict, cfg) -> dict:
             }
         )
     score = None
-    if status in ("skipped", "dont_know"):
+    if status in ("skipped", "dont_know") or (
+        status == "not_answered" and student_ended
+    ):
         score = 0.0
     elif status == "answered" and marks:
         score = round(question_score(marks, hint_used, cfg.hint_cap), 4)

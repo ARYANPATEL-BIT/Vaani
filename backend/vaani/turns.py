@@ -33,6 +33,14 @@ voiced frames. There is no Endpointer and no speech-judged barge-in.
 TEXT INPUT (protocol v0.13, on_user_text): a user.text message skips steps
 1 to 4. It opens a turn (or barges in, through `_interrupt` again), and its
 text goes to step 5 as if it were the turn's transcript.
+
+MOCK INTERVIEW (protocol v0.14): built with an InterviewSetup, the session's
+step 5 is interviews/interviewer.py instead of reply.py, with the same
+surface. The only other differences, all chosen here at construction: a
+longer end-of-turn silence and utterance cap ([interview]), a longer ASR
+timeout and, for English answers, one forced English request per turn; the
+agent may open a turn itself (greeting, silence nudge); no TurnLog rows.
+A talk session builds exactly what it always has.
 """
 
 import logging
@@ -46,6 +54,7 @@ from vaani.config import Settings
 from vaani.db import DbWriter
 from vaani.echo import Echo
 from vaani.endpoint import Endpointer, TurnEnded
+from vaani.interviews.interviewer import Interviewer, InterviewSetup
 from vaani.protocol import ErrorCode, TurnState, error, transcript_final
 from vaani.providers.base import LLMProvider
 from vaani.ptt import PttBuffer
@@ -78,12 +87,29 @@ class TurnPipeline:
         chain: LLMProvider | None,
         voices: dict[str, Synthesizer] | None,  # language -> voice; None: no TTS
         db: DbWriter | None = None,  # None: [db] disabled, nothing recorded
+        interview: InterviewSetup | None = None,  # v0.14; None: talk
     ) -> None:
         self._session = session
         self._telemetry = telemetry
         self._send_json = send_json
         self._frame_ms = settings.audio.frame_ms
-        self._machine = TurnStateMachine(session, send_json)
+        self._interview = interview
+        # An interview's own end of turn and ASR timeout, on COPIES: the
+        # shared settings (and so every talk session) are never changed.
+        endpoint_cfg, asr_cfg = settings.endpoint, settings.asr
+        if interview is not None:
+            endpoint_cfg = endpoint_cfg.model_copy(
+                update={
+                    "end_of_turn_silence_ms": interview.cfg.end_of_turn_silence_ms,
+                    "max_utterance_ms": interview.cfg.max_answer_ms,
+                }
+            )
+            asr_cfg = asr_cfg.model_copy(
+                update={"timeout_s": interview.cfg.asr_timeout_s}
+            )
+        self._machine = TurnStateMachine(
+            session, send_json, agent_opens=interview is not None
+        )
         self._echo = Echo(
             settings.gateway.echo_enabled,
             settings.audio.sample_rate,
@@ -104,7 +130,7 @@ class TurnPipeline:
         )
         self._endpointer = (
             Endpointer(
-                settings.endpoint,
+                endpoint_cfg,
                 self._frame_ms,
                 settings.vad.threshold,
                 session.session_id,
@@ -114,7 +140,7 @@ class TurnPipeline:
         )
         self._ptt = (
             PttBuffer(
-                settings.endpoint,
+                endpoint_cfg,
                 self._frame_ms,
                 settings.vad.threshold,
                 session.session_id,
@@ -125,33 +151,31 @@ class TurnPipeline:
         self._asr = (
             AsrRunner(
                 recognizer,
-                settings.asr,
+                asr_cfg,
                 self._frame_ms,
                 send_json,
                 telemetry,
                 self._on_final,
+                interview.asr_language if interview else None,
+                self._on_asr_cap if interview else None,
             )
             if (self._endpointer or self._ptt) is not None and recognizer is not None
             else None
         )
-        self._responder = (
-            Responder(
-                chain,
-                voices,
-                settings,
-                session,
-                telemetry,
-                send_json,
-                send_bytes,
-                self._machine.move_to,
-            )
-            if self._asr is not None and chain is not None
-            else None
-        )
+        self._responder: Responder | Interviewer | None = None
+        if self._asr is not None and chain is not None:
+            parts = (chain, voices, settings, session, telemetry, send_json)
+            parts += (send_bytes, self._machine.move_to)
+            if interview is None:
+                self._responder = Responder(*parts)
+            else:
+                self._responder = Interviewer(interview, *parts, self._agent_turn)
+                # The silence-nudge timer hears every state change (no TurnLog).
+                self._machine.on_change = self._responder.on_state
         self._barge = BargeIn(settings.barge_in, settings.vad, self._frame_ms)
         # Rows only for sessions that can reply: a turn is a question + answer.
         self._log = None
-        if db is not None and self._responder is not None:
+        if db is not None and self._responder is not None and interview is None:
             self._log = TurnLog(db, session, telemetry, self._responder)
             self._machine.on_change = self._log.state_changed
         # perf_counter of the last turn_ended, for the first-token log line.
@@ -300,6 +324,61 @@ class TurnPipeline:
             return f"user.text sent too soon: wait {gap_ms} ms between messages"
         return None
 
+    # --- Mock interview (protocol v0.14) ----------------------------------------
+
+    async def begin_interview(self) -> None:
+        """After session.started: the interviewer greets and asks question 1."""
+        if not isinstance(self._responder, Interviewer):
+            return  # VAD off: no pipeline to run an interview on
+        await self._agent_turn(self._responder.begin)
+
+    async def on_interview_command(self, command: str) -> None:
+        """interview.command. finish_answer ends the open answer now; every
+        other command goes the way typed text goes (on_user_text: same
+        barge-in, same refusals), as the phrase it stands for."""
+        if not isinstance(self._responder, Interviewer):
+            return
+        if command != "finish_answer":
+            await self.on_user_text(self._responder.command_text(command))
+            return
+        if self._ptt is not None:
+            if self._ptt.holding:
+                await self._release()
+            return
+        ep = self._endpointer
+        if ep is None or not ep.utterance_open or not self._session.turn_open:
+            return  # nothing being said: nothing to finish
+        turn = ep.finish_now()
+        if turn is None:
+            await self._discard_turn()  # too short to be an answer
+        else:
+            await self._end_turn(turn)
+
+    async def _agent_turn(self, speak) -> None:
+        """A turn the AGENT opens (greeting, silence nudge): idle -> thinking,
+        then `speak(turn_id, opened_at)`. Only from idle: a student speaking,
+        or a reply in progress, wins."""
+        if self._machine.state is not TurnState.IDLE:
+            return
+        turn_id = self._session.open_turn()
+        self._session.close_turn()  # nobody is speaking: no user utterance
+        self._ended_at = perf_counter()
+        await self._machine.move_to(TurnState.THINKING)
+        speak(turn_id, self._ended_at)
+
+    async def _on_asr_cap(self, turn_id: str) -> None:
+        """The speech-to-text request cap was hit on this turn: the interview
+        ends (asr_cap) and says so, instead of the turn failing forever."""
+        assert isinstance(self._responder, Interviewer)
+        self._awaiting_final.discard(turn_id)
+        if (
+            turn_id == self._session.current_turn_id
+            and self._machine.state is TurnState.THINKING
+        ):
+            self._responder.end_now(turn_id, "asr_cap", self._ended_at)
+        else:
+            await self._responder.end_quietly("asr_cap")
+
     async def on_session_end(self) -> None:
         """Clean session.end: close the open echo turn before the socket."""
         await self._echo.end()
@@ -322,6 +401,8 @@ class TurnPipeline:
             self._ptt.close()
         if self._log is not None:
             self._log.session_closed(reason, self._machine.state)
+        if isinstance(self._responder, Interviewer):
+            await self._responder.close()  # ended now unless it had already
 
     # --- Routing -------------------------------------------------------------
 
