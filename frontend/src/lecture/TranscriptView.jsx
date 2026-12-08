@@ -16,10 +16,15 @@ import { formatTimestamp } from './timeFormat.js';
 const T = TEXT.report;
 
 export default function TranscriptView({ id, hidden, segments, highlight }) {
+  // Also when the lines arrive: a report opened with ?seg already has its
+  // highlight before the transcript has loaded, so the first run finds no
+  // row. A report's lines are loaded once, so without a highlight nothing
+  // changes.
+  const lineCount = segments.length;
   useEffect(() => {
     if (!highlight) return;
     document.getElementById(`seg-${highlight.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [highlight]);
+  }, [highlight, lineCount]);
 
   return (
     <aside id={id} hidden={hidden} className="lc-aside lc-transcript" aria-label={T.transcript}>

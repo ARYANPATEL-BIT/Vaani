@@ -47,3 +47,18 @@ export function saveTranscriptOn(me, on, prefix, getStorage = () => window.local
     // Nothing to do: the switch still works, it is just not remembered.
   }
 }
+
+/**
+ * How the report opens. A link from the interview results carries
+ * ?seg=<segment id> (a whole number): then the transcript column is shown
+ * and that line is marked, exactly as a jump from the report does, and the
+ * saved choice is NOT changed (only the side-panel button saves). With no
+ * ?seg, or one that is not a whole number, the report opens as it always
+ * did: the saved choice, nothing marked.
+ * Returns { on, highlight }; highlight is ReportScreen's { id, n } or null.
+ */
+export function openingReport(segParam, savedOn) {
+  const id = /^\d+$/.test(segParam ?? '') ? Number(segParam) : null;
+  if (id === null) return { on: savedOn, highlight: null };
+  return { on: true, highlight: { id, n: 1 } };
+}

@@ -1,0 +1,117 @@
+/* interview.css -- the /interview screens (src/interview/). They sit in the
+   On Air shell with the classes "lc iv", so Observe's type, buttons, chips,
+   alerts, stats box and report rows apply (src/lecture/*.css); only what is
+   new is here. Every colour is a --tk-* variable, so ink mode needs no rule
+   of its own. Visual reference: the interview prototype's screenshots
+   (pick list, cards, report), rebuilt with these classes. */
+
+.lc.iv .iv-lede { margin: 0; max-width: 640px; font-size: 17px; line-height: 1.45; color: var(--tk-muted); }
+.lc.iv .iv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lc.iv .iv-bar { margin-top: 6px; }
+.lc.iv .iv-back { align-self: flex-start; }
+/* 44 px tall to tap; the text stays small, the padding gives the height. */
+.lc.iv .iv-link {
+  display: inline-flex; align-items: center; min-height: 44px;
+  font-size: 11px; color: var(--tk-text); text-underline-offset: 3px; white-space: nowrap;
+}
+/* "End it now?" Keep / End: 44 px here (Observe's small pills stay 40). */
+.lc.iv .lc-confirm .lc-pill-sm { min-height: 44px; height: 44px; }
+.lc.iv .iv-link:focus-visible { outline: 3px solid var(--tk-red); outline-offset: 2px; }
+/* A step's title takes focus from code (Next, Back) so the reader starts
+   there; it is not a control, so it shows no ring. */
+.lc.iv h1[tabindex="-1"]:focus { outline: none; }
+
+/* ── Pick: a numbered list like Observe's tape archive ─────────────── */
+.lc.iv .iv-pick { margin: 0; padding: 0; border: 0; min-width: 0; }
+.lc.iv .iv-pick-cols, .lc.iv .iv-pick-row {
+  display: grid; grid-template-columns: 28px 48px minmax(0, 1fr) 140px 200px; gap: 16px; align-items: center;
+}
+.lc.iv .iv-pick-cols { font-size: 11px; color: var(--tk-muted); padding-bottom: 8px; }
+.lc.iv .iv-pick-row { padding: 14px 8px; border-top: 1px solid var(--tk-rule); border-radius: 6px; cursor: pointer; }
+.lc.iv .iv-pick-row:hover { background: var(--tk-wash); }
+.lc.iv .iv-pick-on { background: var(--tk-wash); box-shadow: inset 4px 0 0 var(--tk-red); }
+.lc.iv .iv-pick-row input { width: 22px; height: 22px; margin: 0; accent-color: var(--tk-text); cursor: inherit; }
+.lc.iv .iv-pick-row input:focus-visible { outline: 3px solid var(--tk-red); outline-offset: 2px; }
+.lc.iv .iv-pick-no { font-size: 22px; }
+.lc.iv .iv-pick-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lc.iv .iv-pick-name { font-size: 28px; line-height: 0.95; overflow-wrap: anywhere; }
+/* Greyed out: muted text, not lowered opacity, so the reason stays readable. */
+.lc.iv .iv-pick-off { cursor: not-allowed; }
+.lc.iv .iv-pick-off:hover { background: transparent; }
+.lc.iv .iv-pick-off .iv-pick-no, .lc.iv .iv-pick-off .iv-pick-name { color: var(--tk-muted); }
+.lc.iv .iv-why { justify-self: start; white-space: normal; }
+/* Nothing can be picked: the reason and the way on, above the list. */
+.lc.iv .iv-none { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.lc.iv .iv-none p { margin: 0; max-width: 640px; }
+/* A link drawn as a button, as Observe's downloads do (lectureReport.css). */
+.lc.iv .iv-none .lc-btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* ── Settings: one card per setting ───────────────────────────────── */
+.lc.iv .iv-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lc.iv .iv-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  padding: 18px 20px; border: 1.5px solid var(--tk-line); border-radius: 18px;
+}
+.lc.iv .iv-count { width: 120px; font-size: 22px; }
+.lc.iv .iv-seg { flex-wrap: wrap; }
+.lc.iv .iv-seg .tk-seg-btn { height: 44px; padding: 0 18px; }
+
+/* ── Planned ──────────────────────────────────────────────────────── */
+.lc.iv .iv-notice { border-color: var(--tk-text); }
+.lc.iv .iv-notice .lc-said-label { color: var(--tk-text); }
+.lc.iv .iv-count-line { margin: 0; font-size: 34px; line-height: 1; }
+.lc.iv .iv-end { margin-top: 0; }
+
+/* ── Questions (planned preview and the report) ───────────────────── */
+.lc.iv .iv-qs { list-style: none; margin: 0; padding: 0; }
+.lc.iv .iv-q { display: flex; flex-direction: column; gap: 10px; padding: 18px 8px; }
+.lc.iv .iv-q-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lc.iv .iv-q-no { font-size: 26px; line-height: 1; margin-right: 4px; }
+.lc.iv .iv-q-text { margin: 0; font-size: 20px; line-height: 1.35; }
+.lc.iv .iv-q-score { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; }
+.lc.iv .iv-q-score .tk-cd { font-size: 30px; line-height: 1; }
+.lc.iv .iv-status { font-size: 11px; color: var(--tk-muted); }
+.lc.iv .iv-status-skipped, .lc.iv .iv-status-dont_know { color: var(--tk-redText); }
+.lc.iv .iv-answer { display: flex; flex-direction: column; gap: 6px; }
+.lc.iv .iv-answer p {
+  margin: 0; padding: 12px 16px; border: 1.5px solid var(--tk-line); border-radius: 14px;
+  font-size: 16px; line-height: 1.5; white-space: pre-wrap;
+}
+.lc.iv .iv-outline ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lc.iv .iv-kp { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: baseline; font-size: 16px; line-height: 1.45; }
+.lc.iv .iv-kp .lc-chip { justify-self: start; }
+.lc.iv .iv-kp > div { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.lc.iv .iv-quote { font-size: 14px; color: var(--tk-muted); }
+
+/* ── The score: Observe's verdict, with room under it ─────────────── */
+/* line-height 0.8 and the stamp's tilt (lectureMotion.css) reach below the
+   line box: keep the next line clear of it. */
+.lc.iv .iv-verdict { margin-bottom: 22px; }
+/* On paper the verdict stands still and straight: a print is a still picture. */
+.lc.lc-print .iv-verdict { animation: none; transform: none; margin-bottom: 8px; }
+
+/* ── Strongest, weakest, revise next ──────────────────────────────── */
+.lc.iv .iv-concepts { list-style: none; margin: 0; padding: 0; }
+.lc.iv .iv-concept { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; }
+.lc.iv .iv-concept-score { font-size: 26px; line-height: 1; }
+.lc.iv .iv-concept-name { font-size: 17px; }
+
+/* ── Tablet and phone ─────────────────────────────────────────────── */
+@media (max-width: 1199px) {
+  .lc.iv .iv-pick-cols, .lc.iv .iv-pick-row { grid-template-columns: 28px 36px minmax(0, 1fr) 110px 150px; gap: 12px; }
+}
+@media (max-width: 767px) {
+  /* The column names describe columns a phone does not have. */
+  .lc.iv .iv-pick-cols { display: none; }
+  /* Checkbox, then the title, subject, date and reason stacked under it. */
+  .lc.iv .iv-pick-row { grid-template-columns: 28px minmax(0, 1fr); gap: 6px 12px; align-items: start; }
+  .lc.iv .iv-pick-no { display: none; }
+  .lc.iv .iv-pick-row > :nth-child(n + 3) { grid-column: 2; }
+  .lc.iv .iv-pick-name { font-size: 24px; }
+  .lc.iv .iv-settings { grid-template-columns: minmax(0, 1fr); }
+  .lc.iv .iv-q-text { font-size: 18px; }
+  .lc.iv .iv-kp { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .lc.iv .iv-concept { grid-template-columns: 70px minmax(0, 1fr); }
+  .lc.iv .iv-concept .iv-link { grid-column: 2; }
+  .lc.iv .iv-bar { flex-direction: column; align-items: stretch; }
+}

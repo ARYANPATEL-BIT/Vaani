@@ -344,9 +344,9 @@ phone bar and the sidebar; feat/notes-history). Routes: [`docs/contracts.md` sec
    HISTORY_NOT_FOUND`. Settings: `[history]` (`page_size` 20, `max_page_size` 100,
    `first_line_chars` 120).
 3. **The page.** `frontend/src/history/`: `HistoryPage.jsx` picks the screen from the query string
-   (`?tab=lectures`, `?conversation=<id>`, `?lecture=<id>`) inside the same On Air shell, with a
+   (`?tab=lectures`, `?tab=interviews`, `?conversation=<id>`, `?lecture=<id>`, `?interview=<id>`) inside the same On Air shell, with a
    one-line note that conversations are saved to the account and can be deleted. `HistoryLists.jsx`
-   holds the two tabs, "Show more" and the inline delete confirm; `ConversationView.jsx` shows a
+   holds the three tabs (Interviews: section d7), "Show more" and the inline delete confirm; `ConversationView.jsx` shows a
    conversation as a chat (You / Vaani); a lecture opens `lecture/LectureDetail.jsx`, so its report,
    Markdown and PDF downloads are the Observe page's own.
 
@@ -383,6 +383,22 @@ v0.14) is not built yet.
    (`server_restart`) and scored, `scoring` is scored again.
 5. **Budget.** Two analysis-model requests per interview (one plan, one scoring), at most
    three each with `ModelCaller`'s retries; none for scoring when nothing was answered.
+6. **The page (`/interview`, feat/interview-frontend).** `frontend/src/interview/`, one
+   route whose query string picks the screen (`InterviewPage.jsx`, lazy-loaded):
+   - Setup: `PickList.jsx` and `SettingsForm.jsx`, with the rules in `setup.js`. A lecture
+     that is not selectable is greyed out with the server's reason; 8 lectures at most;
+     5 to 15 questions.
+   - One interview: `InterviewDetail.jsx` polls `GET /api/interviews/{id}` every 2 s while
+     `planning` or `scoring` and the tab is visible (a failed request tries again), and
+     draws the state (`interviewState.js`). The planned
+     screen shows the count, the server's `notice` first, the questions as a preview, and
+     "End and score".
+   - Results: `resultsView.js` turns report v1 into what `ResultsScreen.jsx` draws,
+     including the print view for the PDF. Links open the Observe report at the line
+     (`/observe?id=...&seg=<segment id>`, `lecture/transcriptPref.js` `openingReport`).
+   - History has an Interviews tab (no delete: the API has none).
+   - The live screen waits for v0.14.
+   Per-PR documents: `frontend-learning/36-interview-setup.md`, `37-interview-results.md`.
 
 ## d5. Text input (protocol v0.13)
 
