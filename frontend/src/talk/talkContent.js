@@ -112,6 +112,7 @@ export const TEXT = {
     home: 'Vaani home',
     talk: 'Talk',
     lecture: 'Observe', // lecture mode's name on screen (the route is /observe)
+    interview: 'Interview', // the mock interview (/interview)
     history: 'History',
     historyShort: 'History', // the phone bar's visible word; history is its label
     ink: 'Ink mode',

@@ -125,3 +125,15 @@ export const LECTURE_TOPIC_MIN_WORDS = 3;
 export const LECTURE_MAX_TOPICS = 12;
 export const LECTURE_MAX_EXPECTATIONS_CHARS = 1000;
 export const LECTURE_MAX_SCOPE_CHARS = 300;
+
+/** The mock interview page (src/interview/, INTERVIEW API v0.1). */
+export const INTERVIEW_PATH = '/interview';
+/** How often the page asks a planning or scoring interview "done yet?"
+ *  (docs/contracts.md 7.1: "every 2 s is plenty"). */
+export const INTERVIEW_POLL_MS = 2_000;
+/** The setup form's limits, the same as the server's [interview]
+ *  max_lectures, min_questions and max_questions (backend/config.toml):
+ *  checked here first; the server's values win. */
+export const INTERVIEW_MAX_LECTURES = 8;
+export const INTERVIEW_MIN_QUESTIONS = 5;
+export const INTERVIEW_MAX_QUESTIONS = 15;

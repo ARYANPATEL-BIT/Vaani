@@ -6,7 +6,7 @@
  */
 
 import { deleteConversation, getConversation, listHistory } from './historyApi.js';
-import { PRIVACY_NOTE, TABS, chatOf, conversationRow, lectureRow, nextOffset } from './historyView.js';
+import { PRIVACY_NOTE, TABS, chatOf, conversationRow, interviewRow, lectureRow, nextOffset } from './historyView.js';
 
 let passed = 0;
 let failed = 0;
@@ -24,7 +24,20 @@ assert('conversation row: mode in words, turns counted, first line kept',
 assert('two turns are plural', conversationRow({ started_at: '2026-12-06T10:00:00Z', mode: 'vad', turn_count: 2 }).turns === '2 turns');
 const lec = lectureRow({ id: 'l1', title: 'Newton', subject: 'Physics', status: 'ready', scheduled_start: '2026-12-06T10:00' });
 assert('lecture row: title and the status chip words', lec.title === 'Newton' && lec.statusLabel === 'Ready');
-assert('two tabs, conversations first', TABS.map((t) => t.id).join() === 'conversations,lectures');
+assert('three tabs: conversations, lectures, interviews', TABS.map((t) => t.id).join() === 'conversations,lectures,interviews');
+const ivItem = {
+  id: 'iv1', state: 'scored', mode: 'multi', input: 'text', score_pct: 62.5, created_at: '2026-12-08T10:00:00Z',
+  question_count: 9, lectures: ["Newton's laws", 'Friction'],
+};
+const iv = interviewRow(ivItem);
+assert('interview row: the lectures it drew on, questions, mode and input',
+  iv.title === "Newton's laws · Friction" && iv.detail === '9 questions · several lectures · text' && iv.when.includes('2026'));
+assert('a scored interview shows its score on a solid chip', iv.chipLabel === '62.5%' && iv.chip === 'lc-chip-ready');
+const planned = interviewRow({ ...ivItem, state: 'planned', score_pct: null, mode: 'single', question_count: 1 });
+assert('before scoring: the state in words, one question singular',
+  planned.chipLabel === 'Planned' && planned.chip === 'lc-chip-processing' && planned.detail.startsWith('1 question · one lecture'));
+assert('a failed plan or scoring is red',
+  interviewRow({ ...ivItem, state: 'plan_failed' }).chip === 'lc-chip-failed' && interviewRow({ ...ivItem, state: 'score_failed' }).chipLabel === 'Not scored');
 assert('the privacy line says saved and deletable', PRIVACY_NOTE.includes('saved') && PRIVACY_NOTE.includes('delete'));
 
 // --- the chat ---
