@@ -78,6 +78,23 @@ def schema(model: type[BaseModel]) -> str:
     return json.dumps(model.model_json_schema(), separators=(",", ":"))
 
 
+def list_schema(key: str, item: type[BaseModel]) -> str:
+    """The JSON Schema of {key: [item, ...]}, for a reply whose list is
+    checked item by item in code (the mock interview's planner and scorer).
+    The item's own "$defs" (its nested models) move to the root, where its
+    "#/$defs/..." references point."""
+    one = item.model_json_schema()
+    defs = one.pop("$defs", {})
+    whole = {
+        "type": "object",
+        "properties": {key: {"type": "array", "items": one}},
+        "required": [key],
+        "additionalProperties": False,
+        "$defs": defs,
+    }
+    return json.dumps(whole, separators=(",", ":"))
+
+
 def structure_messages(
     topics: list[dict], segments: list[dict], open_items: list[str]
 ) -> list[Message]:

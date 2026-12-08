@@ -8,8 +8,9 @@ Routes: GET /health here, a liveness check that reports status and version
 and DELIBERATELY exposes no configuration or secrets; the /ws/session
 WebSocket, defined in gateway.py; Google sign-in (/auth/google, /auth/me,
 /auth/logout), defined in auth.py; and lecture mode (/api/lectures/...),
-defined in lectures/api.py; and the history page's API (/api/history/...),
-defined in history.py. All are added with include_router.
+defined in lectures/api.py; the history page's API (/api/history/...),
+defined in history.py; and the mock interview (/api/interviews/...),
+defined in interviews/api.py. All are added with include_router.
 When frontend/dist exists (the Docker image), every other GET path serves
 the built browser app (_serve_frontend, feat/render-deploy).
 
@@ -36,10 +37,14 @@ from vaani.db import DbWriter, open_db, resolve
 from vaani.gateway import router as gateway_router
 from vaani.history import HistoryStore
 from vaani.history import router as history_router
+from vaani.interviews.api import router as interview_router
+from vaani.interviews.jobs import InterviewJobs
+from vaani.interviews.store import InterviewStore
 from vaani.language import LANGUAGES
 from vaani.lectures.analyze import Analyzer, build_analysis_llm
 from vaani.lectures.api import LectureError, error_response
 from vaani.lectures.api import router as lecture_router
+from vaani.lectures.model import Pacer
 from vaani.lectures.store import LectureStore
 from vaani.lectures.transcribe import LectureWorker
 from vaani.providers.base import LLMProvider
@@ -114,9 +119,14 @@ def create_app(
         queued chunks re-queued). At shutdown: the worker stops, then the
         database writer finishes its queue (for at most close_timeout_s)."""
         worker = getattr(app.state, "lecture_worker", None)
+        jobs = getattr(app.state, "interview_jobs", None)
         if worker is not None:
             await worker.start()
+        if jobs is not None:
+            await jobs.start()
         yield
+        if jobs is not None:
+            await jobs.stop()
         if worker is not None:
             await worker.stop()
         if db is not None:
@@ -220,6 +230,9 @@ def create_app(
             analysis_llm = build_analysis_llm(settings, cap)
         store = LectureStore(db, resolve(settings.db.path))
         app.state.lecture_store = store
+        # ONE pacer for every analysis-model request of the process: lecture
+        # reports and mock-interview planning and scoring share its slots.
+        pacer = Pacer(settings.lecture.analysis_min_interval_s)
         # Uploads are cut at pauses Silero finds: the same cached model as
         # live turns, loaded even when [vad].enabled is false (that switch
         # is for measuring the live path).
@@ -240,12 +253,20 @@ def create_app(
             settings.lecture,
             _BACKEND_ROOT / settings.lecture.audio_dir,
             lecture_recognizer,
-            Analyzer(store, settings.lecture, analysis_llm),
+            Analyzer(store, settings.lecture, analysis_llm, pacer),
             app.state.lecture_vad,
             settings.vad.threshold,
         )
         app.include_router(lecture_router)
         app.add_exception_handler(LectureError, error_response)
+        # Mock interview: it reads analysed lectures, so it needs lecture mode.
+        if settings.interview.enabled:
+            interview_store = InterviewStore(db, resolve(settings.db.path))
+            app.state.interview_store = interview_store
+            app.state.interview_jobs = InterviewJobs(
+                interview_store, settings.interview, analysis_llm, pacer
+            )
+            app.include_router(interview_router)
     # The history page's API: past conversations and lectures, per account.
     if settings.history.enabled and db is not None:
         app.state.history_store = HistoryStore(db, resolve(settings.db.path))

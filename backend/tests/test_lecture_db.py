@@ -49,12 +49,12 @@ def test_a_v1_file_is_migrated_to_v2_and_keeps_its_rows(tmp_path) -> None:
     conn.close()
 
     conn = open_db(str(path))  # v1 -> v2 -> v3 (input) -> v4 (purpose) ... -> v9
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
     assert LECTURE_TABLES <= tables(conn)
     assert conn.execute("SELECT id FROM sessions").fetchall() == [("s1",)]
     conn.close()
     conn = open_db(str(path))  # a file at the newest version runs no script
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
     conn.close()
 
 
@@ -72,7 +72,7 @@ def test_a_v7_file_gets_speech_json_null_for_its_old_chunks(tmp_path) -> None:
     raw.commit()
     raw.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
     # NULL: nothing measured, so the report counts no pause in this chunk.
     assert conn.execute("SELECT speech_json FROM lecture_chunks").fetchall() == [
         (None,)
@@ -196,8 +196,14 @@ def test_lecture_recognizer_is_separate_for_groq_and_shared_for_whisper() -> Non
     assert build_lecture_recognizer(whisper_cfg, lecture, 16000, None, shared) is shared
 
 
-# What schema_v9.sql adds, dropped again: a file as v8 left it.
-V9_UNDO = (
+# What schema_v10.sql adds, dropped again: a file as v9 left it.
+V10_UNDO = (
+    "DROP TABLE interview_answers; DROP TABLE interview_questions; "
+    "DROP TABLE interview_lectures; DROP TABLE interviews;"
+)
+# What schema_v9.sql adds, dropped again, after V10_UNDO (a new file starts
+# at the newest version): a file as v8 left it.
+V9_UNDO = V10_UNDO + (
     "ALTER TABLE lectures DROP COLUMN completion;"
     "ALTER TABLE lectures DROP COLUMN finished_at;"
     "ALTER TABLE lecture_topics DROP COLUMN completed;"
@@ -219,7 +225,7 @@ def test_a_v8_file_gets_completion_null_for_its_old_lectures(tmp_path) -> None:
     raw.commit()
     raw.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
     # NULL everywhere: an old lecture is analysed exactly as before v9.
     assert conn.execute("SELECT completion, finished_at FROM lectures").fetchall() == [
         (None, None)
