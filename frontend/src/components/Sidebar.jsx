@@ -12,10 +12,10 @@ import { useState } from 'react';
 import { NavLink, useLoaderData } from 'react-router-dom';
 import {
   Mic, Video, History, User, BarChart2, Settings,
-  ChevronRight, LogOut, AudioLines, Moon, Sun, CassetteTape
+  ChevronRight, LogOut, AudioLines, Moon, Sun, CassetteTape, MessageSquareText
 } from 'lucide-react';
 import { applyTheme, saveTheme } from '../theme/theme.js';
-import { HISTORY_PATH, OBSERVE_PATH } from '../config.js';
+import { HISTORY_PATH, INTERVIEW_PATH, OBSERVE_PATH } from '../config.js';
 import { VaaniIcon, VaaniLogo } from './brand/VaaniLogo.jsx';
 import { operatorFor } from '../login/loginState.js';
 import useSignOut from '../login/useSignOut.js';
@@ -36,6 +36,8 @@ const NAV_ITEMS = [
   { to: '/voice', label: 'Voice studio', icon: AudioLines },
   // Lecture mode, "Observe" on screen: record or upload a lecture and get a report.
   { to: OBSERVE_PATH, label: 'Observe', icon: CassetteTape },
+  // Mock interview on my own analysed lectures (src/interview/).
+  { to: INTERVIEW_PATH, label: 'Interview', icon: MessageSquareText },
   // My past conversations and lectures (src/history/).
   { to: HISTORY_PATH, label: 'History', icon: History },
   { to: '/identity', label: 'Identity', icon: User, disabled: true, hidden: true },

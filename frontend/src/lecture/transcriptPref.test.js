@@ -6,7 +6,9 @@
  * Run with:  node frontend/src/lecture/transcriptPref.test.js
  */
 
-import { defaultTranscriptOn, readTranscriptOn, saveTranscriptOn, transcriptKey } from './transcriptPref.js';
+import {
+  defaultTranscriptOn, openingReport, readTranscriptOn, saveTranscriptOn, transcriptKey,
+} from './transcriptPref.js';
 
 let passed = 0;
 let failed = 0;
@@ -55,6 +57,24 @@ assert('storage that throws on read: the default', readTranscriptOn(a, 1440, opt
 let threw = false;
 try { saveTranscriptOn(a, true, P, broken); } catch { threw = true; }
 assert('storage that throws on write does not throw', threw === false);
+
+// --- opening the report from an interview link (?seg=<id>) ---
+assert('no ?seg: the saved choice, nothing marked',
+  openingReport(null, false).on === false && openingReport(null, false).highlight === null
+  && openingReport(null, true).on === true);
+const linked = openingReport('41', false);
+assert('?seg=41: the column shown and line 41 marked (a number, as segment ids are)',
+  linked.on === true && linked.highlight.id === 41 && linked.highlight.n === 1);
+assert('?seg that is not a whole number: as if there were none',
+  ['', 'abc', '4.5', '-3', '12x'].every((s) => openingReport(s, false).on === false && openingReport(s, false).highlight === null));
+{
+  // Opening with ?seg must not save anything: only the button saves.
+  const store = fakeStorage();
+  const saved = readTranscriptOn(a, 800, opts, () => store);
+  const open = openingReport('7', saved);
+  assert('?seg leaves the stored choice untouched', open.on === true && store.data.size === 0
+    && readTranscriptOn(a, 800, opts, () => store) === false);
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -344,9 +344,9 @@ phone bar and the sidebar; feat/notes-history). Routes: [`docs/contracts.md` sec
    HISTORY_NOT_FOUND`. Settings: `[history]` (`page_size` 20, `max_page_size` 100,
    `first_line_chars` 120).
 3. **The page.** `frontend/src/history/`: `HistoryPage.jsx` picks the screen from the query string
-   (`?tab=lectures`, `?conversation=<id>`, `?lecture=<id>`) inside the same On Air shell, with a
+   (`?tab=lectures`, `?tab=interviews`, `?conversation=<id>`, `?lecture=<id>`, `?interview=<id>`) inside the same On Air shell, with a
    one-line note that conversations are saved to the account and can be deleted. `HistoryLists.jsx`
-   holds the two tabs, "Show more" and the inline delete confirm; `ConversationView.jsx` shows a
+   holds the three tabs (Interviews: section d7), "Show more" and the inline delete confirm; `ConversationView.jsx` shows a
    conversation as a chat (You / Vaani); a lecture opens `lecture/LectureDetail.jsx`, so its report,
    Markdown and PDF downloads are the Observe page's own.
 
@@ -381,28 +381,24 @@ planner-scoring.md` (planning, storage, API, scoring, report) and `41-interviewe
    per lecture, strongest, weakest, revise next) and the Markdown download.
 4. **Restart.** At startup `planning` becomes `plan_failed`, `live` is ended
    (`server_restart`) and scored, `scoring` is scored again.
-5. **The session** (`gateway.py`, `turns.py`, `interviews/interviewer.py`, `flow.py`,
-   `commands.py`, `follow_up.py`). `session.start` with `interview_id` (the owner's own,
-   `planned`; it becomes `live`). `TurnPipeline` then builds an `Interviewer` in the
-   responder's place: same surface, so VAD, endpointing, ASR, Piper, barge-in and
-   `user.text` are shared with talk unchanged. The agent opens the first turn itself
-   (`idle -> thinking`, legal only with `TurnStateMachine(agent_opens=True)`) and greets in
-   English. Code drives the interview: canned lines, stored questions and hints, commands
-   matched against phrase lists (whole utterance, at most 6 words). After a question's first
-   answer, ONE live-chain request (`judge_timeout_s` 4 s over the whole chain; any failure
-   counts as complete) decides on at most one follow-up, which code checks for leaked key
-   points. Answers are written as they come (`store.save_answer`). The pipeline uses copies
-   of `[endpoint]` and `[asr]` (3000 ms end of turn, 120 s answers, 30 s ASR timeout);
-   `finish_answer` calls `Endpointer.finish_now()`; English answers send one forced English
-   request (`Recognizer.transcribe(language="en")`); the Groq cap (`AsrCapError`) ends the
-   interview as `asr_cap`. 20 s of silence after a question gets one spoken nudge. Endings:
-   completed, student_ended (command or route, via `app.state.live_interviews`, one dict in
-   the single worker process), disconnect, asr_cap; each is scored. No TurnLog rows.
-6. **Budget.** Gemini: two requests per interview (one plan, one scoring), at most three
-   each with `ModelCaller`'s retries; none for scoring when nothing was answered. Groq, per
-   10-question interview (estimate, not measured): at most 10 judge requests; speech to text
-   about 18 requests for voice in English (one per answer, follow-up answer or spoken
-   command), about 36 for Hindi or Hinglish (the language pick sends two), 0 typed.
+5. **Budget.** Two analysis-model requests per interview (one plan, one scoring), at most
+   three each with `ModelCaller`'s retries; none for scoring when nothing was answered.
+6. **The page (`/interview`, feat/interview-frontend).** `frontend/src/interview/`, one
+   route whose query string picks the screen (`InterviewPage.jsx`, lazy-loaded):
+   - Setup: `PickList.jsx` and `SettingsForm.jsx`, with the rules in `setup.js`. A lecture
+     that is not selectable is greyed out with the server's reason; 8 lectures at most;
+     5 to 15 questions.
+   - One interview: `InterviewDetail.jsx` polls `GET /api/interviews/{id}` every 2 s while
+     `planning` or `scoring` and the tab is visible (a failed request tries again), and
+     draws the state (`interviewState.js`). The planned
+     screen shows the count, the server's `notice` first, the questions as a preview, and
+     "End and score".
+   - Results: `resultsView.js` turns report v1 into what `ResultsScreen.jsx` draws,
+     including the print view for the PDF. Links open the Observe report at the line
+     (`/observe?id=...&seg=<segment id>`, `lecture/transcriptPref.js` `openingReport`).
+   - History has an Interviews tab (no delete: the API has none).
+   - The live screen waits for v0.14.
+   Per-PR documents: `frontend-learning/36-interview-setup.md`, `37-interview-results.md`.
 
 ## d5. Text input (protocol v0.13)
 

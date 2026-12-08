@@ -4,16 +4,20 @@
  * ONE route; the query string picks the screen, so a reload keeps it:
  *   /history                     the lists, Conversations tab (HistoryLists.jsx)
  *   /history?tab=lectures        the lists, Lectures tab
+ *   /history?tab=interviews      the lists, Interviews tab
  *   /history?conversation=<id>   one conversation as a chat (ConversationView.jsx)
  *   /history?lecture=<id>        one lecture: its report with both downloads,
  *                                exactly as /observe shows it (LectureDetail.jsx)
+ *   /history?interview=<id>      one mock interview, exactly as /interview
+ *                                shows it (InterviewDetail.jsx)
  * The API is docs/contracts.md section 6 (conversations) and section 5
- * (lectures). The shell's class "lc" gives these screens the Observe
+ * (lectures) and section 7 (interviews). The shell's class "lc" gives these screens the Observe
  * screens' type, rows, chips and buttons (src/lecture/*.css).
  */
 
+import { Suspense, lazy } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { OBSERVE_PATH } from '../config.js';
+import { INTERVIEW_PATH, OBSERVE_PATH } from '../config.js';
 import LectureDetail from '../lecture/LectureDetail.jsx';
 import OnAirShell from '../talk/OnAirShell.jsx';
 import useInkMode from '../talk/useInkMode.js';
@@ -25,14 +29,20 @@ import '../lecture/lectureReport.css';
 import '../lecture/lectureMotion.css';
 import './history.css';
 
+// Loaded only when an interview is opened from history: the interview code
+// is its own chunk (router.jsx), so the history page does not carry it.
+// Its stylesheet comes with it (InterviewDetail.jsx imports interview.css).
+const InterviewDetail = lazy(() => import('../interview/InterviewDetail.jsx'));
+
 export default function HistoryPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { ink, toggleInk, style } = useInkMode();
   const conversation = params.get('conversation');
   const lecture = params.get('lecture');
-  const tab = params.get('tab') === 'lectures' ? 'lectures' : 'conversations';
-  const toList = (to = tab) => setParams(to === 'lectures' ? { tab: 'lectures' } : {});
+  const interview = params.get('interview');
+  const tab = ['lectures', 'interviews'].includes(params.get('tab')) ? params.get('tab') : 'conversations';
+  const toList = (to = tab) => setParams(to === 'conversations' ? {} : { tab: to });
 
   let screen;
   if (lecture) {
@@ -44,17 +54,27 @@ export default function HistoryPage() {
           onNew={() => navigate(`${OBSERVE_PATH}?new=1`)} />
       </>
     );
+  } else if (interview) {
+    screen = (
+      <>
+        <button type="button" className="tk-mono lc-text-btn hs-back" onClick={() => toList('interviews')}>← Back to history</button>
+        <Suspense fallback={<p className="tk-mono lc-lede hs-back">Loading…</p>}>
+          <InterviewDetail key={interview} id={interview} onNew={() => navigate(INTERVIEW_PATH)} />
+        </Suspense>
+      </>
+    );
   } else if (conversation) {
     screen = <ConversationView key={conversation} id={conversation} onBack={() => toList('conversations')} />;
   } else {
     screen = (
       <HistoryLists key={tab} tab={tab} onTab={toList}
         onOpenConversation={(id) => setParams({ conversation: id })}
-        onOpenLecture={(id) => setParams({ lecture: id })} />
+        onOpenLecture={(id) => setParams({ lecture: id })}
+        onOpenInterview={(id) => setParams({ interview: id })} />
     );
   }
   return (
-    <OnAirShell ink={ink} onToggleInk={toggleInk} style={style} className="lc hs">
+    <OnAirShell ink={ink} onToggleInk={toggleInk} style={style} className="lc hs iv">
       <div className="lc-screen">{screen}</div>
     </OnAirShell>
   );

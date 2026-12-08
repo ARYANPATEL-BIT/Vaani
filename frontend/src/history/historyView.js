@@ -5,6 +5,8 @@
  *   conversationRow  one list row: when, persona, mode, how many turns, and
  *                    the first thing the user said
  *   lectureRow       one list row: when, title, subject, status
+ *   interviewRow     one list row: when, the lectures it drew on, how many
+ *                    questions, and its score (or its state until scored)
  *   chatOf           one conversation as a chat: "You" and "Vaani" bubbles in
  *                    order; a turn with no words on one side has no bubble
  *                    there, and a reply cut by a barge-in says so
@@ -13,10 +15,13 @@
 
 import { TEXT } from '../lecture/lectureContent.js';
 import { formatWhen } from '../lecture/timeFormat.js';
+import { STATE_LABEL } from '../interview/interviewContent.js';
+import { formatPct } from '../interview/resultsView.js';
 
 export const TABS = [
   { id: 'conversations', label: 'Conversations' },
   { id: 'lectures', label: 'Lectures' },
+  { id: 'interviews', label: 'Interviews' },
 ];
 
 export const PRIVACY_NOTE =
@@ -43,6 +48,24 @@ export function lectureRow(l) {
     subject: l.subject,
     status: l.status,
     statusLabel: TEXT.chip[l.status] ?? l.status,
+  };
+}
+
+/** GET /api/interviews item (docs/contracts.md 7.2). The chip: the score
+ *  once scored (solid ink), red when planning or scoring failed, outlined
+ *  while the server is still working or the interview is not ended. */
+export function interviewRow(i) {
+  const scored = i.state === 'scored';
+  let chip = 'lc-chip-processing';
+  if (scored) chip = 'lc-chip-ready';
+  else if (i.state === 'plan_failed' || i.state === 'score_failed') chip = 'lc-chip-failed';
+  return {
+    id: i.id,
+    when: formatWhen(i.created_at),
+    title: i.lectures.join(' · '),
+    detail: `${i.question_count} ${i.question_count === 1 ? 'question' : 'questions'} · ${i.mode === 'multi' ? 'several lectures' : 'one lecture'} · ${i.input}`,
+    chip,
+    chipLabel: scored ? formatPct(i.score_pct) : STATE_LABEL[i.state] ?? i.state,
   };
 }
 
