@@ -1,15 +1,18 @@
 /**
- * ResultsScreen -- a scored interview's report (report version 1,
+ * ResultsScreen -- a scored interview's report (report version 2,
  * docs/contracts.md 7.3), laid out like Observe's report:
- *   the lectures and who ended it, the score as the big verdict ("62.5%
+ *   the lectures and how it ended, the score as the big verdict ("62.5%
  *   scored."), three numbers (answered, skipped, hints), the rest in a line
  *   Download (Markdown): the server's report.md; Download (PDF): the print
  *   view (InterviewPrint.jsx) in a new tab, which opens the print dialog
- *   ResultsSummary.jsx  by lecture, strongest, weakest, revise next
- *   ResultsQuestions.jsx  every question with its answer and key points
+ *   ResultsSummary.jsx    strong and weak topics, focus next, what was
+ *                         missing, what was wrong
+ *   ResultsQuestions.jsx  one card per question
  * buildResultsView (resultsView.js) turns the report into what is drawn.
  * Links to a lecture line go to /observe?id=<lecture>&seg=<line>, which
  * opens that report with the line marked (ReportScreen.jsx).
+ * A report of an older version: the server answers 409
+ * INTERVIEW_REPORT_OUTDATED with a message saying so, shown as it comes.
  */
 
 import { useMemo } from 'react';

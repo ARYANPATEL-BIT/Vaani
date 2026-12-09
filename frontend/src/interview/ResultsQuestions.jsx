@@ -1,19 +1,17 @@
 /**
- * ResultsQuestions -- the report's questions, one block each:
- *   the number, its concept chips, type and difficulty, and the score with
- *   its note ("Capped at 50%: a hint was used", "Not scored")
- *   the question, then the student's answer word for word in a box (and the
- *   follow-up with its answer, when there was one)
- *   the model answer outline: the key points the lecture taught, each with
- *   its result chip (covered / partly / missed), the student's words that
- *   earned it, and a link to the lecture report at the lines that taught it
- * `questions` comes from buildResultsView (resultsView.js). `print`: no
- * links, as in ResultsSummary.
+ * ResultsQuestions -- one card per question (resultsView.js questions):
+ *   the number, where it comes from, its type and level, the verdict badge
+ *   (correct / partly correct / incorrect / not answered) and the score;
+ *   the question; your answer; the key points marked ("2 covered · 1
+ *   missed"); any wrong statements with their correct version; how to
+ *   improve; and the answer outline (every key point with its result, your
+ *   words that showed it, and where it was taught), collapsed in a
+ *   <details> on screen, always open on paper (`print`).
  */
 
-import { Link } from 'react-router-dom';
 import { SectionHead } from '../lecture/ReportTopics.jsx';
 import { TEXT } from './interviewContent.js';
+import { Lines, Wrong } from './ResultsSummary.jsx';
 
 const T = TEXT.results;
 
@@ -25,7 +23,7 @@ function KeyPoint({ kp, print }) {
         <span>{kp.text}</span>
         {/* Keys by place: the same words can be quoted twice. */}
         {kp.quotes.map((quote, i) => <span key={i} className="iv-quote">“{quote}”</span>)}
-        {!print && kp.links.map((l) => <Link key={l.key} className="tk-mono iv-link" to={l.href}>{l.label} →</Link>)}
+        <Lines links={kp.links} print={print} />
       </div>
     </li>
   );
@@ -42,30 +40,30 @@ export default function ResultsQuestions({ questions, print = false }) {
               <span className="tk-cd iv-q-no">{q.no}</span>
               {q.sources.map((s, i) => <span key={i} className="tk-mono lc-chip">{s}</span>)}
               {q.tags.map((t, i) => <span key={i} className="tk-mono lc-chip lc-chip-deferred">{t}</span>)}
+              <span className={`tk-mono lc-chip iv-verdict-chip ${q.verdict.chip}`}>{q.verdict.label}</span>
               <span className="iv-q-score">
                 <span className="tk-cd">{q.score.text}</span>
                 {q.score.note && <span className="tk-mono lc-meta">{q.score.note}</span>}
               </span>
             </div>
             <p className="iv-q-text">{q.text}</p>
-            <span className={`tk-mono iv-status iv-status-${q.status}`}>{q.statusLabel}</span>
-            {q.answer && (
+            <div className="iv-answer">
+              <span className="tk-mono lc-label">{T.yourAnswer}</span>
+              <p>{q.answer ?? <span className="lc-meta">{q.statusLabel}</span>}</p>
+            </div>
+            {q.marks && <p className="tk-mono lc-meta"><span className="lc-label">{T.keyPoints}</span> {q.marks}</p>}
+            {q.wrong.map((w) => <Wrong key={w.key} w={w} print={print} />)}
+            {q.improve.length > 0 && (
               <div className="iv-answer">
-                <span className="tk-mono lc-label">{T.yourAnswer}</span>
-                <p>{q.answer}</p>
-              </div>
-            )}
-            {q.followUp && (
-              <div className="iv-answer">
-                <span className="tk-mono lc-label">{T.followUp}: {q.followUp.question}</span>
-                <p>{q.followUp.answer || '—'}</p>
+                <span className="tk-mono lc-label">{T.improve}</span>
+                <ul className="lc-fb-list">{q.improve.map((line) => <li key={line}>{line}</li>)}</ul>
               </div>
             )}
             {q.keyPoints.length > 0 && (
-              <div className="iv-outline">
-                <span className="tk-mono lc-label">{T.outline}</span>
+              <details className="iv-outline" open={print}>
+                <summary className="tk-mono lc-label">{T.outline}</summary>
                 <ul>{q.keyPoints.map((kp) => <KeyPoint key={kp.key} kp={kp} print={print} />)}</ul>
-              </div>
+              </details>
             )}
           </li>
         ))}

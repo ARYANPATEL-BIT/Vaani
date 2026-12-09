@@ -55,6 +55,17 @@ for (const replyLanguage of REPLY_LANGUAGES) {
   );
 }
 
+console.log('1b. talk is unchanged; an interview adds interview_id only');
+{
+  const talk = buildSessionStart({ persona: 'default', mode: 'ptt', replyLanguage: 'any', audio: AUDIO });
+  assert('talk: exactly the five fields it always had',
+    Object.keys(talk).sort().join() === 'audio,mode,persona,reply_language,type');
+  const nullId = buildSessionStart({ persona: 'default', mode: 'ptt', replyLanguage: 'any', audio: AUDIO, interviewId: null });
+  assert('a null interviewId adds nothing', !('interview_id' in nullId));
+  const iv = buildSessionStart({ persona: 'default', mode: 'ptt', replyLanguage: 'any', audio: AUDIO, interviewId: 'abc' });
+  assert('an interview session carries interview_id', iv.interview_id === 'abc' && iv.mode === 'ptt');
+}
+
 console.log('2. the server\'s echo is what is shown');
 for (const echoed of REPLY_LANGUAGES) {
   assert(

@@ -6,9 +6,12 @@
  * Built like Observe's PrintReport.jsx and on its stylesheet
  * (lecturePrint.css: white page, no buttons, rows never cut in two): the
  * SAME parts as the results screen (Verdict, Counts, ResultsSummary,
- * ResultsQuestions) with `print`, so they show no links. Always on paper,
- * whatever the app's theme. Once the report is drawn, window.print() runs
- * after one animation frame, so the dialog never opens on an empty page.
+ * ResultsQuestions) with `print`, so they show no links and every answer
+ * outline is open. Always on paper, whatever the app's theme. Once the
+ * report is drawn, window.print() runs after one animation frame, so the
+ * dialog never opens on an empty page. An error never prints: a page that
+ * could not load the report shows why on screen only (lc-pr-screen-only,
+ * hidden in print by lecturePrint.css), and the print dialog never opens.
  */
 
 import { useEffect, useState } from 'react';
@@ -50,9 +53,9 @@ export default function InterviewPrint({ id }) {
     return () => cancelAnimationFrame(frame);
   }, [ready]);
 
-  let body = <p className="tk-mono lc-meta">Loading the report…</p>;
-  if (error) body = <p className="lc-alert" role="alert">{error}</p>;
-  else if (view?.outdated) body = <p className="lc-alert" role="alert">This report was made by another version and cannot be printed.</p>;
+  let body = <p className="tk-mono lc-meta lc-pr-screen-only">Loading the report…</p>;
+  if (error) body = <p className="lc-alert lc-pr-screen-only" role="alert">{error}</p>;
+  else if (view?.outdated) body = <p className="lc-alert lc-pr-screen-only" role="alert">This report was made by another version and cannot be printed.</p>;
   else if (ready) {
     body = (
       <>
