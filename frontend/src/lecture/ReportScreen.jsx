@@ -21,6 +21,10 @@
  * highlight is { id, n }: n changes on every click, so clicking the same
  * item twice scrolls twice.
  *
+ * A link from the interview results opens the report with ?seg=<id>: the
+ * transcript is shown and that line marked, as a jump (transcriptPref.js
+ * openingReport). Without ?seg the report opens exactly as before.
+ *
  * The side-panel button (PanelButton, docs/design/observe-report/README.md)
  * shows or hides the transcript column; transcriptPref.js keeps the choice
  * per user. A jump turns the column on first, without saving that: only
@@ -28,7 +32,7 @@
  */
 
 import { Fragment, useMemo, useState } from 'react';
-import { useLoaderData } from 'react-router-dom';
+import { useLoaderData, useSearchParams } from 'react-router-dom';
 import {
   LECTURE_MAX_SPAN_MIN, LECTURE_TAPE_JOIN_MS, LECTURE_TRANSCRIPT_KEY, LECTURE_TRANSCRIPT_MIN_WIDTH, OBSERVE_PATH,
 } from '../config.js';
@@ -45,7 +49,7 @@ import { LAMP, TEXT } from './lectureContent.js';
 import { buildReportView } from './reportView.js';
 import { buildTapeStrip } from './tapeStrip.js';
 import { formatHourMinute as hm, formatWhen } from './timeFormat.js';
-import { readTranscriptOn, saveTranscriptOn } from './transcriptPref.js';
+import { openingReport, readTranscriptOn, saveTranscriptOn } from './transcriptPref.js';
 
 const TRANSCRIPT_ID = 'lc-transcript';
 
@@ -115,12 +119,17 @@ export function Downloads({ id }) {
 }
 
 export default function ReportScreen({ lecture, segments, error }) {
-  const [highlight, setHighlight] = useState(null);
   // What the sign-in gate returned for this route (LecturePage.jsx): the key is per user.
   const me = useLoaderData();
+  const [params] = useSearchParams();
   const prefs = { prefix: LECTURE_TRANSCRIPT_KEY, minWidth: LECTURE_TRANSCRIPT_MIN_WIDTH };
-  // Read once, when the report opens (a function, so not on every render).
-  const [showTranscript, setShowTranscript] = useState(() => readTranscriptOn(me, window.innerWidth, prefs));
+  // Decided once, when the report opens (a function, so not on every
+  // render): the saved transcript choice, or, for a link from the interview
+  // results (?seg=<id>), the column shown with that line marked, as a jump
+  // does. Nothing is saved here: only the side-panel button saves.
+  const [opening] = useState(() => openingReport(params.get('seg'), readTranscriptOn(me, window.innerWidth, prefs)));
+  const [highlight, setHighlight] = useState(opening.highlight);
+  const [showTranscript, setShowTranscript] = useState(opening.on);
   const toggleTranscript = (on) => {
     setShowTranscript(on);
     saveTranscriptOn(me, on, LECTURE_TRANSCRIPT_KEY);
