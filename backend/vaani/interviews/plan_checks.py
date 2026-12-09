@@ -16,7 +16,10 @@ Drop reasons, in the order they are checked:
                                  not belong together
   concept not taught             a concept listed as NOT TAUGHT
   difficulty not asked for       the student chose one difficulty
-  key point count                fewer or more key points than allowed
+  key point count                fewer or more key points than allowed:
+                                 [interview] min_outline_points (2) to
+                                 max_outline_points (5); an easy question
+                                 may have min_outline_points_easy (1)
   key point with no segment ids  a point that cites no line at all
   segment outside its topic      a line outside the allowed lines of the
                                  question's own topic (or another lecture)
@@ -190,7 +193,14 @@ def _one(q, cat: dict, settings: dict, cfg: InterviewSettings) -> dict | str:
     if settings["difficulty"] != "mixed" and q.difficulty != settings["difficulty"]:
         return DIFFICULTY
     points = [p for p in q.key_points if p.text.strip()]
-    if not cfg.min_outline_points <= len(points) <= cfg.max_outline_points:
+    # An easy question may rest on one taught point (a concept the class
+    # taught in one line); medium and hard need at least two.
+    low = (
+        cfg.min_outline_points_easy
+        if q.difficulty == "easy"
+        else cfg.min_outline_points
+    )
+    if not low <= len(points) <= cfg.max_outline_points:
         return KEY_POINT_COUNT
     # alias -> the allowed lines of the question's topic in that lecture
     allowed = {c["lecture"]: _allowed(cat, c) for c in named}

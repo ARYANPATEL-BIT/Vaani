@@ -5,7 +5,7 @@ here and NOWHERE else. Centralising the wire format means there is exactly one
 place to look when asking "what can the client send?" or "what can the server
 send back?", and one place to change when the protocol evolves.
 
-This is SHARED PROTOCOL v0.13. The same shapes are mirrored on the frontend.
+This is SHARED PROTOCOL v0.14. The same shapes are mirrored on the frontend.
 Version numbers come from docs/contracts.md, the source of truth; the
 history below repeats its version table, and only the PR that changes
 contracts.md bumps the version.
@@ -108,6 +108,17 @@ empty, longer than [gateway] max_user_text_chars, sent less than
 min_text_interval_ms after the last accepted one, or sent while the user is
 speaking (turn.state listening).
 
+v0.14 is the MOCK INTERVIEW session (INTERVIEW API, contracts.md section 7).
+session.start gains `interview_id`: the session then runs that interview,
+always push-to-talk (or typed), one question at a time (the agent speaks
+first, in English). Refused with INTERVIEW_NOT_FOUND (unknown, or someone
+else's) or INTERVIEW_NOT_STARTABLE (not 'planned', or this server cannot run
+it). Every press or typed text is ADDED to the current answer. The client
+sends interview.command (next, redo, repeat, hint, skip, end); the server
+sends interview.question, interview.answer, interview.hint and
+interview.ended, beside the usual turn messages. Nothing advances on its
+own. A normal session is unchanged.
+
 Pydantic models are used because they validate incoming JSON for us: if the
 client sends the wrong shape, constructing the model raises instead of letting
 a malformed message through.
@@ -138,6 +149,10 @@ class ErrorCode(StrEnum):
     TTS_FAILED = "TTS_FAILED"  # the reply could not be spoken
     # v0.12: session.start named a persona this server does not load.
     PERSONA_NOT_SERVED = "PERSONA_NOT_SERVED"
+    # v0.14: session.start's interview_id is unknown or someone else's...
+    INTERVIEW_NOT_FOUND = "INTERVIEW_NOT_FOUND"
+    # ...or not 'planned' (it runs only once), or this server cannot run it.
+    INTERVIEW_NOT_STARTABLE = "INTERVIEW_NOT_STARTABLE"
     # v0.11: HTTP /auth/* responses only, never sent on the socket.
     AUTH_REQUIRED = "AUTH_REQUIRED"  # 401: no valid session cookie
     AUTH_INVALID_TOKEN = "AUTH_INVALID_TOKEN"  # 401: Google ID token rejected
@@ -191,6 +206,9 @@ class SessionStart(BaseModel):
     # Anything else fails validation too: BAD_MESSAGE, like an unknown mode.
     reply_language: ReplyLanguage = "any"
     audio: AudioParams
+    # v0.14: run this mock interview (INTERVIEW API). The mode is then "ptt"
+    # and the reply language English, whatever mode and reply_language say.
+    interview_id: str | None = None
 
 
 class SessionEnd(BaseModel):
@@ -221,6 +239,14 @@ class UserText(BaseModel):
 
     type: Literal["user.text"]
     text: str
+
+
+class InterviewCommand(BaseModel):
+    """v0.14, an interview session only: one of the interview's buttons.
+    What each does: interviews/flow.py."""
+
+    type: Literal["interview.command"]
+    command: Literal["next", "redo", "repeat", "hint", "skip", "end"]
 
 
 class FlushAck(BaseModel):
@@ -395,3 +421,31 @@ def agent_text(turn_id: str, delta: str) -> dict:
 def agent_done(turn_id: str, text: str) -> dict:
     """Build the agent.done payload for `websocket.send_json`."""
     return AgentDone(turn_id=turn_id, text=text).model_dump(mode="json")
+
+
+# --- v0.14: the mock interview's events (plain dicts: server -> client only) ---
+
+
+def interview_question(index: int, total: int, text: str) -> dict:
+    """The question now open (0-based `index`)."""
+    return {"type": "interview.question", "index": index, "total": total, "text": text}
+
+
+def interview_answer(index: int, text: str) -> dict:
+    """The whole answer to question `index` so far ("" after redo)."""
+    return {"type": "interview.answer", "index": index, "text": text}
+
+
+def interview_hint(index: int, text: str) -> dict:
+    """The hint given for question `index` (it caps that question's score)."""
+    return {"type": "interview.hint", "index": index, "text": text}
+
+
+def interview_ended(reason: str, answered: int, total: int) -> dict:
+    """completed, student_ended or asr_cap; scoring has started."""
+    return {
+        "type": "interview.ended",
+        "reason": reason,
+        "answered": answered,
+        "total": total,
+    }

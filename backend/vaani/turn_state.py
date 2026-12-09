@@ -44,6 +44,17 @@ _LEGAL: dict[TurnState, set[TurnState]] = {
 }
 
 
+# The extra moves of an INTERVIEW session (TurnStateMachine(agent_opens=
+# True)): the agent opens a turn itself, -> thinking, to greet the student or
+# to act on a button (next, repeat, hint...). From idle; or from cancelling,
+# when that button cut the interviewer's own speech first. Never legal in
+# talk.
+_AGENT_OPENS: dict[TurnState, set[TurnState]] = {
+    TurnState.IDLE: {TurnState.THINKING},
+    TurnState.CANCELLING: {TurnState.THINKING},
+}
+
+
 class IllegalTransition(Exception):
     """A move `_LEGAL` does not allow was attempted."""
 
@@ -57,8 +68,11 @@ def check_transition(current: TurnState, new: TurnState) -> None:
 class TurnStateMachine:
     """One session's current state. Built by TurnPipeline."""
 
-    def __init__(self, session: Session, send_json: SendJson) -> None:
+    def __init__(
+        self, session: Session, send_json: SendJson, agent_opens: bool = False
+    ) -> None:
         self._session = session
+        self._agent_opens = agent_opens  # interview sessions only
         self._send_json = send_json
         self.state = TurnState.IDLE
         # Set after construction by TurnPipeline, once the turn log exists
@@ -71,7 +85,8 @@ class TurnStateMachine:
         Recorded BEFORE the send, like a flush mark: anything that runs during
         the send's await must already see the new state.
         """
-        check_transition(self.state, new)
+        if not (self._agent_opens and new in _AGENT_OPENS.get(self.state, set())):
+            check_transition(self.state, new)
         old, self.state = self.state, new
         turn_id = None if new is TurnState.IDLE else self._session.current_turn_id
         log.info("session %s: %s -> %s", self._session.session_id, old, new)

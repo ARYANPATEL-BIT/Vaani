@@ -10,10 +10,27 @@ interview; code decides how many, and checks each one (plan_checks.py).
    quota plus [interview].spare_per_lecture, so a question code drops can be
    replaced by another grounded one.
 3. `messages`: the material per lecture: concepts (TAUGHT and NOT TAUGHT),
-   each topic's allowed lines, the class's own taught questions with their
-   key points and lines, and the study-notes sections, only for topics with
+   each topic's allowed lines, each taught concept with the study-note
+   points written on its lines, the class's own taught questions (text,
+   concept and lines only) and any other study notes, only for topics with
    at least one taught concept. Everything is in segment ids, so every key
    point the model writes can name the lines it comes from.
+
+   KEY POINTS, three choices from the synthetic lecture's runs
+   (scripts/plan_debug.py, 2026-12-09; it teaches each concept in 1 to 3
+   lines):
+   * the class's questions come WITHOUT their key points. Each stored one
+     has a single point, and a model copies an example more readily than it
+     follows a rule: shown with them, all 7 planned questions had one point
+     and were dropped (2 needed). The prompt shows one worked example with 3
+     points instead (EXAMPLE), on a topic no lecture here is about;
+   * that alone kept 1 of 7: a concept taught in one line has one taught
+     point, and asking for more would push the model to pad with untaught
+     content. So an EASY question may have one key point
+     ([interview].min_outline_points_easy, as Observe's basic questions);
+     medium and hard still need min_outline_points (2);
+   * each concept is shown with its study-note points, so when the class
+     taught more, the model can see it and write more points.
 4. `plan`: the request, through lectures/model.ModelCaller: the process's
    one Pacer, one retry on a failed request and one on an invalid reply.
 
@@ -30,6 +47,27 @@ from vaani.interviews.plan_checks import TYPES, PlannedQuestion
 from vaani.lectures.model import ModelCaller
 from vaani.lectures.prompts import Strict, list_schema
 from vaani.providers.base import Message
+
+# One question of a made-up class, for the SHAPE only (module doc, step 3):
+# three key points, one line cited by two of them. Its topic (heat) is in no
+# lecture here, so nothing of it can be copied into a real question; its ids
+# are checked like any others, so copied ones would be dropped.
+EXAMPLE = (
+    "Example of ONE question, from a different class (copy its shape, never "
+    "its content or its ids):\n"
+    '{"sources": [{"lecture": "L1", "topic": 0, "concept": "C3"}], '
+    '"type": "mechanism", "difficulty": "medium", '
+    '"question": "Why does a metal spoon left in hot tea feel hot sooner than '
+    'a wooden one?", '
+    '"hint": "Think about how easily each material passes heat along.", '
+    '"key_points": ['
+    '{"text": "metal conducts heat far better than wood", '
+    '"cites": [{"lecture": "L1", "segment_ids": [4012]}]}, '
+    '{"text": "heat travels along the metal to the handle quickly", '
+    '"cites": [{"lecture": "L1", "segment_ids": [4012, 4013]}]}, '
+    '{"text": "wood is an insulator, so its handle stays cool longer", '
+    '"cites": [{"lecture": "L1", "segment_ids": [4013]}]}]}'
+)
 
 
 class PlanReply(Strict):
@@ -118,7 +156,7 @@ def messages(
         "a situation, not only recall a definition.\n\n"
         "HARD RULE: ask ONLY about concepts listed as TAUGHT in the material, "
         "and build every key point ONLY from what the material shows was "
-        "taught (the concepts, the class's own questions and key points, the "
+        "taught (the concepts, the class's own questions, the "
         "study notes). Never ask about a concept listed as NOT TAUGHT, and "
         "never add facts the material does not contain.\n\n"
         "The user message is the material: each lecture (L1, L2, ...), its "
@@ -142,8 +180,13 @@ def messages(
         "English, each with cites: [{lecture, segment_ids}]: the lines that "
         "teach that point, ONLY from the allowed lines of the question's own "
         "topic. Every key point cites at least one line. The key points of a "
-        "cross-lecture question cite lines of both its lectures.\n"
+        "cross-lecture question cite lines of both its lectures. Several key "
+        "points may cite the same line. An easy question may have "
+        f"{cfg.min_outline_points_easy} key point when the class taught its "
+        f"concept as a single point; medium and hard need at least {low}. "
+        "Never pad a question with points the material does not teach.\n"
         "Order the questions from easy to hard.\n\n"
+        f"{EXAMPLE}\n\n"
         "Reply with JSON only, no prose and no code fences, matching this "
         f"JSON Schema:\n{list_schema('questions', PlannedQuestion)}"
     )
@@ -194,20 +237,35 @@ def _topic(topic: dict) -> list[str]:
         out.append("    No taught concepts: no question on this topic.")
         return out
     out.append(f"    allowed lines: {sorted(topic['allowed'])}")
-    out.append("    TAUGHT concepts:")
-    out += [f"      {c['id']}: {c['name']} [lines {c['segment_ids']}]" for c in taught]
+    # Each taught concept with the study-note points written on its lines
+    # (a notes section sharing at least one line with it), so the model can
+    # see when the class taught more than one point. Grounding is unchanged:
+    # key points still cite allowed lines, checked in plan_checks.py.
+    out.append("    TAUGHT concepts (with the study notes on their lines):")
+    for c in taught:
+        out.append(f"      {c['id']}: {c['name']} [lines {c['segment_ids']}]")
+        for s in topic["sections"]:
+            if set(s["segment_ids"]) & set(c["segment_ids"]):
+                out.append(f"        notes [lines {s['segment_ids']}]:")
+                out += [f"          - {p}" for p in s["points"]]
     ids = {c["name"]: c["id"] for c in topic["concepts"]}
     if topic["questions"]:
-        out.append("    The class's own questions (key points | lines):")
+        # Text, concept and lines only: their single key points are left out
+        # on purpose (module doc, step 3).
+        out.append("    The class's own questions (concept | question | lines):")
         for q in topic["questions"]:
             cid = ids.get(q["concept"], "?")
-            points = "; ".join(q["key_points"])
-            out.append(
-                f"      - ({cid}) {q['question']} | {points} | {q['segment_ids']}"
-            )
-    if topic["sections"]:
-        out.append("    Study notes (what the teacher said):")
-        for s in topic["sections"]:
+            out.append(f"      - ({cid}) {q['question']} | lines {q['segment_ids']}")
+    # Notes on no taught concept's lines: still taught material, shown once.
+    lines = [set(c["segment_ids"]) for c in taught]
+    rest = [
+        s
+        for s in topic["sections"]
+        if not any(set(s["segment_ids"]) & x for x in lines)
+    ]
+    if rest:
+        out.append("    Other study notes (what the teacher said):")
+        for s in rest:
             out.append(f"      {s['heading']} [lines {s['segment_ids']}]")
             out += [f"        - {p}" for p in s["points"]]
     return out

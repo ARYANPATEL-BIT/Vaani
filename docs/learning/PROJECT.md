@@ -350,14 +350,14 @@ phone bar and the sidebar; feat/notes-history). Routes: [`docs/contracts.md` sec
    conversation as a chat (You / Vaani); a lecture opens `lecture/LectureDetail.jsx`, so its report,
    Markdown and PDF downloads are the Observe page's own.
 
-## d7. Mock interview (INTERVIEW API v0.1, HTTP part)
+## d7. Mock interview (INTERVIEW API v0.2, SHARED PROTOCOL v0.14)
 
 A student picks their own analysed lectures and is interviewed on exactly what they taught,
 then gets a scored report (feat/mock-interview). Routes: [`docs/contracts.md` section
-7](../contracts.md). Settings: `[interview]` in `config.toml`. Per-PR document:
-`backend-learning/40-mock-interview-planner-scoring.md`. Built so far: planning, storage, the
-API, scoring and the report. The interviewer session on `/ws/session` (SHARED PROTOCOL
-v0.14) is not built yet.
+7](../contracts.md) and the session §2.11. Settings: `[interview]` and `[interview.lines]` in
+`config.toml`. Per-PR documents: `backend-learning/40-mock-interview-planner-scoring.md`
+(planning, storage, API, first scoring), `41-interviewer-mode.md` (the session, one question
+at a time) and `42-interview-evaluation.md` (scoring and the report, version 2).
 
 1. **What may be asked.** `vaani/interviews/sources.py` reads each lecture's stored Observe
    report. A lecture is selectable only with stored interview questions (LECTURE API v0.8+);
@@ -369,18 +369,58 @@ v0.14) is not built yet.
    row (`planning`) and answers 202. `interviews/jobs.py` sends ONE request to
    `[lecture]`'s analysis model through `lectures/model.py` (`ModelCaller`, the process's
    one `Pacer`, which `app.py` now shares between Observe's `Analyzer` and the interview).
+   The prompt shows each taught concept with the study-note points on its lines, the
+   class's own questions without their key points (each has one, and the model copied that
+   pattern), and one worked 3-point example on an unrelated topic.
    `interviews/plan_checks.py` drops and counts every question that names an unknown or
-   untaught concept or whose key points cite lines outside their topic, dedupes by
-   concept, fills quotas, then cross questions, then spares, and orders easy to hard. Never
-   padded: fewer questions come with a `notice`.
-3. **Ending and scoring.** `POST .../end` (or, later, the session) moves `planned`/`live` to
-   `scoring` with a guarded UPDATE. `interviews/scoring.py` sends ONE request for the whole
-   interview: per key point covered / partly / missed with quotes. Code keeps only quotes
-   found in the student's own words; no quote, no credit. `interviews/report.py` computes
-   every number (covered 1, partly 0.5, missed 0 over the key points; hint cap 0.5;
-   per lecture, strongest, weakest, revise next) and the Markdown download.
+   untaught concept, has the wrong number of key points (2 to 5; an easy question may have
+   1, `min_outline_points_easy`, as Observe's basic questions) or whose key points cite
+   lines outside their topic, dedupes by concept, fills quotas, then cross questions, then
+   spares, and orders easy to hard. Never padded: fewer questions come with a `notice`.
+   When anything is dropped, the raw replies go to `backend/data/debug/plan_raw_<id>.txt`
+   (`plan_debug_dir`, gitignored, never printed). Synthetic lecture on real Gemini: 0 of 7
+   kept before these changes, 6 of 7 after (`scripts/plan_debug.py`, 2026-12-09).
+3. **Ending and scoring.** Any ending (the session, or `POST .../end`) moves `planned`/`live`
+   to `scoring` with a guarded UPDATE. `interviews/jobs.py` reads each lecture's lines
+   (`store.lecture_lines`). `interviews/scoring.py` sends ONE request for the whole interview,
+   showing each question only the lines its key points cite (labelled `L1:4012`): per key
+   point covered / partly / missed with quotes, the wrong statements (quote, why, correct
+   version, cited lines) and 1-2 lines on how to improve. Code checks everything: quotes must
+   be in the student's own words (a point with none becomes missed, a wrong statement with
+   none is dropped), cites must be that question's own lines (others dropped), every
+   correction counted. The schema is in the prompt text; Gemini's JSON mode comes with a
+   separate provider fix from dev (a TODO marks the spot). `interviews/report.py` computes
+   every number and verdict (covered 1, partly 0.5, missed 0; hint cap 0.5; correct /
+   partly correct / incorrect / not answered from the score and the wrong statements), per
+   lecture and per concept, strong and weak, missing, wrong, and focus next (the key points to
+   study, every one of a skipped question's, with line times);
+   `interviews/report_md.py` writes the Markdown.
 4. **Restart.** At startup `planning` becomes `plan_failed`, `live` is ended
    (`server_restart`) and scored, `scoring` is scored again.
+5. **The session** (`gateway.py`, `turns.py`, `interviews/interviewer.py`, `flow.py`).
+   `session.start` with `interview_id` (the owner's own, `planned`; it becomes `live`); the
+   mode is forced to push-to-talk. `TurnPipeline` builds an `Interviewer` in the responder's
+   place, so push-to-talk, speech to text, Piper, barge-in and `user.text` are shared with
+   talk unchanged. The agent opens the first turn itself (`idle -> thinking`, legal only with
+   `TurnStateMachine(agent_opens=True)`): question 1 is opened and saved, then the greeting
+   and the question are spoken in English. One question at a time: every press or typed
+   message is a piece ADDED to the answer (`TurnPipeline._reply` calls `add_piece`: saved,
+   sent back as `interview.answer`; nothing spoken). Buttons (`interview.command`: next,
+   redo, repeat, hint, skip, end) run as agent-opened turns; one that arrives while the
+   interviewer speaks cuts it first (barge-in's steps, then `cancelling -> thinking`), one
+   that arrives while a press is still being transcribed is held until its words are added.
+   Nothing advances by itself: no model request during the interview. Answers are written
+   on every change (`store.save_answer`). The pipeline uses a copy of `[asr]` with a 30 s
+   timeout; English answers send one forced English request
+   (`Recognizer.transcribe(language="en")`); the Groq cap (`AsrCapError`) ends the interview
+   as `asr_cap`. Endings: completed, student_ended (button or route, via
+   `app.state.live_interviews`, one dict in the single worker process), disconnect,
+   asr_cap; each is scored. No TurnLog rows.
+6. **Budget.** Gemini: two requests per interview (one plan, one scoring), at most three
+   each with `ModelCaller`'s retries; none for scoring when nothing was answered. Scoring for
+   15 questions is estimated (not measured) at ~11k input and ~5k output tokens, one request.
+   Groq: no model request during an interview; speech to text one request per press for
+   English answers, two for Hindi or Hinglish (the language pick), 0 typed.
 5. **Budget.** Two analysis-model requests per interview (one plan, one scoring), at most
    three each with `ModelCaller`'s retries; none for scoring when nothing was answered.
 6. **The page (`/interview`, feat/interview-frontend).** `frontend/src/interview/`, one
@@ -491,8 +531,8 @@ language and loudness; since v7 wpm, loudness_sd_db and pitch_sd_st; never audio
 and `schema_v2.sql`. Since v10: `interviews` (id, owner_email, mode, input, settings_json, state,
 end_reason, plan_json, report_json, score_pct, error, four timestamps), `interview_lectures`
 (the lectures drawn on, title copied, quota), `interview_questions` (sources, type, difficulty,
-text, hint, key points with segment ids) and `interview_answers` (status, answer, follow-up,
-hint and repeat counts, results, score); column meanings in `schema_v10.sql`. Lecture writes go through the same writer thread, as a group of
+text, hint, key points with segment ids) and `interview_answers` (status, answer, hint and
+repeat counts, results, score; its two follow-up columns are no longer written and stay NULL); column meanings in `schema_v10.sql`. Lecture writes go through the same writer thread, as a group of
 statements in one transaction whose commit the route waits for (`DbWriter.submit`);
 lecture reads open their own read-only connection on a worker thread (`lectures/store.py`).
 
@@ -518,7 +558,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 | interviews, interview_lectures | `INSERT INTO interviews ... 'planning'`; `INSERT INTO interview_lectures ...` per lecture | `interviews/store.py` `create` | `POST /api/interviews` | One transaction, so an interview never exists without its lectures |
 | interview_questions, interview_lectures, interviews | `INSERT INTO interview_questions ...` per question; `UPDATE interview_lectures SET quota ...`; `UPDATE interviews SET state = 'planned' ... WHERE id = :id AND state = 'planning'` | `store.py` `planned` | The planner job finishes | One transaction; the state guard means a plan landing after a restart marked it failed changes nothing |
 | interviews | `UPDATE interviews SET state = 'scoring', end_reason, ended_at ... WHERE id = :id AND state IN ('planned', 'live')` (and `'score_failed'` -> `'scoring'` for a retry) | `store.py` `end`, `rescore` | `POST .../end`, `POST .../score`, startup | A compare-and-set: of two racing ends, only one changes a row; the other gets 409 |
-| interview_answers | `INSERT OR REPLACE INTO interview_answers ...` | `store.py` `save_answer` | Each answer, as it happens (the session, not built yet) | One row per question, replaced as it changes, so an interview cut short keeps what was said |
+| interview_answers | `INSERT OR REPLACE INTO interview_answers ...` | `store.py` `save_answer` | Each answer, on every change: a piece added, redo, skip, hint, repeat | One row per question, replaced as it changes, so an interview cut short keeps what was said |
 | interview_answers, interviews | `UPDATE interview_answers SET results_json, score ...`; `UPDATE interviews SET state = 'scored', report_json, score_pct ... WHERE state = 'scoring'` | `store.py` `scored` | The scoring job finishes | One transaction: the report and the per-answer scores land together |
 | sessions | `INSERT INTO sessions (id, started_at, persona, mode) VALUES (...)` | `turn_log.py` `TurnLog.__init__` | `session.start` | One row per connection, written first so its turns can reference it |
 | turns | `INSERT INTO turns (id, session_id, turn_index, outcome, ..., end_to_first_audio_ms) VALUES (...)` | `turn_log.py` `TurnLog.state_changed` / `session_closed` | A turn ends: move to `idle` or `cancelling`, or the socket closes mid-turn | Built when the turn is over, so it is never between end of speech and first audio; one INSERT of a finished row, never updated |
@@ -549,7 +589,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - With `[asr].engine = "groq"` (feat/groq-stt) every turn's audio is uploaded to Groq. `whisper-large-v3` is used because `-turbo` with our romanized prompt wrote even pure Hindi in Latin letters (`docs/findings/groq-stt/smoke_20261125.txt`); large-v3 wrote Hindi in Devanagari and English in Latin, but on 2 clips only, one request each (`docs/findings/groq-stt/script_20261125.txt`). Its latency through the runner was not measured. The turn log does not record which ASR engine ran (no column; schema unchanged). Groq's free-tier STT limits were not read from the console; the 20 a minute / 2,000 a day in `config.toml` are the docs' Developer-plan numbers.
 - Text input (protocol v0.13, section d5): a text sent while the user is speaking is refused, not queued. The server's refusal carries no request id, so the page links a `BAD_MESSAGE` to its text by timing; a `BAD_MESSAGE` from another cause while a text is in flight would show as the box's note, not the banner. The server-refusal path was not reproduced in a live run (the page's own checks caught every case tried).
 - `backend/tests/test_turn_log.py::test_a_socket_closed_mid_reply_is_a_closed_row` fails on `dev` as of 2026-12-05 (no `turns` row written; 3 of 3 runs). Not investigated.
-- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (397), `gateway.py` (374); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (543: grew from 369 with push-to-talk, the flushed-turn filter, the reply language and text input to 591, then down when feat/sign-and-text-input moved the mic graph to `micGraph.js` and feat/observe-trust removed `stopMic`), `frontend/src/pages/ConversationPage.jsx` (464), `backend/vaani/lectures/analyze.py` (312, since feat/observe-trust's delivery lines). `StudioPage.jsx` is back under the limit (285) with the Sign wiring gone. `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
+- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`, 630 since feat/mock-interview's interviewer wiring and button routing; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (451 since v0.14), `gateway.py` (423 since v0.14); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (543: grew from 369 with push-to-talk, the flushed-turn filter, the reply language and text input to 591, then down when feat/sign-and-text-input moved the mic graph to `micGraph.js` and feat/observe-trust removed `stopMic`), `frontend/src/pages/ConversationPage.jsx` (464), `backend/vaani/lectures/analyze.py` (312, since feat/observe-trust's delivery lines). `StudioPage.jsx` is back under the limit (285) with the Sign wiring gone. `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
 - The enrolment endpoints the browser calls (`/api/enrol/upload`, `/status`, and the assumed `/api/enrol/verify/{id}/render` and `/approve`) are not served by the backend and not in `contracts.md`; every enrolment screen past recording shows a "not available" error against the real server. Files over ~300 lines in the frontend enrolment code: `src/api/enrolApi.js` (409), `EnrolRecordPage.jsx` (550) and the consent, record and validation stylesheets.
 - Database timings: "end of speech" in hands-free mode is VAD's `speech_ended`, which lags the last sound (`perf-1-latency-budget.md`); "first audio" is the first frame sent, not heard. No `measure_turn.py` run has checked the rows against a real turn (`backend-learning/18-database.md`).
 - The database writer's queue is unbounded: a stalled disk would hold rows in memory. A row whose write fails is lost (logged as a warning).
@@ -566,4 +606,6 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - Delivery (measured, feat/observe-trust) has been run only on the synthetic lecture (Windows voices): pace 175 wpm, pitch spread 2.38 semitones, no monotone or low-energy stretch (`docs/findings/lecture-mode/eval_synthetic_trust_20261206.txt`, `report_v3_trust_20261206.json`). The pitch tracker is validated on tones and synthetic vowels (median error at most 0.67%), but `monotone_max_st` (1.0) is not calibrated on a real classroom: pitch spread is measured inside each segment, and three real speech clips read 1.02 to 2.00 semitones (`pitch_validation_20261206.txt`). Pace counts words split by spaces, so a Hindi transcript's pace is in Whisper's words, not syllables.
 - The Hindi report language (feat/observe-trust) is tested with a scripted model only: no report has been written in Hindi by the real analysis model yet.
 - When a local `frontend/dist` exists (it is gitignored, and left over from any `npm run build`), the local backend on :8000 also serves that build at `/`, possibly stale. Vite on :5173 is unaffected.
-- Mock interview (feat/mock-interview, section d7): planning and scoring have run only against scripted models in tests; no real planner or scoring request has been made, so drop rates and scoring quality are not measured (`backend/scripts/interview_eval.py` is ready). The interviewer session (asking aloud, hints, follow-ups, the longer end of turn) is not built, so `live` cannot be reached yet. Lectures analysed before LECTURE API v0.8 are not selectable until re-analysed.
+- Mock interview (feat/mock-interview, section d7): planning, the session and scoring have run only against fakes and scripted models in tests; planning was measured on the synthetic lecture only (6 of 7 kept); no real scoring request has completed yet, so scoring agreement and whether a planted wrong statement is caught are not measured (`backend/scripts/interview_eval.py` and `interview_run.py` are ready). Scoring has no JSON mode until the provider fix from dev is merged. Version 1 reports (stored before report version 2) are not rebuilt: both report routes answer `409 INTERVIEW_REPORT_OUTDATED`. Lectures analysed before LECTURE API v0.8 are not selectable until re-analysed. The server must run a single worker: live interviews are found through an in-memory dict.
+- `db.py`'s writer thread stops for good if a coroutine awaiting `DbWriter.submit` is cancelled before the write lands: `set_result` on a cancelled future raises `InvalidStateError` in the writer thread (found by feat/mock-interview's socket-drop test; the interview end is now shielded from it, other callers are not). Not fixed: outside that PR's files.
+- The server is started with `uvicorn vaani.app:create_app --factory` (feat/mock-interview): there is no module-level `app`, so importing `vaani.app` (a test helper, a script) never opens or migrates the database.

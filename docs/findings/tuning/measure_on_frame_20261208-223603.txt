@@ -1,0 +1,10 @@
+measure_on_frame run at 2026-12-08 22:36:03
+commit ac7edb6 + uncommitted changes, Windows-10-10.0.26300-SP0, Intel64 Family 6 Model 183 Stepping 1, GenuineIntel
+power scheme Silent
+vaani imported from C:\Users\Aryan Patel\Desktop\Vaani-OJT\backend\vaani
+2800 frames x 3 runs per path; on_frame p50 / p95 in us
+  idle silent  147.5 / 231.1, 142.1 / 211.8, 142.9 / 229.8
+  idle speech  150.6 / 251.8, 159.7 / 264.5, 153.0 / 214.4
+  busy silent  163.2 / 258.3, 165.6 / 237.7, 146.9 / 196.4
+
+wrote measure_on_frame_20261208-223603.txt

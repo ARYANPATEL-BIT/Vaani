@@ -9,7 +9,7 @@ session on the talk pipeline comes next (doc 41, SHARED PROTOCOL v0.14). Builds 
 
 A student picks one or more of their analysed lectures. One model request plans an
 interview on exactly what those lectures taught: interview-level questions, each with 2 to
-5 key points. After the interview, one more request judges each answer's key points. Code
+5 key points (an easy one may have 1: see step 4). After the interview, one more request judges each answer's key points. Code
 checks both requests and computes every count, quota and score. The report can be
 downloaded as Markdown; the page will print it to PDF, as the lecture report does.
 
@@ -19,9 +19,10 @@ An interview is only fair if it asks about what the class taught. A language mod
 for "questions on Newton's laws" will happily ask about momentum the class never reached.
 So the model is never trusted to stay inside the lecture: code proves it, for every
 question. A model also adds up badly and cannot be audited, so it never produces a number.
-Nothing was measured with a real model yet: `scripts/interview_eval.py` is written and
-waits for a go. Offline, the planner's prompt for the synthetic lecture is about 1,800
-tokens; two lectures in multi mode, about 2,500 (characters / 4).
+Offline, the planner's prompt for the synthetic lecture is about 1,800 tokens; two
+lectures in multi mode, about 2,500 (characters / 4). On real Gemini (synthetic lecture,
+`scripts/plan_debug.py`, 2026-12-09) the first version kept **0 of 7** questions, the
+fixed one **6 of 7**; steps 3 and 4 say what changed and why.
 
 ## 3. How
 
@@ -41,9 +42,15 @@ and really belong where it says.
    part of their exact share, and leftover slots go to the biggest fractions. In multi mode,
    up to 2 slots are kept for cross-lecture questions.
 3. **The request** (`interviews/planner.py`). The prompt lists lectures as L1, L2, topics
-   as T0, T1, and every concept as C1..Cn, with NOT TAUGHT concepts marked "never ask". It
-   also gives the class's own taught questions and the study notes of topics that have a
-   taught concept. Each lecture is asked for its quota plus one spare. The model answers in
+   as T0, T1, and every concept as C1..Cn, with NOT TAUGHT concepts marked "never ask".
+   Each taught concept comes with the study-note points written on its lines (a notes
+   section sharing a line with it), so when the class taught more, the model sees it. The
+   class's own taught questions are shown as text, concept and lines only: each stored one
+   has a single key point, and **a model copies an example more readily than it follows a
+   rule** (shown with them, every planned question had one point; all 7 were dropped). The
+   prompt shows one worked example instead (`EXAMPLE`: 3 key points, on heat, a topic no
+   lecture here is about).
+   Each lecture is asked for its quota plus one spare. The model answers in
    those short ids; code maps them back. It goes through `lectures/model.py`'s
    `ModelCaller`: one retry on a failed request, one on invalid JSON, and the process's one
    **Pacer**. A Pacer hands out start times a few seconds apart, so the provider's
@@ -52,7 +59,13 @@ and really belong where it says.
 4. **The checks** (`interviews/plan_checks.py`). Each question is validated on its own, so one
    bad question never sinks the others. It is dropped, and the reason counted, if it names
    an unknown id or a NOT TAUGHT concept, has the wrong number of key points, or has a key
-   point citing no line or a line outside its own topic's allowed lines. This is the
+   point citing no line or a line outside its own topic's allowed lines. The number of key
+   points depends on the difficulty: medium and hard need 2 to 5; an **easy** question may
+   have 1 (`[interview] min_outline_points_easy`, like Observe's
+   `question_outline_min_points_basic`). Why: a concept the class taught in one line has
+   one taught point; demanding two pushes the model to pad with untaught content. When
+   anything is dropped, the raw replies go to `plan_raw_<interview id>.txt` in
+   `[interview] plan_debug_dir` (`backend/data/debug`, gitignored, never printed). This is the
    **"taught only" guarantee**: a kept question can be traced, point by point, to lines the
    teacher said. Then the pick: quotas first, then cross-lecture questions, then spares fill
    any empty slot, easy to hard. Never padding: a slot with no grounded question stays empty,
@@ -88,6 +101,8 @@ Scoring: once, when the interview ends (`POST .../end` now; the session in doc 4
 |---|---|---|
 | Code checks every key point's segment ids against its topic's lines | Trust the prompt's "only what was taught" | No proof: a fluent question on an untaught concept would look exactly like a good one |
 | Quotas from taught-concept counts | Quotas from minutes of speech | A slow, talkative lecture would get questions it has no distinct concepts for |
+| Easy questions may have 1 key point, medium and hard 2 | Demand 2 for every level, or force the model to give 2 | A concept taught in one line has one taught point: the model either drops it or pads it with untaught content |
+| Hide the class's single-point answers; show one 3-point example | Keep them and add a stronger rule | The model copied the one-point pattern over the rule (0 of 7 kept) |
 | One planner request per interview | One request per lecture | Cross-lecture questions need both lectures in one prompt; the stored material fits (about 2,500 tokens for two short lectures) |
 | One batched scoring request | One request per answer | 10 paced requests would take a minute or more and spend 10 of the provider's per-minute slots |
 | Quote must be found in the answer, else missed | Accept the model's covered/partly as it is | Credit could rest on words the student never said, and nobody could check it |
@@ -95,11 +110,11 @@ Scoring: once, when the interview ends (`POST .../end` now; the session in doc 4
 
 ## 6. Known issues
 
-- Not run against a real model yet: drop rates, plan quality and scoring agreement are
-  not measured (`scripts/interview_eval.py` is ready, 3 requests).
+- Planning measured only on the synthetic lecture (6 of 7 kept; the drop: a medium
+  question with 1 key point). A real, longer lecture is not measured yet.
+- A Gemini reply was cut off once mid-JSON and cost a retry; the reason Gemini stopped is
+  not logged yet (a separate fix off dev).
 - All 3 lectures in the local database were analysed before v0.8: none is selectable until
   re-analysed (`scripts/lecture_reanalyse.py`).
 - Exact quote matching may reject a fair answer when the model "tidies" a quote despite the
   prompt; `scoring.corrections` counts it so we can see how often.
-- The interviewer session (asking aloud, hints, follow-ups) is not built: `live` and the
-  v0.14 socket messages are still to come.

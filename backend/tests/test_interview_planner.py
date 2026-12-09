@@ -123,6 +123,36 @@ def test_the_prompt_lists_not_taught_concepts_and_only_useful_notes() -> None:
     assert "Force is mass times acceleration" in text
 
 
+def test_each_taught_concept_shows_the_study_notes_on_its_lines() -> None:
+    report = json.loads(json.dumps(LECTURE_A))
+    # A second notes section in T0, on line 3: no taught concept's line.
+    report["notes"]["detailed"][0]["sections"].append(
+        {"heading": "Aside", "points": ["An aside"], "segment_ids": [3]}
+    )
+    cat = cat_of(report)
+    text = planner.messages(cat, planner.targets(cat, MIXED, CFG), MIXED, CFG)[1]
+    lines = text.content.splitlines()
+    # C1 (lines 1, 2) and C2 (line 2) both share lines with section "Inertia".
+    for concept in ("C1: Inertia [lines [1, 2]]", "C2: Law statement [lines [2]]"):
+        at = lines.index(f"      {concept}")
+        assert lines[at + 1 : at + 3] == [
+            "        notes [lines [1, 2]]:",
+            "          - A body keeps its state of motion",
+        ]
+    # The aside is on no taught concept's line: shown once, apart.
+    assert "    Other study notes (what the teacher said):" in lines
+    assert text.content.count("An aside") == 1
+
+
+def test_only_an_easy_question_may_have_one_key_point() -> None:
+    one = [("A body keeps its state of motion", [("L1", [1])])]
+    picked = run([pq(points=one)])  # easy, C1
+    assert len(picked.questions) == 1 and not picked.dropped
+    assert CFG.min_outline_points_easy == 1 and CFG.min_outline_points == 2
+    for level in ("medium", "hard"):
+        assert run([pq(points=one, difficulty=level)]).dropped == {KEY_POINT_COUNT: 1}
+
+
 # --- every drop reason --------------------------------------------------------
 
 
@@ -139,7 +169,10 @@ def test_the_prompt_lists_not_taught_concepts_and_only_useful_notes() -> None:
         (pq(sources=[("L1", 1, "C1")]), UNKNOWN),  # C1 is in topic 0
         (pq(sources=[("L1", 0, "C99")]), UNKNOWN),
         (pq(sources=[("L1", 0, "C3")]), NOT_TAUGHT),  # not_covered
-        (pq(points=[("only one", [("L1", [1])])]), KEY_POINT_COUNT),
+        # One key point: only an easy question may have it.
+        (pq(points=[("only", [("L1", [1])])], difficulty="medium"), KEY_POINT_COUNT),
+        (pq(points=[("only", [("L1", [1])])], difficulty="hard"), KEY_POINT_COUNT),
+        (pq(points=[]), KEY_POINT_COUNT),  # easy, none at all
         (pq(points=[(f"p{i}", [("L1", [1])]) for i in range(6)]), KEY_POINT_COUNT),
         (pq(points=[("a", [("L1", [1])]), ("b", [("L1", [])])]), NO_CITE),
         (pq(points=[("a", [("L1", [1])]), ("b", [])]), NO_CITE),
@@ -255,7 +288,23 @@ def test_stored_questions_name_their_concept_by_id_in_the_prompt() -> None:
     report["notes"]["detailed"][0]["questions"] = stored
     cat = cat_of(report)
     text = planner.messages(cat, planner.targets(cat, MIXED, CFG), MIXED, CFG)[1]
-    assert "(C2) What is Law statement?" in text.content
+    assert "(C2) What is Law statement? | lines [2]" in text.content
+
+
+def test_stored_questions_come_without_their_single_key_point() -> None:
+    # Shown with it, the model copied the pattern: one key point per question,
+    # every question dropped (planner.py module doc, step 3).
+    report = json.loads(json.dumps(LECTURE_A))
+    report["notes"]["detailed"][0]["questions"] = [stored_question("Inertia", [1])]
+    cat = cat_of(report)
+    system, user = planner.messages(cat, planner.targets(cat, MIXED, CFG), MIXED, CFG)
+    assert "Inertia point" not in user.content
+    assert "2 to 5 points a good answer contains" in system.content
+    assert "Several key points may cite the same line" in system.content
+    assert planner.EXAMPLE in system.content
+    example = json.loads(planner.EXAMPLE.split("\n", 1)[1])
+    assert len(example["key_points"]) == 3  # the shape asked for, within 2 to 5
+    assert plan_checks.PlannedQuestion.model_validate(example)  # the schema's shape
 
 
 def test_plan_retries_once_on_an_invalid_reply_then_checks() -> None:
@@ -265,3 +314,5 @@ def test_plan_retries_once_on_an_invalid_reply_then_checks() -> None:
     picked = asyncio.run(planner.plan(model, cat, goal, MIXED, CFG, asyncio.Event()))
     assert model.calls == 2 and len(llm.calls) == 2
     assert len(picked.questions) == 1 and picked.dropped == {MALFORMED: 1}
+    # Every reply's text is kept, in order, for the debug file (jobs.py).
+    assert model.replies[0] == "not json at all" and len(model.replies) == 2

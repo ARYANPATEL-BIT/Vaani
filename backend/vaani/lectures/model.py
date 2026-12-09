@@ -67,6 +67,10 @@ class ModelCaller:
         self._llm = llm  # None: [llm].enabled is false; every step fails
         self._pacer = pacer
         self.calls = 0  # requests sent for this lecture, retries included
+        # Every complete reply's text, in order, retries included. Kept for
+        # debugging only (the interview planner writes them to a file when
+        # it drops a question); never logged.
+        self.replies: list[str] = []
 
     async def ask(
         self, messages: list[Message], shape: type[BaseModel], cancel: asyncio.Event
@@ -118,7 +122,8 @@ class ModelCaller:
         log.info(
             "analysis request answered in %.0f ms", (perf_counter() - started) * 1000
         )
-        return "".join(parts)
+        self.replies.append("".join(parts))
+        return self.replies[-1]
 
 
 def _json_part(reply: str) -> str:

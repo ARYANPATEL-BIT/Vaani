@@ -3,6 +3,9 @@
 Builds the app with an "application factory" — `create_app()` returns a fresh
 FastAPI instance rather than creating one at import time. That keeps tests
 isolated (each test can build its own app) and keeps construction explicit.
+There is NO module-level app (feat/mock-interview): uvicorn builds it with
+`uvicorn vaani.app:create_app --factory`, so importing this module (a test
+helper, a script) never opens or migrates the database or loads a model.
 
 Routes: GET /health here, a liveness check that reports status and version
 and DELIBERATELY exposes no configuration or secrets; the /ws/session
@@ -266,6 +269,10 @@ def create_app(
             app.state.interview_jobs = InterviewJobs(
                 interview_store, settings.interview, analysis_llm, pacer
             )
+            # Interview id -> its running Interviewer, so the end route can
+            # stop a live session. In memory: correct only because the server
+            # runs ONE worker process (every Dockerfile and compose file).
+            app.state.live_interviews = {}
             app.include_router(interview_router)
     # The history page's API: past conversations and lectures, per account.
     if settings.history.enabled and db is not None:
@@ -304,8 +311,3 @@ def _serve_frontend(app: FastAPI, dist: Path) -> None:
         return FileResponse(index)
 
     log.info("serving the frontend build from %s", dist)
-
-
-# Module-level app for servers that expect an import path, e.g.
-# `uvicorn vaani.app:app`. It is just the factory's output.
-app = create_app()

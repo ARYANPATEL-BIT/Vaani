@@ -157,10 +157,14 @@ class WhisperRecognizer(Recognizer):
         for _ in segments:  # segments is lazy: iterating runs the decode
             pass
 
-    def _decode(self, audio: np.ndarray, stop: threading.Event) -> Transcript | None:
-        """Runs on a pool thread. Returns None if `stop` was set."""
+    def _decode(
+        self, audio: np.ndarray, stop: threading.Event, forced: str | None = None
+    ) -> Transcript | None:
+        """Runs on a pool thread. Returns None if `stop` was set. `forced`:
+        this call's language (transcribe's `language`): no detection pass."""
         w = self._cfg
-        language = self._pick_language(audio) if self._pick else self._language
+        pick = self._pick and forced is None
+        language = forced or (self._pick_language(audio) if pick else self._language)
         if stop.is_set():
             return None  # cancelled during detection: skip the decode
         segments, info = self._model.transcribe(
@@ -182,7 +186,7 @@ class WhisperRecognizer(Recognizer):
         if stop.is_set():
             return None
         text = " ".join(p for p in parts if p)
-        return Transcript(text, info.language, language if self._pick else None)
+        return Transcript(text, info.language, language if pick else None)
 
     def _pick_language(self, audio: np.ndarray) -> str:
         """English if Whisper is sure enough it is English, else [asr].language.
@@ -196,13 +200,15 @@ class WhisperRecognizer(Recognizer):
         english = dict(probabilities).get("en", 0.0)
         return "en" if english >= self._cfg.english_min_prob else self._language
 
-    async def transcribe(self, pcm: bytes, cancel: asyncio.Event) -> Transcript | None:
+    async def transcribe(
+        self, pcm: bytes, cancel: asyncio.Event, language: str | None = None
+    ) -> Transcript | None:
         audio = pcm_to_float(pcm)
         # `stop` is a threading.Event, not the asyncio.Event: the worker thread
         # reads it, and asyncio objects are only safe on the loop's own thread.
         stop = threading.Event()
         loop = asyncio.get_running_loop()
-        work = loop.run_in_executor(self._pool, self._decode, audio, stop)
+        work = loop.run_in_executor(self._pool, self._decode, audio, stop, language)
         cancelled = asyncio.ensure_future(cancel.wait())
         try:
             await asyncio.wait({work, cancelled}, return_when=asyncio.FIRST_COMPLETED)

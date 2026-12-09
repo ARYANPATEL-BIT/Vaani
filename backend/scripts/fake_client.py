@@ -37,7 +37,7 @@ not the browser or the speaker, so it is not PERF-3. Needs the real server
 with a model: the agent must answer before it can be interrupted.
 
 Run the server first:
-    uv run uvicorn vaani.app:app
+    uv run uvicorn vaani.app:create_app --factory
 Then, in another terminal:
     uv run python scripts/fake_client.py
     uv run python scripts/fake_client.py --barge-in-after 300

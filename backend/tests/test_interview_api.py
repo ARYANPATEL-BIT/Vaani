@@ -155,16 +155,20 @@ def test_planned_questions_hide_their_answers_until_the_end(tmp_path) -> None:
     assert len(llm.calls) == 1  # one planner request
     report = client.get(f"/api/interviews/{interview_id}/report", headers=H)
     assert report.json()["code"] == "INTERVIEW_NOT_READY"
+    # Nothing was dropped: no debug file.
+    assert not (tmp_path / "debug").exists()
 
 
 def test_a_plan_with_nothing_grounded_fails_and_says_why(tmp_path) -> None:
-    _, client, _ = setup(
-        tmp_path, replies=[plan_reply([pq(sources=[("L1", 0, "C3")])])]
-    )
+    reply = plan_reply([pq(sources=[("L1", 0, "C3")])])  # C3 is not taught
+    _, client, _ = setup(tmp_path, replies=[reply])
     interview_id = client.post("/api/interviews", json=BODY, headers=H).json()["id"]
     body = wait_state(client, interview_id, H, ("plan_failed",))
     assert body["state"] == "plan_failed"
     assert body["error"] == "no question could be grounded in the selected lectures"
+    # A question was dropped: the raw reply is kept, UTF-8, for debugging.
+    debug = tmp_path / "debug" / f"plan_raw_{interview_id}.txt"
+    assert debug.read_text(encoding="utf-8") == reply + "\n"
 
 
 def test_end_then_scoring_then_the_report_and_its_download(tmp_path) -> None:
@@ -192,6 +196,29 @@ def test_end_then_scoring_then_the_report_and_its_download(tmp_path) -> None:
     listed = client.get("/api/interviews", headers=H).json()
     assert listed[0]["id"] == interview_id and listed[0]["score_pct"] == 25.0
     assert listed[0]["lectures"] == ["Newton"] and listed[0]["question_count"] == 2
+
+
+def test_a_report_from_an_earlier_version_is_refused_clearly(tmp_path) -> None:
+    app, client, _ = setup(tmp_path)
+    interview_id = planned(client)
+    # A version 1 report, as stored before report version 2 (its summary has
+    # "strongest" and "revise_next", no "focus_next"): written straight in.
+    old = {"version": 1, "summary": {"overall_pct": 50.0, "strongest": []}}
+    app.state.db.submit(
+        "test_old_report",
+        [
+            (
+                "UPDATE interviews SET state = 'scored', report_json = :r "
+                "WHERE id = :id",
+                {"id": interview_id, "r": json.dumps(old)},
+            )
+        ],
+    ).result(timeout=5)
+    for route in ("report", "report.md"):
+        got = client.get(f"/api/interviews/{interview_id}/{route}", headers=H)
+        assert got.status_code == 409  # never a 500
+        assert got.json()["code"] == "INTERVIEW_REPORT_OUTDATED"
+        assert "made by an earlier version" in got.json()["message"]
 
 
 def test_a_failed_scoring_can_be_retried(tmp_path) -> None:

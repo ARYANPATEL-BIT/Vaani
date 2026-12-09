@@ -11,8 +11,8 @@ answers 202 with state 'planning', and the page polls GET .../{id}. Before
 the interview has ended, GET .../{id} shows each question's text but never
 its key points or hint: those are the answer.
 
-The interview SESSION itself runs on the talk WebSocket (step 4, not in
-this file).
+The interview SESSION itself runs on the talk WebSocket (SHARED PROTOCOL
+v0.14, interviews/interviewer.py); the end route also stops a live one.
 """
 
 import json
@@ -23,8 +23,9 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from vaani.interviews import planner, report, sources
+from vaani.interviews import planner, report_md, sources
 from vaani.interviews.jobs import InterviewJobs
+from vaani.interviews.report import REPORT_VERSION
 from vaani.interviews.store import InterviewStore, now_iso
 from vaani.lectures.api import LectureError, signed_in
 
@@ -200,6 +201,11 @@ async def end(interview_id: str, request: Request) -> dict:
     if not await store.end(interview_id, "student_ended"):
         raise LectureError(409, "INTERVIEW_CONFLICT", "This interview is not running.")
     jobs.score(interview_id)
+    # A live session hears it too: interview.ended, then it says nothing more.
+    # One dict in this process: the server runs a single worker.
+    session = request.app.state.live_interviews.get(interview_id)
+    if session is not None:
+        await session.stopped_by_route()
     return {"state": "scoring"}
 
 
@@ -225,17 +231,30 @@ async def get_report(interview_id: str, request: Request) -> dict:
 @router.get("/{interview_id}/report.md")
 async def report_markdown(interview_id: str, request: Request) -> Response:
     interview = await _own(request, interview_id)
-    name = report.filename(interview)
+    name = report_md.filename(interview)
     return Response(
-        report.markdown(_report(interview), interview["created_at"]),
+        report_md.markdown(_report(interview), interview["created_at"]),
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 
 def _report(interview: dict) -> dict:
+    """The stored report, for both report routes. One built by an earlier
+    report version has another shape: report_md.py and the page read only
+    the current one, so it is refused with a clear message, never served
+    half-readable or crashed on."""
     if interview["state"] == "scored":
-        return json.loads(interview["report_json"])
+        built = json.loads(interview["report_json"])
+        if built.get("version") != REPORT_VERSION:
+            raise LectureError(
+                409,
+                "INTERVIEW_REPORT_OUTDATED",
+                "This report was made by an earlier version of Vaani and can no "
+                "longer be shown. Start a new interview on the same lectures for "
+                "a new report.",
+            )
+        return built
     if interview["state"] == "score_failed":
         raise LectureError(
             409,

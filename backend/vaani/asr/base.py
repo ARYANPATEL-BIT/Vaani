@@ -52,12 +52,28 @@ class AsrError(Exception):
     """A transcription failed. The message never contains a secret."""
 
 
+class AsrCapError(AsrError):
+    """The per-process request cap is used up: nothing was sent, and no
+    later request will be either until the process restarts. An AsrError, so
+    every caller that handles AsrError still does; the runner can tell it
+    apart (an interview ends with reason asr_cap instead of hanging)."""
+
+
 class Recognizer(ABC):
     """Turns one utterance of audio into text."""
 
     @abstractmethod
-    async def transcribe(self, pcm: bytes, cancel: asyncio.Event) -> Transcript | None:
+    async def transcribe(
+        self, pcm: bytes, cancel: asyncio.Event, language: str | None = None
+    ) -> Transcript | None:
         """Transcribe `pcm`: 16 kHz mono 16-bit little-endian samples.
+
+        `language` (mock interview, answer_language "en"): force this one
+        language for this call, with no language pick, so it costs a single
+        decode or request. None (the default, and every talk turn): the
+        engine's own configured behaviour, unchanged. The runner passes it
+        only when it is set, so a recogniser written without it still works
+        for talk.
 
         `cancel` is the cancellation token. Once it is set, the implementation
         stops the underlying work as soon as it safely can and returns None
