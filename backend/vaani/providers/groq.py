@@ -76,7 +76,10 @@ class GroqProvider(LLMProvider):
         await self._client.aclose()
 
     async def stream(
-        self, messages: Sequence[Message], cancel: asyncio.Event
+        self,
+        messages: Sequence[Message],
+        cancel: asyncio.Event,
+        json_schema: dict | None = None,  # accepted, not used: no JSON mode here
     ) -> AsyncIterator[TextChunk]:
         if cancel.is_set():
             return

@@ -51,10 +51,10 @@ class Recorder(LLMProvider):
         self.inner = inner
         self.replies: list[list[str]] = []
 
-    async def stream(self, messages, cancel):
+    async def stream(self, messages, cancel, json_schema=None):
         parts: list[str] = []
         self.replies.append(parts)
-        async with aclosing(self.inner.stream(messages, cancel)) as chunks:
+        async with aclosing(self.inner.stream(messages, cancel, json_schema)) as chunks:
             async for chunk in chunks:
                 parts.append(chunk.text)
                 yield chunk
@@ -100,7 +100,11 @@ async def main() -> int:
     llm = Recorder(
         build_analysis_llm(settings, RequestCap(settings.llm.max_requests_per_process))
     )
-    caller = ModelCaller(llm, Pacer(settings.lecture.analysis_min_interval_s))
+    caller = ModelCaller(
+        llm,
+        Pacer(settings.lecture.analysis_min_interval_s),
+        settings.lecture.analysis_overload_waits_s,
+    )
     try:
         picked = await planner.plan(caller, cat, goal, SETTINGS, cfg, asyncio.Event())
     finally:

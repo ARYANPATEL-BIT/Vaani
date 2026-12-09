@@ -45,7 +45,7 @@ class ScriptedLLM(LLMProvider):
         self.started = threading.Event()
         self.closed = threading.Event()  # the stream's `finally` ran
 
-    async def stream(self, messages, cancel):
+    async def stream(self, messages, cancel, json_schema=None):
         self.calls.append(list(messages))
         self.started.set()
         try:

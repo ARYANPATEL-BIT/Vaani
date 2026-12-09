@@ -113,13 +113,13 @@ def test_a_failed_topic_costs_only_that_topic(tmp_path) -> None:
 
 def test_a_failed_request_is_retried_once(tmp_path) -> None:
     class FlakyLLM(ScriptedAnalysisLLM):
-        async def stream(self, messages, cancel):
+        async def stream(self, messages, cancel, json_schema=None):
             if len(self.calls) == 1 and "ONE topic of a recorded session" in (
                 messages[0].content
             ):  # topic 0's first judge request
                 self.calls.append(list(messages))
                 raise RateLimitedError("429")
-            async for chunk in super().stream(messages, cancel):
+            async for chunk in super().stream(messages, cancel, json_schema):
                 yield chunk
 
     llm = FlakyLLM([STRUCTURE, "", judgement(), judgement(), notes()])

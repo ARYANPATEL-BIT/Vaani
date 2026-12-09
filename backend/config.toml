@@ -524,6 +524,13 @@ analysis_timeout_s = 60.0
 # figures for Gemini's free tier (10 to 15 a minute, learning doc 27). A
 # report makes at most 3 + one per topic requests (learning docs 30, 31).
 analysis_min_interval_s = 6.0
+# Waits, in seconds, before trying an analysis request again when the
+# provider says it is busy (HTTP 503 "high demand", or 429): one extra try
+# per wait, on top of the analysis retries (lectures/model.py). Used by
+# Observe's stages and the mock interview's planning and scoring; never by
+# talk. 2 of 4 stage 2 requests hit a 503 on 2026-12-09
+# (docs/findings/observe-json/reanalyse_4d6e0a89_20261209.txt). [] = none.
+analysis_overload_waits_s = [10.0, 30.0]
 # Vaani Observe setup limits (POST /api/lectures).
 max_topics = 12
 max_expectations_chars = 1000

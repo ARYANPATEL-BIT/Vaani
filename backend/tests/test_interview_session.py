@@ -59,7 +59,7 @@ class NoModel(LLMProvider):
     def __init__(self) -> None:
         self.calls = 0
 
-    async def stream(self, messages, cancel):
+    async def stream(self, messages, cancel, json_schema=None):
         self.calls += 1
         yield TextChunk("")
 
@@ -511,7 +511,7 @@ def test_buttons_need_an_interview_and_a_known_command(tmp_path) -> None:
 
 def test_a_talk_session_is_unchanged(tmp_path) -> None:
     class Talker(NoModel):
-        async def stream(self, messages, cancel):
+        async def stream(self, messages, cancel, json_schema=None):
             self.calls += 1
             yield TextChunk("Namaste!")
 

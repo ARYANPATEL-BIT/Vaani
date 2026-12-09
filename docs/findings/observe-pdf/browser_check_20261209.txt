@@ -1,0 +1,40 @@
+Observe failed parts and the two PDFs: browser check (fix/pre-demo, 2026-12-09)
+
+Setup: backend on :8766 (sign-in off, LLM cap 0, ASR and TTS off) on a COPY of
+backend/data/vaani-interview.db whose lectures were given owner "local" (in the
+copy only); Vite on :5174 (--bypass-lock, proxy to :8766); headless Chrome via
+the cached Playwright 1.64.1; PDFs made with page.pdf() (print media, A4) and
+read with pdftotext. 0 model requests (backend log: no "gemini call" line).
+Lectures: failed = 4d6e0a89 (errors assessment.1 and notes.0, the old JSON
+failures), oldest = 375c370a (no study notes, no delivery), noquestions =
+0716af3d (study notes, no interview questions).
+
+First run: 36 ok, 2 failed. Both failures were the CHECK, not the PDF: the
+study notes PDF was required to lack the word "DELIVERY", and the lectures talk
+about a "Content Delivery Network". The check was narrowed to the section
+heading "DELIVERY (MEASURED)". Second run: 38 ok, 0 failed.
+
+Report page (desktop 1280 px light, and 390 px dark):
+  two failed parts, each "<part>: this part couldn't be generated for this lecture."
+  technical text hidden while "Details" is closed; Details opens on it
+  three downloads: Markdown, study notes (PDF), educator review (PDF)
+  no console errors
+PDFs (page count from pdftotext, "not available" count):
+  failed      notes  11 pages, x1 (Study notes for "DNS")
+  failed      review  5 pages, x1 (Assessment of "Scaling from 1 - 100 Million")
+  oldest      notes   1 page,  x2 (study notes, interview questions)
+  oldest      review  3 pages, x1 (delivery)
+  noquestions notes   5 pages, x1 (interview questions)
+  noquestions review  5 pages, x1 (delivery)
+  each PDF: its own sections present, none of the other PDF's, no error text
+  (checked absent: invalid twice, trailing characters, request failed, stream
+  error, TopicJudgement, StudyNotes, Traceback, Details)
+History /history?lecture=<failed> at 390 px dark: the same two PDF buttons and
+the failed parts box. Print view at 390 px: no sideways scroll. No console
+errors anywhere.
+
+Screenshots (this folder): report-failed-parts-desktop-light.png,
+report-failed-parts-phone-dark.png, report-details-open-desktop-light.png,
+report-details-open-phone-dark.png, print-notes-failed.png,
+print-review-failed.png, history-report-phone-dark.png, print-notes-phone.png.
+The PDFs themselves were left in the scratch folder: they hold lecture content.

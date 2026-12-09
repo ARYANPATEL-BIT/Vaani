@@ -42,9 +42,16 @@ complete`. Then:
       proves the WebSocket: `session.start` needs the sign-in cookie.)
 - [ ] **Observe:** upload one short recording with a plan; wait for "processing" to become the
       finished report (`docker compose logs -f app` shows the chunks and the analysis).
-- [ ] **Both PDFs:** "Download (PDF)" on that report in Observe, and again on the same lecture
-      opened from History (`/history?lecture=...`). Each opens the print view; save it as PDF
-      and check the text is there. Markdown downloads too.
+- [ ] **Both PDFs** on that report: "Download study notes (PDF)" (title, date, topics, study
+      notes, interview questions with their outlines) and "Download educator review (PDF)"
+      (expectations, timing, minutes per topic, pauses, delivery, class summary, feedback,
+      evidence check). Each opens its print view; save it as PDF and check its sections are
+      there and none of the other's. A part that failed prints "Not available for this
+      lecture.", never an error message. The same two buttons are on the lecture opened from
+      History (`/history?lecture=...`). "Download (Markdown)" still downloads.
+- [ ] **Gemini log line:** `docker compose logs app | grep "gemini call"` shows one line per
+      analysis request with its finish reason and token counts (STOP expected; never the
+      reply's text).
 - [ ] **History:** two tabs, Conversations and Lectures; the new turn and lecture are listed.
 - [ ] `/interview` shows the not-found page; no nav shows an Interview item.
 - [ ] `docker compose logs app | grep -iE "error|traceback"` shows nothing new.

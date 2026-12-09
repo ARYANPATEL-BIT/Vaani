@@ -1,0 +1,61 @@
+Re-analysis of lecture 4d6e0a89 ("Data Intensive Application") on a copy of
+backend/data/vaani-interview.db, branch fix/pre-demo, 2026-12-09 11:50.
+Command: scripts/lecture_reanalyse.py <id> --report <scratch>, through a wrapper that
+turns on INFO for vaani.providers.gemini, vaani.lectures.model, vaani.lectures.analyze.
+Env: VAANI_DB__PATH=<copy>, VAANI_LLM__MAX_REQUESTS_PER_PROCESS=22 (hard cap), Groq caps 0.
+Result: 13 Gemini requests, 0 Groq. Old errors assessment.1 and notes.0 now pass;
+assessment.2 failed: two Gemini 503s (high demand), not JSON. No invalid JSON reply.
+
+working on a temporary copy; the real database is not written
+11:50:08 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 3592, output 3296, thinking -, total 6888, json mode off
+11:50:08 INFO vaani.lectures.model: analysis request answered in 14162 ms
+11:50:10 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 186, output 95, thinking -, total 281, json mode off
+11:50:10 INFO vaani.lectures.model: analysis request answered in 1495 ms
+11:50:16 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 1200, output 374, thinking -, total 1574, json mode on
+11:50:16 INFO vaani.lectures.model: analysis request answered in 1859 ms
+11:50:23 WARNING vaani.providers.gemini: gemini: stream error 503 UNAVAILABLE: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+11:50:23 INFO vaani.providers.gemini: gemini call: finish none, tokens prompt 2374, output 283, thinking -, total 2657, json mode on
+gemini failed mid-stream after 2905 ms (ProviderUnavailableError); not failing over
+11:50:23 WARNING vaani.lectures.model: TopicJudgement request failed, retrying once: language model request failed: gemini: stream error 503 UNAVAILABLE: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+11:50:33 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 2374, output 1336, thinking -, total 3710, json mode on
+11:50:33 INFO vaani.lectures.model: analysis request answered in 6739 ms
+11:50:34 WARNING vaani.providers.gemini: gemini: HTTP 503 UNAVAILABLE: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+11:50:34 INFO vaani.providers.gemini: gemini call: finish none, tokens prompt -, output -, thinking -, total -, json mode on
+failover: gemini ProviderUnavailableError after 741 ms -> none left
+11:50:34 WARNING vaani.lectures.model: TopicJudgement request failed, retrying once: language model request failed: all providers failed: gemini: ProviderUnavailableError after 741 ms (gemini: HTTP 503 UNAVAILABLE: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.)
+11:50:40 WARNING vaani.providers.gemini: gemini: stream error 503 UNAVAILABLE: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+11:50:40 INFO vaani.providers.gemini: gemini call: finish none, tokens prompt 1318, output 289, thinking -, total 1607, json mode on
+gemini failed mid-stream after 1500 ms (ProviderUnavailableError); not failing over
+11:50:48 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 1603, output 638, thinking -, total 2241, json mode on
+11:50:48 INFO vaani.lectures.model: analysis request answered in 2968 ms
+11:50:55 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 1486, output 879, thinking -, total 2365, json mode on
+11:50:55 INFO vaani.lectures.model: analysis request answered in 3750 ms
+questions dropped: {'too few key points': 2, 'unknown concept': 1}
+11:51:11 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 2637, output 3066, thinking -, total 5703, json mode on
+11:51:11 INFO vaani.lectures.model: analysis request answered in 14470 ms
+11:51:15 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 1452, output 911, thinking -, total 2363, json mode on
+11:51:15 INFO vaani.lectures.model: analysis request answered in 3428 ms
+11:51:25 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 1933, output 2291, thinking -, total 4224, json mode on
+11:51:25 INFO vaani.lectures.model: analysis request answered in 7513 ms
+11:51:26 INFO vaani.providers.gemini: gemini call: finish STOP, tokens prompt 3185, output 65, thinking -, total 3250, json mode on
+11:51:26 INFO vaani.lectures.model: analysis request answered in 1280 ms
+11:51:26 INFO vaani.lectures.analyze: lecture 4d6e0a89632840f98f69969606ecd8a1: 13 model requests; budget 3 + 2 x 4 topics = 11, plus one retry each, plus windows
+11:51:26 WARNING vaani.lectures.analyze: lecture 4d6e0a89632840f98f69969606ecd8a1: evidence check dropped 6, unverified 0
+11:51:26 INFO vaani.lectures.analyze: lecture 4d6e0a89632840f98f69969606ecd8a1: report ready in 92226 ms, 13 model requests (1 section errors, 6 dropped)
+llm_calls 13, dropped 6
+errors ['assessment.2']
+topic 0: 2 sections, 3 questions (2 taught, 1 beyond), levels {'basic': 1, 'intermediate': 2, 'advanced': 0, 'scenario': 0}, concepts 3
+topic 1: 6 sections, 7 questions (6 taught, 1 beyond), levels {'basic': 1, 'intermediate': 3, 'advanced': 2, 'scenario': 1}, concepts 7
+topic 2: 4 sections, 4 questions (0 taught, 4 beyond), levels {'basic': 2, 'intermediate': 0, 'advanced': 1, 'scenario': 1}, concepts 4
+topic 3: 5 sections, 8 questions (6 taught, 2 beyond), levels {'basic': 1, 'intermediate': 5, 'advanced': 1, 'scenario': 1}, concepts 6
+request 'You map the structure': sent 13469 chars, received 6592
+request 'You set the bar': sent 777 chars, received 478
+request 'You review ONE topic': sent 5008 chars, received 1268
+request 'You review ONE topic': sent 8930 chars, received 4228
+request 'You review ONE topic': sent 6511 chars, received 1893
+request 'You write study notes': sent 6238 chars, received 3833
+request 'You write study notes': sent 10244 chars, received 11096
+request 'You write study notes': sent 6064 chars, received 4109
+request 'You write study notes': sent 7914 chars, received 8415
+request 'You write the closing': sent 9911 chars, received 385
+wrote C:/Users/Aryan Patel/AppData/Local/Temp/claude/s/673360426452/scratchpad/reanalysed_report.json

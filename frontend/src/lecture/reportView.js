@@ -26,6 +26,7 @@
  * segment to scroll to and highlight (or null when there is none).
  */
 
+import { errorParts } from './reportErrors.js';
 import { completionOf } from './completion.js';
 import { questionsOf } from './questionView.js';
 import { formatMinutes, formatSeconds, formatTimestamp } from './timeFormat.js';
@@ -241,8 +242,15 @@ function feedbackOf(f, measuredTopics) {
  *  by the AI from the plan when the field was left empty (null text: the
  *  inference failed, or stage 1 did, so nothing was judged). */
 export function expectationsOf(e) {
-  if (e.source === 'user') return { label: 'Expectations', text: e.text, inferred: false };
-  return { label: 'Expectations (AI-inferred)', text: e.text ?? 'Unavailable: the topics were judged without a shared bar.', inferred: true };
+  // missing: no bar was set (the inferring request failed); the print views
+  // then say "not available" instead of printing the fallback sentence.
+  if (e.source === 'user') return { label: 'Expectations', text: e.text, inferred: false, missing: false };
+  return {
+    label: 'Expectations (AI-inferred)',
+    text: e.text ?? 'Unavailable: the topics were judged without a shared bar.',
+    inferred: true,
+    missing: !e.text,
+  };
 }
 
 function notesFor(report) {
@@ -284,6 +292,8 @@ export function buildReportView(report, lectureId, { maxOffMin }, segments = [])
     // one answered them. This lecture's own are in feedback.deferred.
     carried: carried.map((o) => ({ text: o.text, status: o.status })),
     notes: notesFor(report),
-    sectionErrors: Object.entries(report.errors ?? {}).map(([k, v]) => `${k}: ${v}`),
+    // [{ key, part, detail }]: the page names each failed part, with the
+    // server's text behind "Details" (reportErrors.js).
+    sectionErrors: errorParts(report.errors, report.measured.topics),
   };
 }

@@ -255,3 +255,123 @@ def test_request_cap_refuses_before_dispatch() -> None:
         run(provider)
 
     assert len(calls) == 1  # the refused call never reached the network
+
+
+# --- Errors mid-stream, JSON mode, the per-call log line -------------------------
+
+
+def error_event(code: int, status: str) -> bytes:
+    """The event Gemini sends when it fails AFTER the 200 headers."""
+    payload = {
+        "error": {"code": code, "message": "The model is overloaded.", "status": status}
+    }
+    return f"data: {json.dumps(payload)}\r\n\r\n".encode()
+
+
+def last_event(text: str, finish: str, usage: dict) -> bytes:
+    payload = {
+        "candidates": [
+            {
+                "content": {"role": "model", "parts": [{"text": text}]},
+                "finishReason": finish,
+            }
+        ],
+        "usageMetadata": usage,
+        "modelVersion": "test-model-001",
+    }
+    return f"data: {json.dumps(payload)}\r\n\r\n".encode()
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "expected"),
+    [
+        (503, "UNAVAILABLE", ProviderUnavailableError),
+        (429, "RESOURCE_EXHAUSTED", RateLimitedError),
+        (504, "DEADLINE_EXCEEDED", ProviderTimeoutError),
+        (400, "INVALID_ARGUMENT", ProviderFailedError),
+    ],
+)
+def test_an_error_event_mid_stream_raises_the_typed_error(
+    code, status, expected
+) -> None:
+    """The bug: this event was ignored, so a reply cut off by a 503 looked
+    complete. Now the text before it is yielded, then the typed error."""
+    body = FakeStream([event('{"concepts": ['), error_event(code, status)])
+    provider = make(lambda request: httpx.Response(200, stream=body))
+    got: list[str] = []
+
+    async def go() -> None:
+        async for chunk in provider.stream(ASK, asyncio.Event()):
+            got.append(chunk.text)
+
+    with pytest.raises(expected) as info:
+        asyncio.run(go())
+    assert got == ['{"concepts": [']
+    assert f"stream error {code}" in str(info.value)
+    assert body.closed
+
+
+def test_json_mode_sends_the_mime_type_and_the_schema() -> None:
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, stream=FakeStream([event("{}")]))
+
+    schema = {
+        "type": "object",
+        "properties": {"a": {"type": "string"}},
+        "required": ["a"],
+    }
+    provider = make(handler)
+
+    async def go() -> None:
+        async for _ in provider.stream(ASK, asyncio.Event(), json_schema=schema):
+            pass
+
+    asyncio.run(go())
+    config = seen["body"]["generationConfig"]
+    assert config["responseMimeType"] == "application/json"
+    assert config["responseJsonSchema"] == schema
+    assert config["thinkingConfig"]["thinkingLevel"] == "minimal"
+
+
+def test_without_a_schema_the_request_has_no_json_mode() -> None:
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, stream=FakeStream([event("hi")]))
+
+    run(make(handler))
+    assert set(seen["body"]["generationConfig"]) == {"thinkingConfig"}
+
+
+def test_one_info_line_per_call_with_finish_reason_and_tokens(caplog) -> None:
+    usage = {
+        "promptTokenCount": 1200,
+        "candidatesTokenCount": 900,
+        "thoughtsTokenCount": 40,
+        "totalTokenCount": 2140,
+    }
+    body = FakeStream(
+        [event("secret reply text, "), last_event("end", "MAX_TOKENS", usage)]
+    )
+    provider = make(lambda request: httpx.Response(200, stream=body))
+    with caplog.at_level(logging.INFO, logger="vaani.providers.gemini"):
+        run(provider)
+
+    lines = [r.getMessage() for r in caplog.records if "gemini call" in r.getMessage()]
+    assert lines == [
+        "gemini call: finish MAX_TOKENS, tokens prompt 1200, output 900, "
+        "thinking 40, total 2140, json mode off"
+    ]
+    assert "secret reply" not in caplog.text  # never the reply's text
+
+
+def test_a_stream_that_ends_without_a_finish_reason_logs_none(caplog) -> None:
+    body = FakeStream([event("cut off here")])
+    provider = make(lambda request: httpx.Response(200, stream=body))
+    with caplog.at_level(logging.INFO, logger="vaani.providers.gemini"):
+        run(provider)
+    assert "gemini call: finish none, tokens prompt -" in caplog.text

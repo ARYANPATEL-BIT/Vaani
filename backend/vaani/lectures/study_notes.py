@@ -38,7 +38,7 @@ from typing import Any
 from pydantic import Field
 
 from vaani.config import LectureSettings
-from vaani.lectures import interview_prompt, prompts, questions
+from vaani.lectures import interview_prompt, json_schemas, prompts, questions
 from vaani.lectures.model import ModelCaller, StepFailed
 from vaani.lectures.prompts import Strict
 from vaani.providers.base import Message
@@ -159,9 +159,14 @@ async def write_all(
             {"concept": m["concept"], "status": "for_interviews"} for m in moved
         ]
         shape = StudyNotes if completed is None else StudyNotesCompletion
+        schema = (
+            json_schemas.STUDY_NOTES
+            if completed is None
+            else json_schemas.STUDY_NOTES_COMPLETION
+        )
         try:
             answer = await caller.ask(
-                messages(lecture, row, own, listed, cfg), shape, cancel
+                messages(lecture, row, own, listed, cfg), shape, cancel, schema
             )
         except StepFailed as exc:
             unavailable.append(row["name"])

@@ -165,7 +165,7 @@ async def main() -> int:
                 ]
             )
             goal = planner.targets(cat, SETTINGS, settings.interview)
-            caller = ModelCaller(llm, pacer)
+            caller = ModelCaller(llm, pacer, settings.lecture.analysis_overload_waits_s)
             picked = await planner.plan(
                 caller, cat, goal, SETTINGS, settings.interview, asyncio.Event()
             )

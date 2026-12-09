@@ -441,6 +441,9 @@ class LectureSettings(BaseModel):
     # (the same slot pacing as groq_min_interval_s), to stay under the
     # provider's requests-a-minute limit.
     analysis_min_interval_s: float
+    # Seconds to wait before each extra try of an analysis request the
+    # provider refused as busy (503, 429); lectures/model.py.
+    analysis_overload_waits_s: list[float]
     # Most planned topics a lecture may have (LECTURE_BAD_PLAN above it).
     max_topics: int
     # Longest "expectations" text accepted, in characters.

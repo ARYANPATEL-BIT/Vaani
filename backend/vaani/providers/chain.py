@@ -62,7 +62,10 @@ class ProviderChain(LLMProvider):
             await provider.aclose()
 
     async def stream(
-        self, messages: Sequence[Message], cancel: asyncio.Event
+        self,
+        messages: Sequence[Message],
+        cancel: asyncio.Event,
+        json_schema: dict | None = None,
     ) -> AsyncIterator[TextChunk]:
         attempts: list[Attempt] = []
         for index, (name, provider) in enumerate(self._providers):
@@ -74,7 +77,9 @@ class ProviderChain(LLMProvider):
             try:
                 # aclosing: if our caller stops early, the provider's stream
                 # (and its HTTP connection) is closed immediately.
-                async with aclosing(provider.stream(messages, cancel)) as chunks:
+                async with aclosing(
+                    provider.stream(messages, cancel, json_schema)
+                ) as chunks:
                     async for chunk in chunks:
                         yielded = True
                         # Tagged with which provider answered, for the turn's

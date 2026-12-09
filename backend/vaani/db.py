@@ -197,16 +197,24 @@ class DbWriter:
         """The writer thread: one statement at a time until the stop marker."""
         while (item := self._queue.get()) is not None:
             name, statements, done = item
+            # A waiter that was cancelled (its asyncio task stopped) cancels
+            # this Future too (asyncio.wrap_future), and setting a result on
+            # a cancelled Future raises, which would end this thread and every
+            # write after it. set_running_or_notify_cancel() is False for a
+            # Future already cancelled; once it returns True, cancel() can no
+            # longer succeed, so the result below can always be set. The
+            # write itself still runs either way: only the answer is skipped.
+            answer = done is not None and done.set_running_or_notify_cancel()
             try:
                 changed = self._execute(statements)
             except Exception as exc:
                 # The error only, never the parameters: they hold what users
                 # said. SQLite's messages name columns, not values.
                 log.warning("database %s failed: %s: %s", name, type(exc).__name__, exc)
-                if done is not None:
+                if answer:
                     done.set_exception(exc)
                 continue
-            if done is not None:
+            if answer:
                 done.set_result(changed)
 
     def _execute(self, statements: list[Statement]) -> int:

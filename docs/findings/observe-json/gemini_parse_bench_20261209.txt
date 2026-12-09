@@ -1,0 +1,21 @@
+GeminiProvider per-event cost, before and after the pre-demo fix (fix/pre-demo, 2026-12-09)
+
+What: an offline timing of GeminiProvider.stream over a fake 40-event SSE body
+(httpx.MockTransport, no network), 2,000 streams per run, logging disabled.
+Most of the time is the fake HTTP layer itself, not our parsing.
+Script: a scratch script (not committed); "before" = gemini.py at HEAD e3148d1,
+"after" = the error-event check, finishReason/usage tracking and json_schema.
+Runs interleaved (before, after, before, after...) to cancel machine noise; the
+developer's own servers were running on the same laptop.
+
+run   before median / p95 (us per stream)   after median / p95 (us per stream)
+1     2320 / 3521                           2288 / 3953
+2     2079 / 3683                           2190 / 2613
+3     2317 / 3857                           2094 / 3659
+4     1937 / 2301                           2420 / 4333
+
+Mean of the medians: before 2163 us, after 2248 us per 40-event stream: about
+2 us per event, inside the run-to-run spread (1937 to 2320 us before). Against the
+1,000 ms mic-stop-to-first-audio target this is not measurable. Gemini is the
+talk failover only ([llm] provider_order = ["groq", "gemini"]); no real call was
+timed.

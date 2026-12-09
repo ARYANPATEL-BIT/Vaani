@@ -21,6 +21,7 @@
 
 import ReportQuestions from './ReportQuestions.jsx';
 import { stateLabel } from './completion.js';
+import { NOT_AVAILABLE } from './printView.js';
 import { DiscoveredMark, Jump, SectionHead } from './ReportTopics.jsx';
 
 function Completion({ completion }) {
@@ -102,9 +103,10 @@ export default function ReportNotes({ study, onJump, print = false }) {
           <ReportQuestions questions={t.questions} print={print} />
         </div>
       ))}
-      {study.unavailable.length > 0 && (
-        <p className="tk-mono lc-meta">Notes unavailable (the model request failed): {study.unavailable.join(', ')}.</p>
-      )}
+      {study.unavailable.length > 0 && (print
+        // Paper never carries an error (printView.js): just what is missing.
+        ? <p className="tk-mono lc-meta">Study notes for {study.unavailable.join(', ')}: {NOT_AVAILABLE.toLowerCase()}</p>
+        : <p className="tk-mono lc-meta">Notes unavailable (the model request failed): {study.unavailable.join(', ')}.</p>)}
       <NotTaught study={study} />
     </section>
   );

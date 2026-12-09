@@ -54,7 +54,7 @@ class SequencedLLM(LLMProvider):
         self.replies = replies
         self.calls: list[list] = []
 
-    async def stream(self, messages, cancel):
+    async def stream(self, messages, cancel, json_schema=None):
         self.calls.append(list(messages))
         for text in self.replies[min(len(self.calls), len(self.replies)) - 1]:
             yield TextChunk(text)

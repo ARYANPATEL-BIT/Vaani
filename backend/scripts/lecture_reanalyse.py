@@ -55,12 +55,12 @@ class Metered(LLMProvider):
         self._inner = inner
         self.sizes: list[tuple[str, int, int]] = []  # (kind, sent, received)
 
-    async def stream(self, messages, cancel):
+    async def stream(self, messages, cancel, json_schema=None):
         sent = sum(len(m.content) for m in messages)
         received = 0
         # The kind of request, from the first words of its system prompt.
         kind = " ".join(messages[0].content.split()[:4])
-        async for chunk in self._inner.stream(messages, cancel):
+        async for chunk in self._inner.stream(messages, cancel, json_schema):
             received += len(chunk.text)
             yield chunk
         self.sizes.append((kind, sent, received))

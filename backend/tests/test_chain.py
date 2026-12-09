@@ -48,7 +48,7 @@ class StubProvider(LLMProvider):
         self.hang = hang
         self.calls = 0
 
-    async def stream(self, messages, cancel):
+    async def stream(self, messages, cancel, json_schema=None):
         self.calls += 1
         for i, text in enumerate(self.chunks):
             if self.error and i == self.error_after:
@@ -252,3 +252,71 @@ def test_build_chain_follows_provider_order() -> None:
     names = [name for name, _ in chain._providers]
     assert names == settings.llm.provider_order
     asyncio.run(chain.aclose())
+
+
+# --- A Gemini error event mid-stream (pre-demo fix) -------------------------------
+
+
+def gemini_with_body(*events: dict) -> GeminiProvider:
+    """The real GeminiProvider on a mock transport answering 200 with these
+    SSE events (an {"error": ...} event is what Gemini sends on a late 503)."""
+    body = b"".join(f"data: {json.dumps(e)}\r\n\r\n".encode() for e in events)
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body))
+    )
+    settings = GeminiSettings(
+        model="m",
+        base_url="https://g.example/v1beta",
+        timeout_s=5.0,
+        thinking_level="minimal",
+    )
+    return GeminiProvider(settings, SecretStr("k"), RequestCap(10), client)
+
+
+TEXT_EVENT = {"candidates": [{"content": {"parts": [{"text": "Namaste, "}]}}]}
+ERROR_503 = {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}}
+
+
+def test_a_503_event_after_text_is_raised_and_never_fails_over() -> None:
+    """Talk: the user may already hear "Namaste, ". Failing over would start
+    the answer again from another model, so the error is raised instead."""
+    backup = StubProvider(["from the backup"])
+    chain = ProviderChain(
+        [("gemini", gemini_with_body(TEXT_EVENT, ERROR_503)), ("groq", backup)]
+    )
+    got: list[str] = []
+
+    async def go() -> None:
+        async for chunk in chain.stream(ASK, asyncio.Event()):
+            got.append(chunk.text)
+
+    with pytest.raises(ProviderUnavailableError):
+        asyncio.run(go())
+    assert got == ["Namaste, "]
+    assert backup.calls == 0
+
+
+def test_a_503_event_before_any_text_fails_over() -> None:
+    backup = StubProvider(["from the backup"])
+    chain = ProviderChain([("gemini", gemini_with_body(ERROR_503)), ("groq", backup)])
+    assert collect(chain) == ["from the backup"]
+    assert backup.calls == 1
+
+
+def test_the_chain_passes_json_schema_to_the_provider() -> None:
+    seen = []
+
+    class Recording(StubProvider):
+        async def stream(self, messages, cancel, json_schema=None):
+            seen.append(json_schema)
+            async for chunk in super().stream(messages, cancel, json_schema):
+                yield chunk
+
+    chain = ProviderChain([("only", Recording(["{}"]))])
+
+    async def go() -> None:
+        async for _ in chain.stream(ASK, asyncio.Event(), {"type": "object"}):
+            pass
+
+    asyncio.run(go())
+    assert seen == [{"type": "object"}]
