@@ -1,0 +1,213 @@
+/* clipboard.css -- the pick step's clipboard panel (ClipPanel.jsx,
+   ClipBoard.jsx, ClipArt.jsx). Design: docs/design/interview-clipboard/.
+   Sizes and times are variables set from INTERVIEW_CLIP (config.js) on the
+   panel (clipVars in clipboard.js). The board, the paper and the clip are
+   literal colours: like Observe's tape boxes they look the same in light
+   and dark mode. The panel around them uses the --tk-* theme colours. */
+
+/* ── The panel: no width until the first pick, then it slides in ─────── */
+/* The panel's width animates, so the list beside it narrows smoothly.
+   The content inside keeps its full width and is anchored to the panel's
+   left edge, so as the panel widens the content moves in from the right.
+   Closed, it is hidden (not drawn, not focusable, not read) once its
+   slide-out has finished: the visibility change waits for it. */
+.lc.iv .iv-clip {
+  flex: none; width: 0; min-height: 0; overflow: hidden; visibility: hidden; opacity: 0;
+  box-sizing: border-box; border-left: 0 solid var(--tk-line);
+  transition: width var(--clip-panel-ms) cubic-bezier(0.2, 0.7, 0.2, 1), opacity var(--clip-panel-ms),
+    visibility 0s linear var(--clip-panel-ms);
+}
+.lc.iv .iv-clip.is-open {
+  width: var(--clip-panel); visibility: visible; opacity: 1; border-left-width: 1.5px;
+  transition: width var(--clip-panel-ms) cubic-bezier(0.2, 0.7, 0.2, 1), opacity calc(var(--clip-panel-ms) * 0.6);
+}
+.lc.iv .iv-clip-inner {
+  width: var(--clip-panel); height: 100%; box-sizing: border-box; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 16px; padding: 22px 28px 20px;
+}
+.lc.iv .iv-clip-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.lc.iv .iv-clip-label { margin: 0; font-size: 11px; color: var(--tk-muted); }
+.lc.iv .iv-clip-head { margin: 6px 0 0; font-size: 30px; line-height: 1; }
+.lc.iv .iv-tray-bar { display: none; }
+.lc.iv .iv-clip-next { width: 100%; justify-content: center; flex: none; }
+.lc.iv .iv-clip-next:focus-visible, .lc.iv .iv-tray-bar:focus-visible { outline: 3px solid var(--tk-text); outline-offset: 3px; }
+
+/* Coverage: "X concepts · Y subjects", then a chip per subject. */
+.lc.iv .iv-cov { margin-top: auto; padding-top: 10px; border-top: 1.5px solid var(--tk-line); min-height: 64px; }
+.lc.iv .iv-cov-line { margin: 0 0 8px; font-size: 11px; color: var(--tk-muted); }
+.lc.iv .iv-cov-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+/* A long subject name ends in "..." inside the panel. */
+.lc.iv .iv-cov-chips .lc-chip { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+
+/* The list row whose x on the clipboard is hovered or focused. */
+.lc.iv .iv-pick-hot { outline: 1.5px solid var(--tk-red); outline-offset: -1.5px; }
+
+/* The list narrows when the panel opens: below 620 px of its own width
+   (a container query on .lc-main) the date and concepts go under the title.
+   Not on a phone: the panel is a tray there, and interview.css already
+   stacks the rows its own way. */
+@media (min-width: 768px) {
+  @container (max-width: 620px) {
+    .lc.iv .iv-pick-cols { display: none; }
+    .lc.iv .iv-pick-row { grid-template-columns: 28px 36px minmax(0, 1fr); gap: 2px 12px; }
+    .lc.iv .iv-pick-row > :nth-child(n + 4) { grid-column: 3; justify-self: start; }
+  }
+}
+
+/* ── The board: three layers, bottom to top ───────────────────────── */
+/* 0 the board and the red plate; 1 the paper; 2 the wire, roll and tab. */
+.lc.iv .iv-board {
+  position: relative; flex: none; height: var(--clip-board); margin-top: 30px;
+  border: 1.5px solid #4A453F; border-radius: 14px; box-sizing: border-box;
+  background: radial-gradient(rgba(0, 0, 0, 0.55) 0.7px, transparent 1px) 0 0 / 5px 5px, #262320;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+}
+.lc.iv .iv-board::before {
+  content: ""; position: absolute; inset: 7px; border: 1px solid #34302B; border-radius: 10px; pointer-events: none;
+}
+/* The clip's two pictures share one spot, centred on the top edge. The
+   plate's top stands a little above the board, as it is riveted on. */
+.lc.iv .iv-clip-art { position: absolute; left: 50%; top: -28px; width: 212px; height: 74px; transform: translateX(-50%); pointer-events: none; }
+.lc.iv .iv-plate { z-index: 0; }
+.lc.iv .iv-wire { z-index: 2; overflow: visible; }
+/* The paper: clipped at the board's left and right edges only, so a card
+   slides in from the board's right edge; its top and shadows stay free. */
+.lc.iv .iv-slips { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; list-style: none; overflow-x: clip; }
+
+/* ── One slip: the top card or a ticket ────────────────────────────── */
+/* The same element folds from card to ticket: its height, place and tilt
+   are transitions, and the two faces inside cross-fade. */
+.lc.iv .iv-slip {
+  position: absolute; left: 12px; right: 12px; height: var(--clip-ticket); box-sizing: border-box;
+  color: #141312; border-radius: 4px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+  background-color: #EEE9DF;
+  background-image: radial-gradient(rgba(20, 19, 18, 0.07) 0.8px, transparent 1.1px),
+    radial-gradient(rgba(20, 19, 18, 0.05) 0.8px, transparent 1.1px);
+  background-size: 3px 3px, 5px 5px; background-position: 0 0, 1px 2px;
+  transform: rotate(calc(var(--slip-tilt) * 1deg));
+  transition: top var(--clip-fold-ms) ease, height var(--clip-fold-ms) ease, transform var(--clip-fold-ms) ease,
+    background-color 120ms;
+}
+.lc.iv .iv-slip.is-top { height: var(--clip-card); border-radius: 6px; }
+/* While a card arrives, the old one folds only once the wire is up. */
+.lc.iv .iv-board.is-busy .iv-slip { transition-delay: var(--clip-lift-ms); }
+.lc.iv .iv-board.is-busy .iv-slip.is-hot { transition-delay: 0s; }
+/* Punched side edges: half dots in the board's colour. */
+.lc.iv .iv-slip::before, .lc.iv .iv-slip::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 6px; pointer-events: none;
+  background: radial-gradient(circle at 0 50%, #262320 2.5px, transparent 3px) 0 0 / 6px 8px;
+}
+.lc.iv .iv-slip::before { left: -1px; }
+.lc.iv .iv-slip::after { right: -1px; transform: scaleX(-1); }
+
+.lc.iv .iv-slip-card, .lc.iv .iv-slip-ticket {
+  position: absolute; inset: 0 44px 0 0; min-width: 0; transition: opacity var(--clip-fold-ms);
+}
+.lc.iv .is-top .iv-slip-ticket, .lc.iv .is-ticket .iv-slip-card { opacity: 0; }
+.lc.iv .is-ticket .iv-slip-card { visibility: hidden; }
+
+/* The top card's face. */
+.lc.iv .iv-slip-card { display: flex; flex-direction: column; gap: 7px; padding: 32px 8px 12px 30px; overflow: hidden; }
+/* Only the title keeps clear of the red "?". */
+.lc.iv .iv-slip-title {
+  margin-right: 34px; font-size: 24px; line-height: 0.95; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.lc.iv .iv-slip-q { position: absolute; right: 6px; top: 24px; font-size: 40px; line-height: 1; color: #FF3B1C; }
+.lc.iv .iv-slip-meta { font-size: 11px; color: #5E5950; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc.iv .iv-slip-rule { border-top: 1.5px dashed #A39D92; }
+.lc.iv .iv-slip-ask { margin-top: auto; font-size: 11px; color: #B8240A; }
+
+/* A ticket's face: number, then the title over "N concepts". Laid from
+   the top edge (not centred), so when tickets overlap the part that shows
+   still holds the whole of both lines. */
+.lc.iv .iv-slip-ticket {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: start; align-content: start;
+  padding: 7px 8px 0 22px;
+}
+.lc.iv .iv-slip-no { font-size: 18px; line-height: 1; margin-top: 6px; }
+.lc.iv .iv-slip-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lc.iv .iv-slip-name-t { font-size: 14px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc.iv .iv-slip-k { font-size: 11px; color: #B8240A; white-space: nowrap; }
+
+/* x: the dashed right column, 44 px wide and the slip's full height. */
+.lc.iv .iv-slip-x {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 44px; min-height: 44px;
+  display: flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-left: 1.5px dashed #A39D92; border-radius: 0 4px 4px 0;
+  background: transparent; color: #141312; font-size: 16px; cursor: pointer;
+}
+.lc.iv .is-top .iv-slip-x { align-items: flex-start; padding-top: 14px; }
+.lc.iv .iv-slip-x:focus-visible { outline: 3px solid #FF3B1C; outline-offset: -3px; }
+/* Hovering or focusing x lights the slip red (its list row is outlined). */
+.lc.iv .iv-slip.is-hot { background-color: #FF3B1C; }
+.lc.iv .is-hot .iv-slip-k, .lc.iv .is-hot .iv-slip-ask, .lc.iv .is-hot .iv-slip-q { color: #141312; }
+.lc.iv .is-hot .iv-slip-x { background: #141312; color: #FF3B1C; border-left-color: #141312; }
+
+/* ── Motion ───────────────────────────────────────────────────────── */
+/* A new card slides in from the board's right edge as solid paper. It
+   waits (off the board) while the wire lifts: fill-mode backwards. */
+.lc.iv .iv-slip.is-arriving {
+  animation: ivSlipIn var(--clip-slide-ms) cubic-bezier(0.2, 0.7, 0.2, 1) var(--clip-lift-ms) backwards;
+}
+@keyframes ivSlipIn { from { transform: translateX(calc(100% + 24px)); } }
+/* A removed slip slides out to the right and fades; the others move up. */
+.lc.iv .iv-slip.is-leaving { animation: ivSlipOut var(--clip-remove-ms) ease-in forwards; }
+@keyframes ivSlipOut { to { transform: translateX(60%); opacity: 0; } }
+
+/* The wire swings up on its hinge (the top roll, y = 6 in the picture):
+   its front bar rises, a soft gap shadow shows under it, the tab lifts.
+   Up takes liftMs, down takes dropMs, with no bounce. The plate never moves. */
+.lc.iv .iv-wire-frame, .lc.iv .iv-wire-tab, .lc.iv .iv-wire-gap {
+  transform-box: view-box; transform-origin: 0 6px;
+  transition: transform var(--clip-drop-ms) ease-in, opacity var(--clip-drop-ms) ease-in;
+}
+.lc.iv .iv-wire-gap { opacity: 0.28; }
+.lc.iv .iv-wire.is-up .iv-wire-frame { transform: translateY(-6px) scaleY(0.58); }
+.lc.iv .iv-wire.is-up .iv-wire-tab { transform: translateY(-3px); }
+.lc.iv .iv-wire.is-up .iv-wire-gap { transform: translateY(-4px); opacity: 0.16; }
+.lc.iv .iv-wire.is-up .iv-wire-frame, .lc.iv .iv-wire.is-up .iv-wire-tab, .lc.iv .iv-wire.is-up .iv-wire-gap {
+  transition-duration: var(--clip-lift-ms); transition-timing-function: ease-out;
+}
+
+/* Reduced motion: no slides, no hinge, no panel slide, no fold. */
+@media (prefers-reduced-motion: reduce) {
+  .lc.iv .iv-clip, .lc.iv .iv-clip *, .lc.iv .iv-clip *::before, .lc.iv .iv-clip *::after {
+    transition: none !important; animation: none !important;
+  }
+}
+
+/* ── Tablet: a narrower panel ─────────────────────────────────────── */
+@media (max-width: 1199px) {
+  .lc.iv .iv-clip.is-open { width: var(--clip-panel-narrow); }
+  .lc.iv .iv-clip-inner { width: var(--clip-panel-narrow); padding: 18px 18px 16px; }
+  .lc.iv .iv-slip-title { font-size: 20px; }
+}
+
+/* ── Phone: a bottom tray ─────────────────────────────────────────── */
+/* Closed tray: one bar (the small clip, the newest title, "N picked") and
+   Next. Tapping the bar opens the whole panel over the page. */
+@media (max-width: 767px) {
+  .lc.iv .iv-pick-body .lc-main { padding-bottom: 150px; }
+  .lc.iv .iv-clip, .lc.iv .iv-clip.is-open {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; width: auto;
+    border-left: 0; border-top: 1.5px solid var(--tk-line); background: var(--tk-bg);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
+    transform: translateY(100%);
+    transition: transform var(--clip-panel-ms) cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear var(--clip-panel-ms);
+  }
+  .lc.iv .iv-clip.is-open { transform: none; transition: transform var(--clip-panel-ms) cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .lc.iv .iv-clip.is-tray { top: 0; }
+  .lc.iv .iv-clip-inner { width: auto; height: auto; max-height: 100dvh; padding: 8px 16px 14px; gap: 10px; }
+  .lc.iv .is-tray .iv-clip-inner { height: 100%; }
+  .lc.iv .iv-clip:not(.is-tray) .iv-clip-body { display: none; }
+  .lc.iv .iv-tray-bar {
+    display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+    width: 100%; min-height: 48px; padding: 0; border: 0; background: transparent; color: var(--tk-text);
+    text-align: left; cursor: pointer;
+  }
+  .lc.iv .iv-clip-mini { width: 40px; height: 12px; }
+  .lc.iv .iv-tray-title { font-size: 20px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lc.iv .iv-tray-count { font-size: 11px; color: var(--tk-muted); white-space: nowrap; }
+  .lc.iv .iv-board { margin-top: 34px; }
+}

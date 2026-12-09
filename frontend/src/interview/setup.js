@@ -33,6 +33,7 @@ export function pickerRows(lectures) {
     concepts: l.selectable
       ? `${l.taught_concepts} ${l.taught_concepts === 1 ? 'concept' : 'concepts'}`
       : null,
+    count: l.selectable ? l.taught_concepts : 0, // the clipboard's sums (clipboard.js coverage)
     selectable: Boolean(l.selectable),
     // The server's own words ("needs re-analysis", "analysis failed", ...).
     reason: l.selectable ? null : l.reason,

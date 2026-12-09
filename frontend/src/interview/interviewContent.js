@@ -19,6 +19,7 @@ export const HEADER = {
 // Header lamp, the same { tone, text } shape as Observe's LAMP.
 export const LAMP = {
   pick: { tone: 'off', text: 'Standby' },
+  picked: { tone: 'on', text: 'Cards ready' }, // the pick step with something picked
   settings: { tone: 'off', text: 'Setting up' },
   planning: { tone: 'blink', text: 'Planning' },
   planned: { tone: 'on', text: 'Questions ready' },
@@ -99,6 +100,20 @@ export const TEXT = {
     next: 'Next: settings →',
     chosen: (n, max) => `${n} of ${max} picked`,
     foot: 'Only you can see your lectures and interviews',
+  },
+  // The clipboard beside the list (ClipPanel.jsx, ClipBoard.jsx).
+  clip: {
+    label: (n, m) => `Running order · ${n} of ${m} picked`,
+    heading: (n) => `${n} ${n === 1 ? 'lecture' : 'lectures'} clipped.`,
+    concepts: (n) => `${n} ${n === 1 ? 'concept' : 'concepts'}`,
+    toAsk: (n) => `${n} ${n === 1 ? 'concept' : 'concepts'} to ask about`,
+    coverage: (c, s) => `${c} ${c === 1 ? 'concept' : 'concepts'} · ${s} ${s === 1 ? 'subject' : 'subjects'}`,
+    list: 'Picked lectures, newest first',
+    remove: (title) => `Remove ${title}`,
+    added: (title) => `${title} added`,
+    removed: (title) => `${title} removed`,
+    picked: (n) => `${n} picked`,
+    open: 'Show the clipboard',
   },
   settings: {
     title: 'Settings',
