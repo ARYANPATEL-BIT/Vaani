@@ -11,8 +11,10 @@
 //      (a stored report, docs/findings/lecture-mode/report_v3_notes_20261206.json,
 //      with its first topic renamed "System Design" and a note point about
 //      "IP addresses", the words that lost their spaces).
-//   2. Headless Chrome opens /observe?id=pdfcheck&print=1 and prints it to a
-//      PDF (--print-to-pdf), exactly what the print dialog's "Save as PDF" does.
+//   2. Headless Chrome opens each of the two print views,
+//      /observe?id=pdfcheck&print=notes (study notes) and &print=review
+//      (educator review), and prints it to a PDF (--print-to-pdf), exactly
+//      what the print dialog's "Save as PDF" does.
 //   3. pdftotext (poppler) extracts the PDF's text in -raw mode, which
 //      finds word breaks from where the letters sit, like many copy, search
 //      and screen-reader tools. That mode glued the real report's words.
@@ -38,8 +40,12 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 const PDFTOTEXT = process.env.PDFTOTEXT_PATH || 'pdftotext';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const REPORT = fileURLToPath(new URL('../../docs/findings/lecture-mode/report_v3_notes_20261206.json', import.meta.url));
-// Must hold the spaces once printed. Compared without case.
-const EXPECTED = ['System Design', 'IP addresses', 'Delivery (measured)'];
+// Must hold the spaces once printed, per PDF. Compared without case. The
+// note point is in the study notes, the delivery section in the review.
+const EXPECTED = {
+  notes: ['System Design', 'IP addresses'],
+  review: ['System Design', 'Delivery (measured)'],
+};
 
 async function lectureFixture() {
   // The first topic's name, everywhere the report repeats it.
@@ -83,36 +89,40 @@ const server = await createServer({
   plugins: [fixturePlugin(await lectureFixture())],
   server: { port: 0, strictPort: false },
 });
-let text = '';
+const texts = {};
 try {
   await server.listen();
-  const url = `${server.resolvedUrls.local[0]}observe?id=pdfcheck&print=1`;
   const out = await mkdtemp(join(tmpdir(), 'vaani-pdf-'));
-  const pdf = join(out, 'report.pdf');
-  // --virtual-time-budget: Chrome runs the page's timers and fetches for up
-  // to this long (virtual time) before printing, so the report has loaded.
-  await run(CHROME, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-pdf-header-footer',
-    `--user-data-dir=${join(out, 'profile')}`, '--virtual-time-budget=20000',
-    `--print-to-pdf=${pdf}`, url,
-  ], { timeout: 120_000 });
-  // -raw: the text in the order it was drawn, word breaks found from where
-  // the letters sit. The strict reading: the real report's glued words
-  // ("SYSTEMDESIGN") showed up in this mode, not in pdftotext's default one.
-  await run(PDFTOTEXT, ['-raw', '-enc', 'UTF-8', pdf, join(out, 'report.txt')]);
-  text = await readFile(join(out, 'report.txt'), 'utf8');
-  console.log(`PDF: ${pdf}`);
+  for (const kind of Object.keys(EXPECTED)) {
+    const url = `${server.resolvedUrls.local[0]}observe?id=pdfcheck&print=${kind}`;
+    const pdf = join(out, `${kind}.pdf`);
+    // --virtual-time-budget: Chrome runs the page's timers and fetches for
+    // up to this long (virtual time) before printing, so the report has loaded.
+    await run(CHROME, [
+      '--headless=new', '--disable-gpu', '--no-first-run', '--no-pdf-header-footer',
+      `--user-data-dir=${join(out, `profile-${kind}`)}`, '--virtual-time-budget=20000',
+      `--print-to-pdf=${pdf}`, url,
+    ], { timeout: 120_000 });
+    // -raw: the text in the order it was drawn, word breaks found from where
+    // the letters sit. The strict reading: the real report's glued words
+    // ("SYSTEMDESIGN") showed up in this mode, not in pdftotext's default one.
+    await run(PDFTOTEXT, ['-raw', '-enc', 'UTF-8', pdf, join(out, `${kind}.txt`)]);
+    texts[kind] = await readFile(join(out, `${kind}.txt`), 'utf8');
+    console.log(`PDF: ${pdf}`);
+  }
 } finally {
   await server.close();
 }
 
 let failed = 0;
-const flat = text.replace(/\s+/g, ' ').toLowerCase();
-for (const words of EXPECTED) {
-  const ok = flat.includes(words.toLowerCase());
-  if (!ok) failed += 1;
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} the PDF text holds "${words}" with its spaces`);
+for (const [kind, expected] of Object.entries(EXPECTED)) {
+  const flat = texts[kind].replace(/\s+/g, ' ').toLowerCase();
+  for (const words of expected) {
+    const ok = flat.includes(words.toLowerCase());
+    if (!ok) failed += 1;
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${kind}: the PDF text holds "${words}" with its spaces`);
+  }
+  const glued = expected.filter((w) => flat.includes(w.replace(/[\s()]/g, '').toLowerCase()));
+  console.log(`  ${kind}: glued forms found: ${glued.length ? glued.join(', ') : 'none'}`);
 }
-const glued = EXPECTED.filter((w) => flat.includes(w.replace(/[\s()]/g, '').toLowerCase()));
-console.log(`  glued forms found: ${glued.length ? glued.join(', ') : 'none'}`);
 process.exit(failed ? 1 : 0);

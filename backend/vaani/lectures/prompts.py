@@ -5,9 +5,12 @@ Each answer's shape is a pydantic model. The same model does two jobs:
   * `model_json_schema()` turns it into a JSON Schema, a standard way of
     writing "an object with these fields of these types", which is pasted
     into the prompt so the model knows exactly what to return;
-  * `model_validate_json()` checks the reply against it, so a reply with a
-    missing field or a wrong type is caught here, not later as a crash.
-One definition, so the prompt and the check can never disagree.
+  * `model_validate()` checks the reply's JSON against it (model.py
+    `_parse`), so a reply with a missing field or a wrong type is caught
+    there, not later as a crash.
+One definition, so the prompt and the check can never disagree. (JSON
+mode's schemas, json_schemas.py, are a second, hand-written copy for the
+provider; a test keeps them in step with these models.)
 
 The model is asked for segment IDS only, never for quotes or minutes: the
 quotes shown come from our own transcript, and every number is computed in

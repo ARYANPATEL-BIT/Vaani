@@ -7,7 +7,8 @@ once; the page polls GET /api/interviews/{id}.
 
 Both use [lecture]'s analysis model and the process's ONE Pacer, shared with
 Vaani Observe's analysis (app.py), so interviews and lecture reports
-together stay inside the provider's requests-a-minute limit.
+together stay inside the provider's requests-a-minute limit; and [lecture]'s
+overload waits (a busy provider is tried again after 10 s, then 30 s).
 
 RESTART (`start`). A job does not survive the process. At startup:
   planning  -> plan_failed: the request is gone; the student creates the
@@ -50,11 +51,13 @@ class InterviewJobs:
         cfg: InterviewSettings,
         llm: LLMProvider | None,  # None: [llm].enabled is false; jobs fail
         pacer: Pacer,
+        overload_waits_s: list[float],  # [lecture]'s, as the model is
     ) -> None:
         self._store = store
         self._cfg = cfg
         self._llm = llm
         self._pacer = pacer
+        self._overload_waits_s = overload_waits_s
         self._tasks: dict[str, asyncio.Task] = {}  # interview id -> its job
 
     async def start(self) -> None:
@@ -95,7 +98,7 @@ class InterviewJobs:
         self, interview_id: str, cat: dict, goal: dict, settings: dict
     ) -> None:
         # Never set: a job is stopped by task cancellation (stop), not a token.
-        caller = ModelCaller(self._llm, self._pacer)
+        caller = ModelCaller(self._llm, self._pacer, self._overload_waits_s)
         try:
             picked = await planner.plan(
                 caller, cat, goal, settings, self._cfg, asyncio.Event()
@@ -169,7 +172,7 @@ class InterviewJobs:
             lec["lecture_id"]: await self._store.lecture_lines(lec["lecture_id"])
             for lec in lectures
         }
-        caller = ModelCaller(self._llm, self._pacer)
+        caller = ModelCaller(self._llm, self._pacer, self._overload_waits_s)
         try:
             results, corrections = await scoring.score(
                 caller,

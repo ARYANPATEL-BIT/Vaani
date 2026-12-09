@@ -102,7 +102,10 @@ class LLMProvider(ABC):
 
     @abstractmethod
     def stream(
-        self, messages: Sequence[Message], cancel: asyncio.Event
+        self,
+        messages: Sequence[Message],
+        cancel: asyncio.Event,
+        json_schema: dict | None = None,
     ) -> AsyncIterator[TextChunk]:
         """Send `messages` and yield text chunks in the order they arrive.
 
@@ -110,6 +113,10 @@ class LLMProvider(ABC):
         stop yielding and close the underlying HTTP connection at once — even
         in the middle of waiting for the headers or the next chunk (see
         providers/streaming.py). A cancelled stream ends without an error.
+
+        `json_schema` (optional): the reply must be JSON of this shape (JSON
+        Schema, no $ref). A provider with a JSON mode uses it (gemini.py);
+        one without ignores it, and the caller still validates the reply.
 
         Implementations are async generators (`async def ... yield`), which
         is why this is declared with plain `def` returning an AsyncIterator.

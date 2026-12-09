@@ -163,7 +163,9 @@ class Analyzer:
         segments = await self._store.segments(lecture_id)
         chunks = await self._store.chunks(lecture_id)
         cfg = self._cfg
-        caller = ModelCaller(self._llm, self._pacer)  # counts THIS lecture's
+        caller = ModelCaller(
+            self._llm, self._pacer, self._cfg.analysis_overload_waits_s
+        )  # counts THIS lecture's
         errors: dict[str, str] = {}
         dropped = unverified = 0
         carried = await self._carried_items(lecture)

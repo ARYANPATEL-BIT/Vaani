@@ -8,6 +8,22 @@ Auth:     the API key goes in the `x-goog-api-key` HEADER, never in the URL.
           URLs are printed by httpx's own logging and appear in exception
           messages; headers are not.
 
+Errors mid-stream: once the 200 headers are sent, Gemini can no longer
+answer with an HTTP error status. If it fails later (overloaded, 503), it
+sends one more event, `data: {"error": {"code": 503, ...}}`, and ends the
+body. That event raises the same typed error an HTTP 503 would; ignored, the
+reply would just stop early and look complete.
+
+JSON mode: a caller that needs JSON (lecture analysis) passes `json_schema`.
+The request then asks for `responseMimeType: application/json` with that
+schema as `responseJsonSchema`: Gemini constrains its output to text that
+parses as JSON of that shape. Talk passes nothing; its request is unchanged.
+
+One info line per call, at its end: why the model stopped (`finishReason`:
+STOP, MAX_TOKENS, SAFETY...; "none" if the stream ended without one) and the
+token counts Gemini reports (prompt, output, thinking, total). Never the
+reply's text.
+
 Everything Gemini-specific (URL shape, JSON field names, role names, status
 codes) stays in this file.
 """
@@ -79,7 +95,10 @@ class GeminiProvider(LLMProvider):
         await self._client.aclose()
 
     async def stream(
-        self, messages: Sequence[Message], cancel: asyncio.Event
+        self,
+        messages: Sequence[Message],
+        cancel: asyncio.Event,
+        json_schema: dict | None = None,
     ) -> AsyncIterator[TextChunk]:
         # Already cancelled: send nothing and count nothing.
         if cancel.is_set():
@@ -92,60 +111,90 @@ class GeminiProvider(LLMProvider):
             self._url,
             params={"alt": "sse"},
             headers={"x-goog-api-key": self._api_key.get_secret_value()},
-            json=_request_body(messages, self._settings.thinking_level),
+            json=_request_body(messages, self._settings.thinking_level, json_schema),
             timeout=self._timeout,
         )
-        # aclosing: if OUR caller stops early, the inner line stream is closed
-        # right away too (closing the connection), not whenever Python gets
-        # round to garbage-collecting it.
-        async with aclosing(
-            stream_lines(
-                self._client,
-                request,
-                cancel,
-                self._error_for,
-                "gemini",
-                self._settings.timeout_s,
+        # Why the model stopped and what it cost: both come in the last
+        # event(s). Local to this call: one provider serves many at once.
+        finish: str | None = None
+        usage: dict = {}
+        try:
+            # aclosing: if OUR caller stops early, the inner line stream is
+            # closed right away too (closing the connection), not whenever
+            # Python gets round to garbage-collecting it.
+            async with aclosing(
+                stream_lines(
+                    self._client,
+                    request,
+                    cancel,
+                    self._error_for,
+                    "gemini",
+                    self._settings.timeout_s,
+                )
+            ) as lines:
+                async for line in lines:
+                    payload = self._event(line)
+                    if payload is None:
+                        continue
+                    candidate = (payload.get("candidates") or [{}])[0]
+                    finish = candidate.get("finishReason") or finish
+                    usage = payload.get("usageMetadata") or usage
+                    for chunk in _chunks(candidate, payload.get("modelVersion")):
+                        yield chunk
+        finally:
+            # On every ending: complete, cancelled, failed, or closed early by
+            # the caller. No await here, so it also runs on a closed generator.
+            log.info(
+                "gemini call: finish %s, tokens prompt %s, output %s, thinking %s, "
+                "total %s, json mode %s",
+                finish or "none",
+                usage.get("promptTokenCount", "-"),
+                usage.get("candidatesTokenCount", "-"),
+                usage.get("thoughtsTokenCount", "-"),
+                usage.get("totalTokenCount", "-"),
+                "on" if json_schema else "off",
             )
-        ) as lines:
-            async for line in lines:
-                for chunk in self._parse_line(line):
-                    yield chunk
 
-    def _parse_line(self, line: str) -> list[TextChunk]:
-        """Turn one SSE line into zero or more text chunks.
+    def _event(self, line: str) -> dict | None:
+        """One SSE line as its JSON payload, or None for a line with none.
 
         Gemini sends one `data: {json}` line per event, separated by blank
-        lines. Blank lines and anything that is not `data:` carry no text.
+        lines. Blank lines and anything that is not `data:` carry nothing.
+        Raises on an error event or a blocked prompt.
         """
         if not line.startswith("data:"):
-            return []
+            return None
         try:
             payload = json.loads(line[len("data:") :])
         except json.JSONDecodeError as exc:
             raise ProviderFailedError("gemini: malformed stream event") from exc
 
+        error = payload.get("error")
+        if error:
+            # A failure after the 200 headers (module doc): the same typed
+            # error the HTTP status would have given, so the chain and every
+            # caller treat a mid-stream 503 exactly like an up-front one.
+            status = error.get("code")
+            detail = self._redact(_detail_of(error))
+            raise self._typed(
+                status, f"gemini: stream error {status} {detail}".rstrip()
+            )
+
         block = payload.get("promptFeedback", {}).get("blockReason")
         if block:
             # Nothing will be said. Surfacing it beats silently yielding nothing.
             raise ProviderFailedError(f"gemini: prompt blocked ({block})")
-
-        model = payload.get("modelVersion")
-        candidates = payload.get("candidates") or [{}]
-        parts = candidates[0].get("content", {}).get("parts", [])
-        # `thought` parts are the model's reasoning, not its answer: never speak
-        # them. (With default settings Gemini does not send them at all.)
-        return [
-            TextChunk(text=part["text"], model=model)
-            for part in parts
-            if part.get("text") and not part.get("thought")
-        ]
+        return payload
 
     def _error_for(self, response: httpx.Response) -> ProviderError:
         """Map an HTTP error response to one of our typed errors."""
         status = response.status_code
         detail = self._redact(_error_detail(response))
-        message = f"gemini: HTTP {status} {detail}".rstrip()
+        return self._typed(status, f"gemini: HTTP {status} {detail}".rstrip())
+
+    def _typed(self, status: int | None, message: str) -> ProviderError:
+        """The typed error for a status code, from an HTTP response or from
+        an error event mid-stream (the chain fails over on the first three)."""
         log.warning("%s", message)
         if status == 429:
             return RateLimitedError(message)
@@ -163,16 +212,36 @@ class GeminiProvider(LLMProvider):
         return text.replace(self._api_key.get_secret_value(), "[redacted]")
 
 
-def _request_body(messages: Sequence[Message], thinking_level: str) -> dict:
+def _chunks(candidate: dict, model: str | None) -> list[TextChunk]:
+    """The answer's text parts of one event's candidate."""
+    parts = candidate.get("content", {}).get("parts", [])
+    # `thought` parts are the model's reasoning, not its answer: never speak
+    # them. (With default settings Gemini does not send them at all.)
+    return [
+        TextChunk(text=part["text"], model=model)
+        for part in parts
+        if part.get("text") and not part.get("thought")
+    ]
+
+
+def _request_body(
+    messages: Sequence[Message], thinking_level: str, json_schema: dict | None
+) -> dict:
     """Build Gemini's JSON body from our provider-neutral messages."""
     system = [m.content for m in messages if m.role == "system"]
+    config: dict = {"thinkingConfig": {"thinkingLevel": thinking_level}}
+    if json_schema is not None:
+        # JSON mode (module doc). The schema is plain JSON Schema, written
+        # out by hand next to the pydantic shape it describes.
+        config["responseMimeType"] = "application/json"
+        config["responseJsonSchema"] = json_schema
     body: dict = {
         "contents": [
             {"role": _ROLES[m.role], "parts": [{"text": m.content}]}
             for m in messages
             if m.role != "system"
         ],
-        "generationConfig": {"thinkingConfig": {"thinkingLevel": thinking_level}},
+        "generationConfig": config,
     }
     if system:
         body["systemInstruction"] = {"parts": [{"text": "\n\n".join(system)}]}
@@ -185,6 +254,11 @@ def _error_detail(response: httpx.Response) -> str:
         error = response.json().get("error", {})
     except (json.JSONDecodeError, AttributeError):
         return ""
+    return _detail_of(error)
+
+
+def _detail_of(error: dict) -> str:
+    """`status: message` of one Google error object, the message trimmed."""
     status = error.get("status", "")
     message = str(error.get("message", ""))[:_MAX_DETAIL]
     return f"{status}: {message}" if message else status

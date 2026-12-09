@@ -267,7 +267,11 @@ def create_app(
             interview_store = InterviewStore(db, resolve(settings.db.path))
             app.state.interview_store = interview_store
             app.state.interview_jobs = InterviewJobs(
-                interview_store, settings.interview, analysis_llm, pacer
+                interview_store,
+                settings.interview,
+                analysis_llm,
+                pacer,
+                settings.lecture.analysis_overload_waits_s,
             )
             # Interview id -> its running Interviewer, so the end route can
             # stop a live session. In memory: correct only because the server

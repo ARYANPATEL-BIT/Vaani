@@ -30,7 +30,7 @@ import unicodedata
 
 from pydantic import Field
 
-from vaani.lectures import prompts
+from vaani.lectures import json_schemas, prompts
 from vaani.lectures.model import ModelCaller
 from vaani.lectures.prompts import Strict
 from vaani.providers.base import Message
@@ -111,7 +111,10 @@ async def write_notes(
 ) -> dict:
     """Stage 3: the overall strengths and improvements. Raises StepFailed."""
     answer = await caller.ask(
-        messages(results(lecture, measured, assessment)), Notes, cancel
+        messages(results(lecture, measured, assessment)),
+        Notes,
+        cancel,
+        json_schemas.NOTES,
     )
     tips = [tip for t in assessment["topics"] for tip in t["improvement_tips"]]
     kept = drop_repeats(answer.top_improvements, tips)

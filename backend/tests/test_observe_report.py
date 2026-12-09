@@ -38,7 +38,7 @@ def seg(sid: int, start_s: float, end_s: float) -> dict:
 def run_stage1(tmp_path, replies: list[str], segments: list[dict], **cfg):
     for s in segments:
         s["text"] = f"line {s['id']}"
-    caller = ModelCaller(ScriptedAnalysisLLM(replies), Pacer(0.0))
+    caller = ModelCaller(ScriptedAnalysisLLM(replies), Pacer(0.0), [])
     settings = lecture_settings(tmp_path, **cfg)
     return asyncio.run(
         stage1.run(caller, PLANNED, segments, [], settings, asyncio.Event())

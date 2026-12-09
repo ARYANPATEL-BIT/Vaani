@@ -7,9 +7,11 @@
  *   /observe?new=1    the plan form (LectureForm.jsx)
  *   /observe?id=<id>  one lecture: audio, processing, failed or report
  *                     (LectureDetail.jsx)
- *   /observe?id=<id>&print=1
- *                     its report as a plain document for printing or saving
- *                     as a PDF (PrintReport.jsx): no shell, no rail
+ *   /observe?id=<id>&print=notes | review
+ *                     its study notes or its educator review as a plain
+ *                     document for printing or saving as a PDF
+ *                     (PrintReport.jsx, printView.js): no shell, no rail.
+ *                     The old &print=1 opens the educator review.
  * Each screen draws its own header (LectureHeader.jsx), body and footer.
  * The API is docs/contracts.md section 5.
  *
@@ -35,6 +37,7 @@ import LectureIntro from './LectureIntro.jsx';
 import LectureList from './LectureList.jsx';
 import PrintReport from './PrintReport.jsx';
 import { shouldPlayIntro } from './introDecision.js';
+import { printKind } from './printView.js';
 import { hasSeenIntro, markIntroSeen } from './introSeen.js';
 import './lecture.css';
 import './lectureScreens.css';
@@ -75,7 +78,7 @@ export default function LecturePage() {
 
   // The print view (after every hook: React needs the same hooks, in the
   // same order, on every render) has no shell: it is a document to print.
-  if (id && params.get('print')) return <PrintReport id={id} />;
+  if (id && params.get('print')) return <PrintReport id={id} kind={printKind(params.get('print'))} />;
 
   // The intro belongs to the list: opening a lecture or the form while it
   // plays removes it (its cleanup stops the timer, nothing is marked).

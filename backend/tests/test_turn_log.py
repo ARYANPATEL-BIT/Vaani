@@ -47,8 +47,8 @@ def scripted_vad(monkeypatch) -> None:
 class ModelLLM(ScriptedLLM):
     """ScriptedLLM that reports a model name, as Groq and Gemini do."""
 
-    async def stream(self, messages, cancel):
-        async for chunk in super().stream(messages, cancel):
+    async def stream(self, messages, cancel, json_schema=None):
+        async for chunk in super().stream(messages, cancel, json_schema):
             yield replace(chunk, model="test-model-1")
 
 

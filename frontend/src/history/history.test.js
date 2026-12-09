@@ -24,7 +24,7 @@ assert('conversation row: mode in words, turns counted, first line kept',
 assert('two turns are plural', conversationRow({ started_at: '2026-12-06T10:00:00Z', mode: 'vad', turn_count: 2 }).turns === '2 turns');
 const lec = lectureRow({ id: 'l1', title: 'Newton', subject: 'Physics', status: 'ready', scheduled_start: '2026-12-06T10:00' });
 assert('lecture row: title and the status chip words', lec.title === 'Newton' && lec.statusLabel === 'Ready');
-assert('three tabs: conversations, lectures, interviews', TABS.map((t) => t.id).join() === 'conversations,lectures,interviews');
+assert('two tabs: conversations, lectures (interviews hidden on dev)', TABS.map((t) => t.id).join() === 'conversations,lectures');
 const ivItem = {
   id: 'iv1', state: 'scored', mode: 'multi', input: 'text', score_pct: 62.5, created_at: '2026-12-08T10:00:00Z',
   question_count: 9, lectures: ["Newton's laws", 'Friction'],

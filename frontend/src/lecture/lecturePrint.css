@@ -1,8 +1,10 @@
-/* lecturePrint.css -- the report's print view (PrintReport.jsx), used by
-   "Download (PDF)". On screen: a plain centred document with two buttons on
-   top. In print: a white page, no buttons, no animation, and each AI
-   section (class summary, feedback) starting on a new page. The section
-   components keep their report-page classes; only what differs is here. */
+/* lecturePrint.css -- the report's two print views (PrintReport.jsx), used
+   by "Download study notes (PDF)" and "Download educator review (PDF)". On
+   screen: a plain centred document with two buttons on top. In print: a
+   white page, no buttons, no animation, no error message, and each AI
+   section (class summary, study notes, feedback) starting on a new page.
+   The section components keep their report-page classes; only what differs
+   is here. */
 
 /* .tk is a fixed, full-window frame for the On Air pages; a document must
    scroll and flow onto several pages instead. */
@@ -38,4 +40,6 @@
   /* A row (a concept, a question with its answer) is never cut in two. */
   .lc.lc-print .lc-item, .lc.lc-print .lc-card-red { break-inside: avoid; }
   .lc.lc-print .lc-h2, .lc.lc-print .lc-h3 { break-after: avoid; }
+  /* A loading or error message is for the screen: paper never carries one. */
+  .lc.lc-print .lc-pr-screen-only { display: none; }
 }

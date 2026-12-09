@@ -5,6 +5,7 @@ backend/data/vaani.db. The gateway-level tests, rows written by real
 turns, are in tests/test_turn_log.py.
 """
 
+import asyncio
 import importlib.util
 import logging
 import sqlite3
@@ -148,6 +149,75 @@ def test_close_gives_up_after_the_timeout_and_counts_what_is_left(caplog) -> Non
 
     assert waited < 1.0  # shutdown did not hang on the disk
     assert "did not finish within 0.2 s: 2 items still queued" in caplog.text
+
+
+class GatedConnection:
+    """A real SQLite connection whose FIRST statement waits for `release`,
+    so a test can act while the writer is busy."""
+
+    def __init__(self, path: str) -> None:
+        self._conn = open_db(path)
+        self.busy = threading.Event()  # set once the first statement is waiting
+        self.release = threading.Event()
+
+    def execute(self, sql, params=()):
+        if not self.busy.is_set():
+            self.busy.set()
+            self.release.wait(10)
+        return self._conn.execute(sql, params)
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def insert(writer: DbWriter, sid: str):
+    return writer.submit("insert_session", [(INSERT_SESSION, session_row(sid))])
+
+
+def test_a_cancelled_waiter_does_not_stop_the_writer(tmp_path) -> None:
+    """A task waiting on a write is cancelled before the writer reaches it
+    (the bug: setting the result on the cancelled Future raised and ended
+    the writer thread). The write still lands, and the next one is answered."""
+    path = str(tmp_path / "v.db")
+    conn = GatedConnection(path)
+    writer = DbWriter(conn, close_timeout_s=2.0)
+
+    async def scenario() -> int:
+        insert(writer, "s0")  # holds the writer at the gate
+        assert await asyncio.to_thread(conn.busy.wait, 5)
+        waiter = asyncio.ensure_future(asyncio.wrap_future(insert(writer, "s1")))
+        await asyncio.sleep(0)  # the waiter starts waiting
+        waiter.cancel()  # its Future is cancelled while still queued
+        await asyncio.gather(waiter, return_exceptions=True)
+        conn.release.set()
+        # The writer must still be alive to answer this one.
+        return await asyncio.wait_for(asyncio.wrap_future(insert(writer, "s2")), 5)
+
+    assert asyncio.run(scenario()) == 1
+    writer.close()
+    check = sqlite3.connect(path)
+    ids = [r[0] for r in check.execute("SELECT id FROM sessions ORDER BY id")]
+    check.close()
+    assert ids == ["s0", "s1", "s2"]  # the cancelled waiter's row was written too
+
+
+def test_a_waiter_cancelled_mid_write_does_not_stop_the_writer(tmp_path) -> None:
+    """Cancelled while its own write runs: the Future is already running, so
+    cancel() cannot touch it and the result is set without error."""
+    path = str(tmp_path / "v.db")
+    conn = GatedConnection(path)
+    writer = DbWriter(conn, close_timeout_s=2.0)
+
+    async def scenario() -> int:
+        waiter = asyncio.ensure_future(asyncio.wrap_future(insert(writer, "s1")))
+        assert await asyncio.to_thread(conn.busy.wait, 5)  # s1 is running
+        waiter.cancel()
+        await asyncio.gather(waiter, return_exceptions=True)
+        conn.release.set()
+        return await asyncio.wait_for(asyncio.wrap_future(insert(writer, "s2")), 5)
+
+    assert asyncio.run(scenario()) == 1
+    writer.close()
 
 
 # --- scripts/turn_stats.py ------------------------------------------------------

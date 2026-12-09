@@ -30,6 +30,12 @@ in a later session). Code then checks each one (`_concepts`):
     does not affect the time verdict. A topic not completed, or a lecture
     from before schema v9, keeps planned_for_later as before.
 
+IMPROVEMENT TIPS are checked one by one (`_tips`), not by the shape: a tip
+that is not a non-empty string (the model sometimes writes an object), or a
+4th tip, is dropped and counted with the other dropped findings. Checked by
+the shape, one bad tip made the whole reply invalid, and after the retry the
+topic lost its concept list for the sake of a tip.
+
 What stays in code: `needs_more_time` is true ONLY when at least one concept
 is not_covered (planned_for_later and unverified do not count), and the
 report then names exactly those concepts. The model is never asked "was the
@@ -39,11 +45,11 @@ counted. Topics with no segments get no request at all.
 """
 
 import asyncio
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 
-from vaani.lectures import prompts
+from vaani.lectures import json_schemas, prompts
 from vaani.lectures.model import ModelCaller, StepFailed
 from vaani.lectures.prompts import Strict
 from vaani.providers.base import Message
@@ -68,10 +74,23 @@ class QaVerdict(Strict):
     complete_answer_should_include: str
 
 
+# At most this many improvement tips per topic (the prompt asks for 0 to 3).
+MAX_TIPS = 3
+
+
 class TopicJudgement(Strict):
     concepts: list[Concept] = Field(min_length=1)
     qa_verdicts: list[QaVerdict]
-    improvement_tips: list[str] = Field(max_length=3)
+    # Untyped on purpose (Any), like study_notes' questions: one bad tip must
+    # not make the whole reply invalid (module doc). The prompt's schema
+    # still says "up to 3 strings"; _tips checks each one.
+    improvement_tips: Any = Field(
+        json_schema_extra={
+            "type": "array",
+            "items": {"type": "string"},
+            "maxItems": MAX_TIPS,
+        }
+    )
 
 
 def topic_segments(row: dict, pairs: list[dict], segments: list[dict]) -> list[dict]:
@@ -173,7 +192,10 @@ async def judge_all(
         try:
             others = [r["name"] for r in rows if r["idx"] != row["idx"]]
             answer = await caller.ask(
-                messages(lecture, row, own, pairs, others), TopicJudgement, cancel
+                messages(lecture, row, own, pairs, others),
+                TopicJudgement,
+                cancel,
+                json_schemas.TOPIC_JUDGEMENT,
             )
         except StepFailed as exc:
             out["assessment_unavailable"].append(row["name"])
@@ -183,6 +205,8 @@ async def judge_all(
             answer, row, {s["id"] for s in own}, inferred
         )
         verdicts, lost = _verdicts(answer, row, pairs)
+        tips, bad_tips = _tips(answer.improvement_tips)
+        lost += bad_tips
         missing = [c["concept"] for c in concepts if c["status"] == "not_covered"]
         out["topics"].append(
             {
@@ -195,7 +219,7 @@ async def judge_all(
                 # Code's rule, never the model's: see the module docstring.
                 "needs_more_time": bool(missing),
                 "not_covered": missing,
-                "improvement_tips": answer.improvement_tips,
+                "improvement_tips": tips,
                 # Completed topic, inferred expectations: the "for later"
                 # concepts, for the study notes' interview list (not shown
                 # in the class summary).
@@ -208,6 +232,16 @@ async def judge_all(
         unverified += marked
     out["qa_verdicts"].sort(key=lambda v: v["at_ms"])
     return out, dropped, unverified, errors
+
+
+def _tips(raw: object) -> tuple[list[str], int]:
+    """The usable tips, and how many were dropped: anything but a non-empty
+    string, and any after the first MAX_TIPS good ones. Not a list at all
+    counts as one dropped finding."""
+    if not isinstance(raw, list):
+        return [], 1
+    good = [t.strip() for t in raw if isinstance(t, str) and t.strip()]
+    return good[:MAX_TIPS], len(raw) - len(good[:MAX_TIPS])
 
 
 def _concepts(

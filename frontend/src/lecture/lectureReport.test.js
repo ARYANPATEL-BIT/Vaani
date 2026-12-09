@@ -228,7 +228,8 @@ assert('a report v2 (or v1) is "outdated", not drawn wrong', view({ version: 2, 
   });
   assert('stage 1 failed: sections are null, not crashes', broken.summary === null && broken.feedback === null && broken.measured.topics === null);
   assert('stage 1 failed: no topic counts', broken.measured.taught === null && broken.measured.planned === null);
-  assert('section errors are listed', broken.sectionErrors[0] === 'structure: invalid twice');
+  assert('section errors are listed: the part in words, the server text as the detail',
+    broken.sectionErrors[0].part === 'Topic structure' && broken.sectionErrors[0].detail === 'invalid twice');
   const noNotes = view({ ...report, educator_feedback: { ...report.educator_feedback, overall: null } });
   assert('stage 3 failed: strengths are null, the study notes stay', noNotes.feedback.strengths === null && noNotes.study.topics.length === 1);
 }

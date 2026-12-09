@@ -4,17 +4,21 @@
  *
  * Shared by /talk and /observe (OnAirShell.jsx). Every item of the old
  * sidebar that is visible today is here: Talk (was "Conversation"),
- * Observe (lecture mode), Interview (src/interview/), History (src/history/), the theme toggle (here "Ink
+ * Observe (lecture mode), History (src/history/), the theme toggle (here "Ink
  * mode") and the operator avatar. Sign out (feat/login-page) posts
  * /auth/logout and opens /login (src/login/useSignOut.js).
+ *
+ * The mock interview (src/interview/) has no item here for now: it is hidden
+ * on dev until its reworked page lands. Its link goes back between Observe
+ * and History.
  */
 
 import { Link, NavLink, useLoaderData } from 'react-router-dom';
-import { CassetteTape, History, LogOut, MessageSquareText, Mic, Moon, Sun } from 'lucide-react';
+import { CassetteTape, History, LogOut, Mic, Moon, Sun } from 'lucide-react';
 import useSignOut from '../login/useSignOut.js';
 import { operatorFor } from '../login/loginState.js';
 import { TEXT } from './talkContent.js';
-import { HISTORY_PATH, INTERVIEW_PATH, OBSERVE_PATH } from '../config.js';
+import { HISTORY_PATH, OBSERVE_PATH } from '../config.js';
 import { VaaniIcon } from '../components/brand/VaaniLogo.jsx';
 
 const ICON = 20; // px, lucide takes a number
@@ -37,9 +41,6 @@ export default function RailNav({ ink, onToggleInk }) {
         {/* The lecture intro (LectureIntro.jsx) flies out of this icon. */}
         <NavLink to={OBSERVE_PATH} className="tk-rail-btn" aria-label={TEXT.rail.lecture} title={TEXT.rail.lecture}>
           <CassetteTape size={ICON} strokeWidth={1.8} aria-hidden="true" />
-        </NavLink>
-        <NavLink to={INTERVIEW_PATH} className="tk-rail-btn" aria-label={TEXT.rail.interview} title={TEXT.rail.interview}>
-          <MessageSquareText size={ICON} strokeWidth={1.8} aria-hidden="true" />
         </NavLink>
         <NavLink to={HISTORY_PATH} className="tk-rail-btn" aria-label={TEXT.rail.history} title={TEXT.rail.history}>
           <History size={ICON} strokeWidth={1.8} aria-hidden="true" />

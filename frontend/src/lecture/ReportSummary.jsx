@@ -15,6 +15,7 @@
  * Every row with a transcript line jumps to it (Jump).
  */
 
+import { NOT_AVAILABLE } from './printView.js';
 import { DiscoveredMark, Jump, SectionHead } from './ReportTopics.jsx';
 
 function Topic({ t, onJump }) {
@@ -61,7 +62,7 @@ export function QaRow({ q, onJump, children }) {
   );
 }
 
-export default function ReportSummary({ summary, onJump }) {
+export default function ReportSummary({ summary, onJump, print = false }) {
   if (!summary) return null; // stage 1 failed: sectionErrors says why
   return (
     <section aria-label="Class summary" className="lc-section lc-pr-break">
@@ -80,9 +81,10 @@ export default function ReportSummary({ summary, onJump }) {
           ))}
         </div>
       )}
-      {summary.unavailable.length > 0 && (
-        <p className="tk-mono lc-meta">Assessment unavailable (the model request failed): {summary.unavailable.join(', ')}.</p>
-      )}
+      {summary.unavailable.length > 0 && (print
+        // Paper never carries an error (printView.js): just what is missing.
+        ? <p className="tk-mono lc-meta">Assessment of {summary.unavailable.join(', ')}: {NOT_AVAILABLE.toLowerCase()}</p>
+        : <p className="tk-mono lc-meta">Assessment unavailable (the model request failed): {summary.unavailable.join(', ')}.</p>)}
       <h3 className="tk-cd lc-h3">Questions and answers</h3>
       {summary.qa.length === 0 && <p className="tk-mono lc-meta">No questions found.</p>}
       {summary.qa.map((q) => <QaRow key={q.time + q.question} q={q} onJump={onJump} />)}

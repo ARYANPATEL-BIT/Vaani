@@ -10,9 +10,13 @@
  *                       "Not taught in this lecture"
  *   Feedback            ReportFeedback.jsx (AI assessment)
  *   then                questions carried from earlier lectures, and notes
- * Two downloads: "Download (Markdown)" is the server's summary.md (built in
- * code, no model); "Download (PDF)" opens the print view (PrintReport.jsx)
- * in a new tab, which calls the browser's print dialog ("Save as PDF").
+ * Three downloads: "Download (Markdown)" is the server's summary.md (built
+ * in code, no model). The two PDFs open a print view (PrintReport.jsx) in a
+ * new tab, which calls the browser's print dialog ("Save as PDF"): "study
+ * notes" for students and "educator review" for the teacher (printView.js
+ * says what each holds).
+ * A part the analysis could not generate is named at the top, with the
+ * server's technical text behind "Details" (SectionErrors.jsx).
  *
  * reportView.js and tapeStrip.js turn the report and the transcript into
  * what is drawn; nothing here computes a number. Every item that points to
@@ -42,10 +46,12 @@ import ReportFeedback from './ReportFeedback.jsx';
 import ReportNotes from './ReportNotes.jsx';
 import ReportSummary from './ReportSummary.jsx';
 import ReportTopics, { ReportDelivery, ReportPauses, SectionHead } from './ReportTopics.jsx';
+import SectionErrors from './SectionErrors.jsx';
 import TapeStrip from './TapeStrip.jsx';
 import TranscriptView from './TranscriptView.jsx';
 import { summaryUrl } from './lectureApi.js';
 import { LAMP, TEXT } from './lectureContent.js';
+import { PRINTS } from './printView.js';
 import { buildReportView } from './reportView.js';
 import { buildTapeStrip } from './tapeStrip.js';
 import { formatHourMinute as hm, formatWhen } from './timeFormat.js';
@@ -109,11 +115,13 @@ function PanelButton({ on, onChange }) {
 
 export function Downloads({ id }) {
   // A new tab: the print view has its own page, and printing it leaves this one as it is.
-  const openPrint = () => window.open(`${OBSERVE_PATH}?id=${encodeURIComponent(id)}&print=1`, '_blank', 'noopener');
+  const openPrint = (kind) => window.open(`${OBSERVE_PATH}?id=${encodeURIComponent(id)}&print=${kind}`, '_blank', 'noopener');
   return (
     <div className="lc-downloads">
       <a className="tk-mono tk-ghost lc-btn" href={summaryUrl(id)} download>Download (Markdown)</a>
-      <button type="button" className="tk-mono tk-ghost lc-btn" onClick={openPrint}>Download (PDF)</button>
+      {['notes', 'review'].map((kind) => (
+        <button key={kind} type="button" className="tk-mono tk-ghost lc-btn" onClick={() => openPrint(kind)}>{PRINTS[kind].button}</button>
+      ))}
     </div>
   );
 }
@@ -174,7 +182,7 @@ export default function ReportScreen({ lecture, segments, error }) {
               {/* The report's note, with every report (contracts.md section 5). */}
               {view.note && <p className="tk-mono lc-note">{view.note}.</p>}
               {error && <p className="lc-alert" role="alert">{error}</p>}
-              {view.sectionErrors.map((m) => <p key={m} className="lc-alert" role="alert">{m}</p>)}
+              <SectionErrors parts={view.sectionErrors} />
               <TapeStrip strip={strip} onJump={jump} />
               <ReportTopics measured={view.measured} onJump={jump} />
               <ReportPauses pauses={view.measured.pauses} onJump={jump} />

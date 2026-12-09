@@ -77,8 +77,11 @@ class ScriptedAnalysisLLM(LLMProvider):
         self.calls: list[list] = []
         self.study_calls: list[list] = []
         self.study = study or study_reply
+        # The json_schema of every request, in order (None: no JSON mode).
+        self.schemas: list[dict | None] = []
 
-    async def stream(self, messages, cancel):
+    async def stream(self, messages, cancel, json_schema=None):
+        self.schemas.append(json_schema)
         if messages[0].content.startswith(STUDY_PROMPT_START):
             self.study_calls.append(list(messages))
             yield TextChunk(self.study(messages))
@@ -110,6 +113,9 @@ def lecture_settings(tmp_path: Path, **overrides) -> LectureSettings:
         audio_dir=str(tmp_path / "audio"),
         retry_delay_s=0.0,
         analysis_min_interval_s=0.0,
+        # No real 10 s / 30 s waits for a busy provider: the tests that
+        # check them pass a fake wait (tests/test_model_overload.py).
+        analysis_overload_waits_s=[],
         max_chunk_seconds=base["chunk_seconds"],
         min_speech_fraction=0.0,
         # No wait for "which topics did you complete?": a lecture finished
