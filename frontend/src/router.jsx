@@ -6,13 +6,13 @@
  * the route. The table below is the full list of routes; it is not repeated
  * in this comment.
  *
- * Sign-in gate: / and /login are public. /talk, /observe, /interview, /history and everything in the sidebar
+ * Sign-in gate: / and /login are public. /talk, /observe, /history and everything in the sidebar
  * layout run signedInOnly first (src/login/requireSignIn.js): a signed-out
  * visitor is sent to /login before the page is ever drawn.
  */
 
 import { createBrowserRouter, redirect } from 'react-router-dom';
-import { AUTH_CHECK_TIMEOUT_MS, HISTORY_PATH, INTERVIEW_PATH, OBSERVE_PATH, OLD_LECTURE_PATH } from './config.js';
+import { AUTH_CHECK_TIMEOUT_MS, HISTORY_PATH, OBSERVE_PATH, OLD_LECTURE_PATH } from './config.js';
 import { fetchVoice } from './api/studioApi.js';
 import AppLayout from './components/AppLayout.jsx';
 import StudioPage from './talk/StudioPage.jsx';
@@ -61,18 +61,10 @@ const router = createBrowserRouter([
   // same query (?id=..., ?new=1), before anything is drawn. /observe's own
   // loader then runs the sign-in gate.
   { path: OLD_LECTURE_PATH, loader: ({ request }) => redirect(observeRedirect(request.url, OBSERVE_PATH)) },
-  // Mock interview on my own lectures (INTERVIEW API v0.1), in the same On
-  // Air shell: set up, planned, scoring, the results. One route; the screen
-  // is chosen by the query string (InterviewPage.jsx). Signed-in only: an
-  // interview is drawn from the account's own lectures. `lazy`, like the
-  // landing page: its code is a separate chunk, downloaded on first visit,
-  // so the other pages do not carry it (it took the main chunk past 500 kB).
-  {
-    path: INTERVIEW_PATH,
-    lazy: async () => ({ Component: (await import('./interview/InterviewPage.jsx')).default }),
-    loader: signedInOnly,
-    hydrateFallbackElement: CHECKING,
-  },
+  // The mock interview (/interview, src/interview/InterviewPage.jsx) is
+  // hidden on dev until its reworked page lands: no route, so /interview
+  // falls through to the not-found page below. It comes back as a `lazy`
+  // route (its own chunk, like the landing page) in the same On Air shell.
   // My past conversations and lectures, in the same On Air shell (the
   // rail's History icon). Signed-in only: history is per account.
   { path: HISTORY_PATH, element: <HistoryPage />, loader: signedInOnly, hydrateFallbackElement: CHECKING },
