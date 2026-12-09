@@ -16,12 +16,12 @@
  * and the page asks for its audio.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   LECTURE_MAX_EXPECTATIONS_CHARS, LECTURE_MAX_SCOPE_CHARS, LECTURE_MAX_SPAN_MIN, LECTURE_MAX_TOPICS, LECTURE_TOPIC_MIN_WORDS,
 } from '../config.js';
-import cassetteUrl from '../assets/lecture/cassette.webp';
 import LectureHeader from './LectureHeader.jsx';
+import TapeLabel from './TapeLabel.jsx';
 import { createLecture } from './lectureApi.js';
 import { LAMP, TEXT } from './lectureContent.js';
 import {
@@ -47,23 +47,25 @@ function Field({ label, error, children }) {
   );
 }
 
-function TapeLabel({ form }) {
-  const day = form.start ? new Date(form.start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
-  const meta = [form.subject, form.audience, day].filter((x) => x.trim()).join(' · ');
-  return (
-    <div className="lc-label-tape" aria-hidden="true">
-      <img src={cassetteUrl} alt="" />
-      <span className="tk-cd lc-label-title">{form.title.trim() || T.untitled}</span>
-      <span className="tk-mono lc-label-meta">{meta}</span>
-    </div>
-  );
-}
-
 export default function LectureForm({ onCreated, onCancel }) {
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Focus follows "+ Add topic": the new row's name box gets the cursor.
+  // lastNameRef points at the last row's name input; prevCount remembers how
+  // many rows the previous render had. It starts at the first render's count,
+  // so the page load focuses nothing.
+  const lastNameRef = useRef(null);
+  const prevCount = useRef(form.topics.length);
+  const rowCount = form.topics.length;
+  // An effect runs after React has put the new row in the page, so the input
+  // exists by then. Only a rise in the count focuses: removing a row (count
+  // falls) or showing errors (count unchanged) leaves focus where it is.
+  useEffect(() => {
+    if (rowCount > prevCount.current) lastNameRef.current?.focus();
+    prevCount.current = rowCount;
+  }, [rowCount]);
 
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
   const setRow = (i, field) => (e) => setForm({
@@ -141,7 +143,7 @@ export default function LectureForm({ onCreated, onCancel }) {
                   <span className="tk-cd lc-order-no">{pad(i + 1)}</span>
                   <div className="lc-field">
                     <input className={`lc-input${bad(rowErrors[i]?.name)}`} aria-label={T.topicName(i + 1)}
-                      value={t.name} onChange={setRow(i, 'name')} />
+                      ref={i === rowCount - 1 ? lastNameRef : undefined} value={t.name} onChange={setRow(i, 'name')} />
                     {rowErrors[i]?.name && <span className="tk-mono lc-err" role="alert">{rowErrors[i].name}</span>}
                     {/* A warning, not an error: muted, not role=alert, and the form still submits. */}
                     {warnings[i] && <span className="tk-mono lc-note">{warnings[i]}</span>}

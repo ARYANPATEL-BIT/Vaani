@@ -125,6 +125,14 @@ export const LECTURE_TOPIC_MIN_WORDS = 3;
 export const LECTURE_MAX_TOPICS = 12;
 export const LECTURE_MAX_EXPECTATIONS_CHARS = 1000;
 export const LECTURE_MAX_SCOPE_CHARS = 300;
+/** The plan form's cassette label (lecture/TapeLabel.jsx, tapeLabel.js):
+ *  the title starts at the first size and shrinks to fit one line, down to
+ *  the second, then ends in "...". The meta line (subject, audience, date)
+ *  does the same with its own two sizes. In px. */
+export const TAPE_TITLE_MAX_PX = 21;
+export const TAPE_TITLE_MIN_PX = 11;
+export const TAPE_META_MAX_PX = 11;
+export const TAPE_META_MIN_PX = 9;
 
 /** The mock interview page (src/interview/, INTERVIEW API v0.1). */
 export const INTERVIEW_PATH = '/interview';
