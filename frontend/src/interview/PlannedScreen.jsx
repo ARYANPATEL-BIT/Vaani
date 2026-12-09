@@ -1,27 +1,24 @@
 /**
  * PlannedScreen -- an interview whose questions are ready (state planned).
- *   1. How many questions were planned. When the server could ground fewer
- *      than were asked for, its notice ("only 9 questions could be
- *      grounded") comes first, in a box, before anything else.
- *   2. The questions as a preview (QuestionPreview.jsx), until live
- *      interviews are built.
- *   3. "End and score", asked first inside the page: it moves the interview
- *      to scoring (POST .../end) and cannot be undone. onEnded reloads the
- *      interview, which then shows "Scoring".
- * When the live session (SHARED PROTOCOL v0.14) is built, a Start button
- * joins End here and QuestionPreview goes away.
+ *   1. When the server could ground fewer questions than were asked for,
+ *      its notice ("only 9 questions could be grounded") comes first.
+ *   2. How many questions were planned, and how they will be answered
+ *      (voice, push to talk; or typed). The questions themselves are NOT
+ *      shown: seeing them before the interview would spoil it.
+ *   3. Start: the live session (SessionScreen.jsx, via onStart). And "End
+ *      and score", asked first inside the page: it moves the interview to
+ *      scoring (POST .../end) and cannot be undone; onEnded reloads it.
  */
 
 import { useEffect, useRef, useState } from 'react';
 import LectureHeader from '../lecture/LectureHeader.jsx';
-import QuestionPreview from './QuestionPreview.jsx';
 import { endInterview } from './interviewApi.js';
 import { HEADER, LAMP, STEPS, TEXT } from './interviewContent.js';
 import { plannedView, stepFor } from './interviewState.js';
 
 const T = TEXT.planned;
 
-export default function PlannedScreen({ interview, onEnded, loadError }) {
+export default function PlannedScreen({ interview, onStart, onEnded, loadError }) {
   const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(false); // POST .../end is on its way
   const [error, setError] = useState(null);
@@ -80,7 +77,7 @@ export default function PlannedScreen({ interview, onEnded, loadError }) {
             {T.count(view.count)}
             {view.short && <span className="tk-mono lc-meta"> · {view.asked} asked for</span>}
           </p>
-          <p className="iv-lede">{T.preview}</p>
+          <p className="iv-lede">{interview.input === 'text' ? T.howText : T.howVoice}</p>
           {(error || loadError) && <p className="lc-alert" role="alert">{error || loadError}</p>}
           <div className="lc-buttons lc-buttons-left iv-end">
             {asking ? (
@@ -91,10 +88,12 @@ export default function PlannedScreen({ interview, onEnded, loadError }) {
                 <button type="button" className="tk-mono lc-pill-sm lc-pill-ink" disabled={ending} onClick={end}>{T.end}</button>
               </div>
             ) : (
-              <button ref={endRef} type="button" className="tk-mono tk-big lc-btn" onClick={() => { setError(null); setAsking(true); }}>{T.end}</button>
+              <>
+                <button type="button" className="tk-mono tk-big lc-btn iv-primary iv-start" onClick={onStart}>{T.start}</button>
+                <button ref={endRef} type="button" className="tk-mono tk-ghost lc-btn" onClick={() => { setError(null); setAsking(true); }}>{T.end}</button>
+              </>
             )}
           </div>
-          <QuestionPreview questions={view.questions} />
         </main>
       </div>
     </>

@@ -18,12 +18,10 @@ import { formatWhen } from '../lecture/timeFormat.js';
 import { STATE_LABEL } from '../interview/interviewContent.js';
 import { formatPct } from '../interview/resultsView.js';
 
-// The Interviews tab ({ id: 'interviews', label: 'Interviews' }, third) is
-// hidden on dev until the reworked interview page lands. interviewRow below
-// stays: the tab comes back with it.
 export const TABS = [
   { id: 'conversations', label: 'Conversations' },
   { id: 'lectures', label: 'Lectures' },
+  { id: 'interviews', label: 'Interviews' },
 ];
 
 export const PRIVACY_NOTE =

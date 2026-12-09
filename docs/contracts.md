@@ -471,7 +471,7 @@ With `[llm]` off it gets `LLM_FAILED` (`no language model`); before `session.sta
 `SESSION_NOT_STARTED`. The two limits are mirrored for the page in
 `frontend/src/turnState/turnContracts.js`; the server's values win.
 
-### 2.11 Mock interview session — SHARED PROTOCOL v0.14 (Implemented: backend feat/mock-interview; frontend pending)
+### 2.11 Mock interview session — SHARED PROTOCOL v0.14 (Implemented: backend and frontend, feat/mock-interview)
 
 The interview itself (INTERVIEW API, section 7, plans it and scores it). It runs on the same
 socket and pipeline as a conversation, **one question at a time, and only the student moves
@@ -950,7 +950,7 @@ changes speech recognition and scoring only, and is never penalised.
 |---|---|---|
 | `planning` | The planner request is running (one model request, at most 3 with retries; its duration is not measured yet) | Poll `GET /api/interviews/{id}` (every 2 s is plenty) |
 | `plan_failed` | Planning failed, or no question could be grounded; `error` says which | Show `error`; offer to create a new interview |
-| `planned` | Questions stored; the session has not started | Show the questions (text only); start, or end |
+| `planned` | Questions stored; the session has not started | The count and notice; start, or end |
 | `live` | The session is running on the socket (§2.11) | Show the session; `POST .../end` ends it from outside too |
 | `scoring` | Ended (`end_reason`); the answers are being scored (one request) | Poll |
 | `scored` | The report is ready | `GET .../report` |

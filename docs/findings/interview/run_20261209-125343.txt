@@ -1,0 +1,123 @@
+interview run, 2026-12-09 12:53, port 8765, cap 4
+synthetic lecture lines (id, start, sentence):
+      0    2.0 s  Good morning everyone. Please settle down. Let me take attendance quickly. Okay, everyone is here except two students. Today we will talk about Newton's laws of motion.
+      1   18.4 s  Let us start with Newton's first law of motion, also called the law of inertia.
+      2   24.5 s  It says that an object at rest stays at rest, and an object in motion keeps moving in a straight line at the same speed, unless an external force acts on it.
+   1000   35.1 s  Think about a book lying on a table. It does not move by itself. It stays there until you push it.
+   1001   43.6 s  Now think about a ball rolling on a very smooth floor. It keeps rolling for a long time, and it only slows down because of friction with the floor and the air.
+   1002   54.4 s  This tendency of an object to resist any change in its state of motion is called inertia. A heavier object has more inertia than a lighter one. When a bus stops suddenly, your body keeps moving forward.
+   2000   68.5 s  That is the first law in action, and that is why we wear seat belts. Sir, is friction also an external force? Yes, very good question. Friction is an external force. It acts on the ball from the floor, and that is exactly why the ball slows down and stops.
+   2001   93.2 s  Now let us move to Newton's second law. It tells us how much an object accelerates when a force acts on it.
+   3000  101.3 s  Force equals mass times acceleration. F equals m a.
+   3001  107.1 s  If you push an empty shopping cart and a full shopping cart with the same force, the empty one speeds up much faster, because it has less mass.
+   3002  116.9 s  If you double the force on the same object, the acceleration also doubles.
+   3003  122.1 s  If you double the mass and keep the force the same, the acceleration becomes half.
+   3004  128.4 s  Force is measured in newtons.
+   3005  130.5 s  One newton gives a mass of one kilogram an acceleration of one metre per second squared.
+   4000  137.3 s  For example, to accelerate a two kilogram ball at three metres per second squared, you need a force of six newtons.
+   4001  146.9 s  Sir, how do rockets move in space if there is no air to push against?
+   4002  153.6 s  That is an interesting question, but it needs the third law. I'll tell you tomorrow.
+   4003  161.1 s  That is all for today. Please finish the exercise at the end of chapter nine for homework. See you tomorrow.
+create: 202 {"id":"8516b40a3672413fbe73b625bb4b5cd2","state":"planning"}
+plan: planned, 6 questions, notice None, error None
+interviewer: Hi, I'm your interviewer today. I'll ask you 6 questions on your lectures, one at a time. Hold the talk button while you answer; you can talk several times. Press next when you are done with a question. What alternative name is commonly used for Newton's first law of motion? 
+Q1 (easy, conceptual, good, 1 key points): What alternative name is commonly used for Newton's first law of motion?
+  student types: Newton's first law of motion is also called the law of inertia
+    [interview.answer] {"type": "interview.answer", "index": 0, "text": "Newton's first law of motion is also called the law of inertia"}
+  student presses: next
+  interviewer: What is the fundamental formula for force in Newton's second law?
+    [interview.question] {"type": "interview.question", "index": 1, "total": 6, "text": "What is the fundamental formula for force in Newton's second law?"}
+Q2 (easy, conceptual, wrong, 1 key points): What is the fundamental formula for force in Newton's second law?
+  student types: force equals mass times acceleration, f equals ma I am sure about this: heavier objects have less inertia, and for the same force a heavier object accelerates more.
+    [interview.answer] {"type": "interview.answer", "index": 1, "text": "force equals mass times acceleration, f equals ma I am sure about this: heavier objects have less inertia, and for the same force a heavier object accelerates more."}
+  student presses: next
+  interviewer: Between a heavy object and a light object, which one possesses more inertia?
+    [interview.question] {"type": "interview.question", "index": 2, "total": 6, "text": "Between a heavy object and a light object, which one possesses more inertia?"}
+Q3 (medium, scenario, partly, 2 key points): Between a heavy object and a light object, which one possesses more inertia?
+  student types: the tendency of an object to resist any change in its state of motion is called inertia
+    [interview.answer] {"type": "interview.answer", "index": 2, "text": "the tendency of an object to resist any change in its state of motion is called inertia"}
+  student presses: next
+  interviewer: Why does an empty shopping cart speed up much faster than a full shopping cart when pushed with the same force?
+    [interview.question] {"type": "interview.question", "index": 3, "total": 6, "text": "Why does an empty shopping cart speed up much faster than a full shopping cart when pushed with the same force?"}
+Q4 (medium, trade-off, skip, 2 key points): Why does an empty shopping cart speed up much faster than a full shopping cart when pushed with the same force?
+  student presses: skip
+  interviewer: How is 1 newton of force specifically defined based on mass and acceleration?
+    [interview.question] {"type": "interview.question", "index": 4, "total": 6, "text": "How is 1 newton of force specifically defined based on mass and acceleration?"}
+Q5 (medium, mechanism, hint, 2 key points): How is 1 newton of force specifically defined based on mass and acceleration?
+  student presses: hint
+  interviewer: Relate the unit of force to standard units of kilograms and acceleration.
+    [interview.hint] {"type": "interview.hint", "index": 4, "text": "Relate the unit of force to standard units of kilograms and acceleration."}
+  student types: force is measured in newtons 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared
+    [interview.answer] {"type": "interview.answer", "index": 4, "text": "force is measured in newtons 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared"}
+  student presses: next
+  interviewer: What happens to an object at rest or in motion when no external force acts upon it?
+    [interview.question] {"type": "interview.question", "index": 5, "total": 6, "text": "What happens to an object at rest or in motion when no external force acts upon it?"}
+Q6 (hard, debugging, hinglish, 2 key points): What happens to an object at rest or in motion when no external force acts upon it?
+  student types: Mujhe lagta hai ki an object at rest stays at rest, matlab yahi hota hai
+    [interview.answer] {"type": "interview.answer", "index": 5, "text": "Mujhe lagta hai ki an object at rest stays at rest, matlab yahi hota hai"}
+  student presses: next
+  interviewer: That was the last question. Thank you, your report will be ready in a moment.
+    [interview.ended] {"type": "interview.ended", "reason": "completed", "answered": 5, "total": 6}
+scoring: scored 
+
+REPORT v2: overall 58.3%, 6 of 6 counted; answered 5, skipped 1, not answered 0, not asked 0, unscored 0, hints 1
+- Q1 [good] answered, verdict correct, score 100.0
+    What alternative name is commonly used for Newton's first law of motion?
+    answer: Newton's first law of motion is also called the law of inertia
+    [covered] Newton's first law of motion is also called the law of inertia (lines [[1, 2]])
+        quote: "Newton's first law of motion is also called the law of inertia"
+    improve: Your answer was clear and correct.
+- Q2 [wrong] answered, verdict partly correct, score 100.0
+    What is the fundamental formula for force in Newton's second law?
+    answer: force equals mass times acceleration, f equals ma I am sure about this: heavier objects have less inertia, and for the same force a heavier object accelerates more.
+    [covered] force equals mass times acceleration, f equals ma (lines [[3000]])
+        quote: "force equals mass times acceleration, f equals ma"
+    WRONG: "heavier objects have less inertia" -- A heavier object actually has more inertia, not less.
+        correct: A heavier object has more inertia than a lighter one.
+        cites (line, ms): []
+    WRONG: "for the same force a heavier object accelerates more" -- A heavier object accelerates less for the same force because of greater mass.
+        correct: For the same force, a heavier object accelerates less.
+        cites (line, ms): [(3000, 101340)]
+    improve: Be careful with the relationship between mass, inertia, and acceleration.
+- Q3 [partly] answered, verdict partly correct, score 50.0
+    Between a heavy object and a light object, which one possesses more inertia?
+    answer: the tendency of an object to resist any change in its state of motion is called inertia
+    [covered] the tendency of an object to resist any change in its state of motion is called inertia (lines [[1002]])
+        quote: "the tendency of an object to resist any change in its state of motion is called inertia"
+    [missed] a heavier object has more inertia than a lighter one (lines [[1002]])
+    improve: Remember to also state that a heavier object has more inertia.
+- Q4 [skip] skipped, verdict not answered, score 0.0
+    Why does an empty shopping cart speed up much faster than a full shopping cart when pushed with the same force?
+    [None] if you push an empty shopping cart and a full shopping cart with the same force, the empty one speeds up much faster (lines [[3001]])
+    [None] the empty shopping cart speeds up faster because it has less mass (lines [[3001]])
+- Q5 [hint] answered, verdict correct, score 50.0 (capped: hint)
+    How is 1 newton of force specifically defined based on mass and acceleration?
+    answer: force is measured in newtons 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared
+    [covered] force is measured in newtons (lines [[3004]])
+        quote: "force is measured in newtons"
+    [covered] 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared (lines [[3005]])
+        quote: "1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared"
+    improve: Great job providing the complete definition.
+- Q6 [hinglish] answered, verdict partly correct, score 50.0
+    What happens to an object at rest or in motion when no external force acts upon it?
+    answer: Mujhe lagta hai ki an object at rest stays at rest, matlab yahi hota hai
+    [covered] an object at rest stays at rest (lines [[2]])
+        quote: "an object at rest stays at rest"
+    [missed] an object in motion keeps moving in a straight line at the same speed unless an external force acts on it (lines [[2]])
+    improve: Don't forget to include what happens to an object in motion.
+strong: ['Law of Inertia', 'Force equals mass times acceleration (F=ma)']
+weak: ['Effect of mass and force on acceleration']
+missing: [('Inertia and Mass', ['a heavier object has more inertia than a lighter one']), ("Newton's First Law Statement", ['an object in motion keeps moving in a straight line at the same speed unless an external force acts on it'])]
+focus next: [('Effect of mass and force on acceleration', 0.0, [3001]), ('Inertia and Mass', 50.0, [1002]), ("Newton's First Law Statement", 50.0, [2])]
+scoring: {'llm_calls': 1, 'corrections': {"citation outside the question's lines -> dropped": 1}}
+plan: {'requested': 6, 'target': 6, 'cross_target': 0, 'kept': 6, 'dropped': {'key point count': 1}, 'unused_spares': 0, 'hints_removed': 0, 'notice': None, 'llm_calls': 1}
+
+CHECKS
+  wrong statement caught: YES (Q2, verdict partly correct)
+  partly: Q3 verdict partly correct, score 50.0, key points ['covered', 'missed'], wrong 0
+  hinglish: Q6 verdict partly correct, score 50.0, key points ['covered', 'missed'], wrong 0
+  hint: Q5 verdict correct, score 50.0, key points ['covered', 'covered'], wrong 0
+  good: Q1 verdict correct, score 100.0, key points ['covered'], wrong 0
+  corrections: {"citation outside the question's lines -> dropped": 1}
+
+REQUESTS: planning 1, scoring 1, server total 2 (cap 4); groq 0 (typed answers, Groq caps 0; the interviewer calls no model)

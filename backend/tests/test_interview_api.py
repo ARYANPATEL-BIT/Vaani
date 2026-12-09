@@ -5,6 +5,7 @@ the retry after a failed scoring, and the restart rules. The analysis model
 is scripted: no real request."""
 
 import json
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -238,6 +239,33 @@ def test_a_failed_scoring_can_be_retried(tmp_path) -> None:
     assert wait_state(client, interview_id, H, ("scored",))["state"] == "scored"
     second = client.post(f"/api/interviews/{interview_id}/score", headers=H)
     assert second.json()["code"] == "INTERVIEW_CONFLICT"
+
+
+def test_a_failed_read_while_scoring_ends_in_score_failed(tmp_path) -> None:
+    """A database read that fails inside the scoring job (here: the lecture
+    lines, read only by that job) used to leave the interview in "scoring"
+    until the next start. Now it is score_failed, which "Score again" can
+    retry, and no model request is sent."""
+    app, client, llm = setup(tmp_path)
+    interview_id = planned(client)
+    insert_answer(app, interview_id, 0, answer_text="A body keeps moving.")
+    store = app.state.interview_store
+    real_lines = store.lecture_lines
+
+    async def broken(lecture_id):
+        raise sqlite3.OperationalError("database is locked")
+
+    store.lecture_lines = broken
+    requests_before = llm.total
+    client.post(f"/api/interviews/{interview_id}/end", headers=H)
+    body = wait_state(client, interview_id, H, ("score_failed",))
+    assert body["state"] == "score_failed"
+    assert "database is locked" in body["error"]
+    assert llm.total == requests_before  # nothing was sent to the model
+    store.lecture_lines = real_lines  # the retry reads normally again
+    retry = client.post(f"/api/interviews/{interview_id}/score", headers=H)
+    assert retry.status_code == 202
+    assert wait_state(client, interview_id, H, ("scored",))["state"] == "scored"
 
 
 def test_an_ended_interview_with_no_answers_is_scored_without_a_request(

@@ -4,8 +4,7 @@
  * ONE route; the query string picks the screen, so a reload keeps it:
  *   /history                     the lists, Conversations tab (HistoryLists.jsx)
  *   /history?tab=lectures        the lists, Lectures tab
- *   /history?tab=interviews      the lists, Interviews tab (hidden on dev
- *                                for now: opens Conversations)
+ *   /history?tab=interviews      the lists, Interviews tab
  *   /history?conversation=<id>   one conversation as a chat (ConversationView.jsx)
  *   /history?lecture=<id>        one lecture: its report with both downloads,
  *                                exactly as /observe shows it (LectureDetail.jsx)
@@ -43,8 +42,8 @@ export default function HistoryPage() {
   const conversation = params.get('conversation');
   const lecture = params.get('lecture');
   const interview = params.get('interview');
-  // Only a tab that is shown (TABS): an old ?tab=interviews link, while that
-  // tab is hidden, opens Conversations instead of an empty, broken list.
+  // Only a tab that is shown (TABS, historyView.js): an unknown ?tab= opens
+  // Conversations instead of an empty, broken list.
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'conversations';
   const toList = (to = tab) => setParams(to === 'conversations' ? {} : { tab: to });
 

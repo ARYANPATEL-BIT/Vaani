@@ -10,6 +10,9 @@ Vaani Observe's analysis (app.py), so interviews and lecture reports
 together stay inside the provider's requests-a-minute limit; and [lecture]'s
 overload waits (a busy provider is tried again after 10 s, then 30 s).
 
+A FAILED READ while scoring (the database, before any request) also ends in
+score_failed, like a failed request.
+
 RESTART (`start`). A job does not survive the process. At startup:
   planning  -> plan_failed: the request is gone; the student creates the
                interview again (the catalog it needs was built by the route)
@@ -158,22 +161,26 @@ class InterviewJobs:
         log.info("interview %s: planner reply written to %s", interview_id, path)
 
     async def _score(self, interview_id: str) -> None:
-        interview = await self._store.interview(interview_id)
-        if interview is None or interview["state"] != "scoring":
-            return
-        questions = await self._store.questions(interview_id)
-        answers = await self._store.answers(interview_id)
-        lectures = await self._store.lectures(interview_id)
-        settings = json.loads(interview["settings_json"])
-        # Each lecture's lines, in the interview's lecture order (L1, L2...):
-        # the scoring prompt shows the ones key points cite; the report
-        # turns their start_ms into times.
-        lines = {
-            lec["lecture_id"]: await self._store.lecture_lines(lec["lecture_id"])
-            for lec in lectures
-        }
         caller = ModelCaller(self._llm, self._pacer, self._overload_waits_s)
+        # The reads are inside the try too: a read that fails (a locked or
+        # damaged file) ends in score_failed, which "Score again" can retry,
+        # instead of leaving the interview in scoring, retried only at the
+        # next server start. score_failed changes only a row still scoring.
         try:
+            interview = await self._store.interview(interview_id)
+            if interview is None or interview["state"] != "scoring":
+                return
+            questions = await self._store.questions(interview_id)
+            answers = await self._store.answers(interview_id)
+            lectures = await self._store.lectures(interview_id)
+            settings = json.loads(interview["settings_json"])
+            # Each lecture's lines, in the interview's lecture order (L1,
+            # L2...): the scoring prompt shows the ones key points cite; the
+            # report turns their start_ms into times.
+            lines = {
+                lec["lecture_id"]: await self._store.lecture_lines(lec["lecture_id"])
+                for lec in lectures
+            }
             results, corrections = await scoring.score(
                 caller,
                 questions,

@@ -8,23 +8,22 @@
  *   shouldPoll    keep asking the server? (only while it is working)
  *   pollAgain     after one answer, or one failed request: ask again?
  *   stepFor       the header dial's step for that screen
- *   plannedView   the planned screen: how many questions, the notice, and
- *                 the questions as text
+ *   plannedView   the planned screen: how many questions, and the notice
  *   fetchInterview  one load of the interview (and its report once scored),
  *                 keeping every error (InterviewDetail.jsx calls it)
  *
- * `live` has no screen of its own yet: the interview session on the socket
- * (SHARED PROTOCOL v0.14) is not built. Until it is, a live interview shows
- * the planned screen, whose "End and score" also ends a live one.
+ * `live`: the session runs on the socket (SHARED PROTOCOL v0.14). In the
+ * tab that started it, InterviewDetail draws the session itself
+ * (SessionScreen.jsx); anywhere else (another tab, a reload: the reload
+ * closed the socket, so the server is ending it) the page shows "live" with
+ * End, and polls until it is scoring.
  */
-
-import { LEVEL_LABEL, TYPE_LABEL } from './interviewContent.js';
 
 const SCREENS = {
   planning: 'planning',
   plan_failed: 'plan_failed',
   planned: 'planned',
-  live: 'planned',
+  live: 'live',
   scoring: 'scoring',
   score_failed: 'score_failed',
   scored: 'scored',
@@ -37,7 +36,7 @@ export function screenFor(state) {
 
 /** The server is working: ask again after INTERVIEW_POLL_MS. */
 export function shouldPoll(state) {
-  return state === 'planning' || state === 'scoring';
+  return state === 'planning' || state === 'scoring' || state === 'live';
 }
 
 /**
@@ -61,29 +60,14 @@ export function stepFor(screen) {
 }
 
 /**
- * The planned screen. `short`: fewer questions than asked for; then the
- * server's `notice` ("only 9 questions could be grounded") says so, and the
- * page shows it before anything else.
+ * The planned screen: how many questions, how many were asked for, and the
+ * server's `notice` when it grounded fewer ("only 9 questions could be
+ * grounded"), shown first. Never the questions: they wait for the session.
  */
 export function plannedView(interview) {
-  const titles = Object.fromEntries(interview.lectures.map((l) => [l.lecture_id, l.title]));
-  const multi = interview.mode === 'multi';
-  const questions = interview.questions.map((q) => ({
-    key: q.index,
-    no: String(q.index + 1).padStart(2, '0'),
-    text: q.text,
-    tags: [TYPE_LABEL[q.type] ?? q.type, LEVEL_LABEL[q.difficulty] ?? q.difficulty],
-    // Where the question comes from: the concept, and the lecture in multi mode.
-    sources: q.sources.map((s) => (multi ? `${titles[s.lecture_id] ?? 'A lecture'} · ${s.concept}` : s.concept)),
-  }));
+  const count = interview.questions.length;
   const asked = interview.settings.question_count;
-  return {
-    count: questions.length,
-    asked,
-    short: questions.length < asked,
-    notice: interview.notice,
-    questions,
-  };
+  return { count, asked, short: count < asked, notice: interview.notice };
 }
 
 /**

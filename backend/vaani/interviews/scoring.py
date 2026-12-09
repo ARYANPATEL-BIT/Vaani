@@ -49,6 +49,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from vaani.config import InterviewSettings
+from vaani.interviews.scoring_schema import SCORING
 from vaani.lectures.model import ModelCaller
 from vaani.lectures.prompts import Strict, list_schema
 from vaani.providers.base import Message
@@ -211,10 +212,10 @@ async def score(
     if not answered:
         return {}, Counter()
     shown = {q["index"]: lines_for(q, lines) for q in answered}
-    # TODO(pre-demo fix): once dev's json_schema argument is merged in, pass
-    # json_schema=<the schema of ScoringReply's answers> here (Gemini JSON mode).
+    # JSON mode (Gemini): the reply is constrained to SCORING's shape; code
+    # below still checks every entry (scoring_schema.py).
     reply = await caller.ask(
-        messages(answered, answers, language, shown), ScoringReply, cancel
+        messages(answered, answers, language, shown), ScoringReply, cancel, SCORING
     )
     return check(reply.answers, answered, answers, shown, cfg.improve_max_lines)
 

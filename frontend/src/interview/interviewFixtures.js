@@ -1,12 +1,11 @@
 /**
  * interviewFixtures.js -- test data for the interview page's node tests,
  * built from the examples in docs/contracts.md section 7 (the interview in
- * 7.2, the report in 7.3) and filled out so every case appears once:
- * covered / partly / missed key points, a hint that capped the score, a
- * hint that did not, a cross-lecture question, skipped, did not know, an
- * answer the scorer could not use, not answered and not asked.
- * Real interviews cannot have answers yet (the live session is not built),
- * so these are the only reports with answers the tests see.
+ * 7.2, the report version 2 in 7.3) and filled out so every case appears
+ * once: covered / partly / missed key points; a hint that capped the score
+ * and one that did not; a high score made "partly correct" by a wrong
+ * statement; a cross-lecture question; skipped; an answer the scorer could
+ * not use; not answered; not asked.
  */
 
 const L1 = { lecture_id: 'lec-newton', title: "Newton's laws" };
@@ -16,86 +15,91 @@ const src = (l, topic, concept) => ({ ...l, topic_idx: 0, topic, concept_idx: 0,
 const kp = (text, result, l, ids, quotes = []) => ({
   text, result, quotes, cites: [{ lecture_id: l.lecture_id, title: l.title, segment_ids: ids }],
 });
+const cite = (l, segmentId, startMs) => ({ lecture_id: l.lecture_id, title: l.title, segment_id: segmentId, start_ms: startMs });
 const q = (index, fields) => ({
-  index, type: 'conceptual', difficulty: 'easy', follow_up: null, hint_used: false, repeats: 0,
-  answer: null, capped_by_hint: false, counted: true, ...fields,
+  index, type: 'conceptual', difficulty: 'easy', hint_used: false, repeats: 0, answer: null,
+  capped_by_hint: false, counted: true, wrong: [], improve: [], ...fields,
 });
+const WRONG = {
+  quote: 'static friction is always the same',
+  why: 'Static friction grows with the push, up to a maximum.',
+  correct: 'Static friction matches the push until it reaches its limit.',
+  cites: [cite(L2, 42, 125000)],
+};
 
 export const MULTI_REPORT = {
-  version: 1, interview_id: 'iv-1', mode: 'multi', input: 'text',
+  version: 2, interview_id: 'iv-1', mode: 'multi', input: 'text',
   settings: { question_count: 10, difficulty: 'mixed', answer_language: 'hinglish' },
   end_reason: 'student_ended',
   lectures: [L1, L2],
   summary: {
-    overall_pct: 62.5, counted: 8, total: 10,
-    answered: 6, skipped: 1, dont_know: 1, not_answered: 1, not_asked: 1, unscored: 0, hints_used: 2,
-    per_lecture: [
-      { ...L1, questions: 5, score_pct: 70.0 },
-      { ...L2, questions: 4, score_pct: 50.0 },
-    ],
-    strongest: [{ concept: 'Inertia', title: L1.title, topic: "Newton's first law", score_pct: 100.0 }],
-    weakest: [{ concept: 'Static friction', title: L2.title, topic: 'Kinds of friction', score_pct: 25.0 }],
-    revise_next: [
-      { concept: 'Static friction', lecture_id: L2.lecture_id, title: L2.title, topic: 'Kinds of friction', score_pct: 25.0, segment_ids: [41, 42] },
-      { concept: 'Normal force', lecture_id: L2.lecture_id, title: L2.title, topic: 'Kinds of friction', score_pct: 0.0, segment_ids: [] },
+    overall_pct: 62.5, counted: 6, total: 8,
+    answered: 5, skipped: 1, not_answered: 1, not_asked: 1, unscored: 1, hints_used: 2,
+    per_lecture: [{ ...L1, questions: 4, score_pct: 70.0 }, { ...L2, questions: 3, score_pct: 50.0 }],
+    strong: [{ concept: 'Inertia', lecture_id: L1.lecture_id, title: L1.title, topic: "Newton's first law", score_pct: 100.0 }],
+    weak: [{ concept: 'Static friction', lecture_id: L2.lecture_id, title: L2.title, topic: 'Kinds of friction', score_pct: 25.0 }],
+    missing: [{ concept: 'Static friction', lecture_id: L2.lecture_id, title: L2.title, topic: 'Kinds of friction', score_pct: 25.0,
+      key_points: ['The normal force'] }],
+    wrong: [{ question: 2, ...WRONG }],
+    focus_next: [
+      { concept: 'Static friction', lecture_id: L2.lecture_id, title: L2.title, topic: 'Kinds of friction', score_pct: 25.0,
+        key_points: ['The normal force'], lines: [{ segment_id: 43, start_ms: 130000 }, { segment_id: 44, start_ms: 135500 }] },
+      { concept: 'F = ma', lecture_id: L1.lecture_id, title: L1.title, topic: "Newton's second law", score_pct: 0.0,
+        key_points: ['Force equals mass times acceleration'], lines: [] },
     ],
   },
   questions: [
     q(0, {
       text: 'A bus brakes suddenly. Why do standing passengers lurch forward?', type: 'scenario',
-      sources: [src(L1, "Newton's first law", 'Inertia')],
-      status: 'answered', answer: 'Their bodies keep moving because of inertia.',
+      sources: [src(L1, "Newton's first law", 'Inertia')], status: 'answered',
+      answer: 'Their bodies keep moving because of inertia.', verdict: 'correct',
       key_points: [kp('A body keeps its state of motion unless a force acts', 'covered', L1, [12, 13], ['keep moving'])],
-      score: 1, score_pct: 100.0,
+      improve: ['Clear and complete.'], score: 1, score_pct: 100.0,
     }),
     q(1, {
       text: 'Why does a block on a ramp start sliding only past some angle?', type: 'mechanism', difficulty: 'medium',
       sources: [src(L1, "Newton's second law", 'Net force'), src(L2, 'Kinds of friction', 'Static friction')],
-      status: 'answered', answer: 'Gravity along the ramp beats the friction.', hint_used: true,
-      follow_up: { question: 'Which friction is that?', answer: 'Static friction, until it slips.' },
-      key_points: [
-        kp('Gravity has a component along the slope', 'covered', L1, [20]),
-        kp('Static friction has a maximum', 'covered', L2, [41]),
-      ],
+      status: 'answered', answer: 'Gravity along the ramp beats the friction.', hint_used: true, verdict: 'correct',
+      key_points: [kp('Gravity has a component along the slope', 'covered', L1, [20]), kp('Static friction has a maximum', 'covered', L2, [41])],
       score: 0.5, score_pct: 50.0, capped_by_hint: true,
     }),
     q(2, {
       text: 'What decides how large static friction can get?', difficulty: 'medium',
-      sources: [src(L2, 'Kinds of friction', 'Static friction')],
-      status: 'answered', answer: 'How rough the surfaces are.', hint_used: true,
-      key_points: [
-        kp('The coefficient of static friction', 'partly', L2, [42], ['how rough']),
-        kp('The normal force', 'missed', L2, [43]),
-      ],
+      sources: [src(L2, 'Kinds of friction', 'Static friction')], status: 'answered', hint_used: true,
+      answer: 'How rough the surfaces are; static friction is always the same.', verdict: 'incorrect',
+      key_points: [kp('The coefficient of static friction', 'partly', L2, [42], ['how rough']), kp('The normal force', 'missed', L2, [43])],
+      wrong: [WRONG], improve: ['Name both factors: the surfaces and how hard they press together.'],
       score: 0.25, score_pct: 25.0,
     }),
     q(3, {
-      text: 'State the second law in words.', sources: [src(L1, "Newton's second law", 'F = ma')],
-      status: 'skipped', key_points: [kp('Force equals mass times acceleration', 'missed', L1, [22])], score: 0, score_pct: 0.0,
+      text: 'State the second law in words.', sources: [src(L1, "Newton's second law", 'F = ma')], status: 'skipped',
+      verdict: 'not answered', key_points: [kp('Force equals mass times acceleration', 'missed', L1, [22])], score: 0, score_pct: 0.0,
     }),
     q(4, {
-      text: 'What is the normal force?', sources: [src(L2, 'Kinds of friction', 'Normal force')],
-      status: 'dont_know', answer: 'I do not know.', key_points: [kp('The push of a surface, perpendicular to it', 'missed', L2, [44])],
-      score: 0, score_pct: 0.0,
+      text: 'What is inertia?', sources: [src(L1, "Newton's first law", 'Inertia')], status: 'answered',
+      answer: 'Resisting change of motion; heavier things have less of it.', verdict: 'partly correct',
+      key_points: [kp('Resistance to a change in motion', 'covered', L1, [14], ['Resisting change of motion'])],
+      wrong: [{ quote: 'heavier things have less of it', why: 'More mass means more inertia.', correct: 'A heavier object has more inertia.', cites: [] }],
+      score: 1, score_pct: 100.0,
     }),
     q(5, {
       text: 'Give an example of the third law.', sources: [src(L1, "Newton's third law", 'Action and reaction')],
-      status: 'answered', answer: 'Hmm.', counted: false, score: null, score_pct: null,
+      status: 'answered', answer: 'Hmm.', counted: false, verdict: null, score: null, score_pct: null,
       key_points: [kp('Two bodies push on each other equally', null, L1, [30])],
     }),
     q(6, {
       text: 'Why do we wear shoes with grip?', sources: [src(L2, 'Uses of friction', 'Grip')],
-      status: 'not_answered', counted: false, score: null, score_pct: null,
+      status: 'not_answered', verdict: 'not answered', counted: false, score: null, score_pct: null,
       key_points: [kp('More friction stops slipping', null, L2, [50])],
     }),
     q(7, {
       text: 'What is momentum?', sources: [src(L1, 'Momentum', 'Momentum')],
-      status: 'not_asked', counted: false, score: null, score_pct: null,
+      status: 'not_asked', verdict: 'not answered', counted: false, score: null, score_pct: null,
       key_points: [kp('Mass times velocity', null, L1, [33])],
     }),
   ],
   scoring: { llm_calls: 1, corrections: { 'quote not found -> missed': 1 } },
-  plan: { requested: 10, target: 10, kept: 9, notice: 'only 9 questions could be grounded', llm_calls: 1 },
+  plan: { requested: 10, target: 10, kept: 8, notice: 'only 8 questions could be grounded', llm_calls: 1 },
 };
 
 /** The same, in single mode: one lecture, and nothing counted at all. */
@@ -105,9 +109,9 @@ export const EMPTY_SINGLE_REPORT = {
   lectures: [L1],
   summary: {
     ...MULTI_REPORT.summary,
-    overall_pct: null, counted: 0, total: 5, answered: 0, skipped: 0, dont_know: 0,
+    overall_pct: null, counted: 0, total: 5, answered: 0, skipped: 0,
     not_answered: 0, not_asked: 5, unscored: 0, hints_used: 0,
-    per_lecture: [{ ...L1, questions: 5, score_pct: null }], strongest: [], weakest: [], revise_next: [],
+    per_lecture: [{ ...L1, questions: 5, score_pct: null }], strong: [], weak: [], missing: [], wrong: [], focus_next: [],
   },
   questions: [MULTI_REPORT.questions[7]],
   scoring: { llm_calls: 0, corrections: {} },

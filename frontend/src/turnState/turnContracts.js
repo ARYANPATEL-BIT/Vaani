@@ -173,13 +173,21 @@ export const REPLY_LANGUAGES = ['any', 'en', 'hi'];
  * The session.start message. A plain function, outside the hook, so a plain
  * Node test can check exactly what the browser sends.
  *
+ * `interviewId` (protocol v0.14, the mock interview): sent as interview_id
+ * only when given, so a talk session's message is exactly what it was.
+ *
  * @param {{ persona: string, mode: 'vad'|'ptt', replyLanguage: string,
- *           audio: { sample_rate: number, channels: number, frame_ms: number } }} fields
+ *           audio: { sample_rate: number, channels: number, frame_ms: number },
+ *           interviewId?: string|null }} fields
  * @returns {object} the JSON payload, not yet stringified.
  */
-export function buildSessionStart({ persona, mode, replyLanguage, audio }) {
-  return { type: 'session.start', persona, mode, reply_language: replyLanguage, audio };
+export function buildSessionStart({ persona, mode, replyLanguage, audio, interviewId = null }) {
+  const start = { type: 'session.start', persona, mode, reply_language: replyLanguage, audio };
+  return interviewId ? { ...start, interview_id: interviewId } : start;
 }
+
+/** One of the interview's buttons (protocol v0.14, section 2.11). */
+export const INTERVIEW_COMMAND_TYPE = 'interview.command';
 
 /**
  * The reply language the SERVER confirmed in session.started. The server's

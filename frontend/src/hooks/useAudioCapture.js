@@ -26,6 +26,10 @@
  *     session with no mic: no permission prompt, no frames (a typed message
  *     sent with no session open, StudioPage.jsx openTextSession). The mic
  *     graph itself is built and taken apart in micGraph.js.
+ * 15. Mock interview (docs/contracts.md section 2.11, v0.14): startCapture's
+ *     last argument, interviewId, goes into session.start as interview_id;
+ *     sendCommand() sends one of the interview's buttons. Talk passes no id
+ *     and never calls sendCommand, so its messages are unchanged.
  */
 
 import { useState, useRef, useCallback, useEffect } from 'react';
@@ -42,6 +46,7 @@ import {
   buildSessionStart,
   confirmedReplyLanguage,
   formatServerError,
+  INTERVIEW_COMMAND_TYPE,
   USER_TEXT_TYPE,
 } from '../turnState/turnContracts.js';
 import { createTurnFilter } from '../turnState/turnFilter.js';
@@ -180,7 +185,7 @@ export function useAudioCapture() {
    * @param {boolean} [withMic=true] - false: open the session with no mic. No
    *   permission prompt and no frames; typed messages still work.
    */
-  const startCapture = useCallback(async (onBinaryMessage, onFlushCommand, persona = 'default', onServerMessage, mode = 'vad', replyLanguage = 'any', withMic = true) => {
+  const startCapture = useCallback(async (onBinaryMessage, onFlushCommand, persona = 'default', onServerMessage, mode = 'vad', replyLanguage = 'any', withMic = true, interviewId = null) => {
     if (isCapturing) {
       return;
     }
@@ -251,6 +256,7 @@ export function useAudioCapture() {
               mode,
               replyLanguage,
               audio: { sample_rate: AUDIO_SAMPLE_RATE, channels: 1, frame_ms: AUDIO_FRAME_MS },
+              interviewId,
             }),
           ),
         );
@@ -491,6 +497,19 @@ export function useAudioCapture() {
     return true;
   }, []);
 
+  /**
+   * One of the mock interview's buttons (next, redo, repeat, hint, skip,
+   * end) as interview.command. @returns {boolean} false if no session is open.
+   */
+  const sendCommand = useCallback((command) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN || !isSessionReadyRef.current) {
+      return false;
+    }
+    socket.send(JSON.stringify({ type: INTERVIEW_COMMAND_TYPE, command }));
+    return true;
+  }, []);
+
   /** Stop pressed: ptt.end follows once the worklet's last frame is sent. */
   const pttStop = useCallback(() => {
     if (pressRef.current) {
@@ -539,5 +558,6 @@ export function useAudioCapture() {
     pttStop,
     readMicLevel,
     sendUserText,
+    sendCommand,
   };
 }

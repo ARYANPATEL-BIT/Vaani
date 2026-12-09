@@ -375,7 +375,9 @@ then gets a scored report (feat/mock-interview). Routes: [`docs/contracts.md` se
 7](../contracts.md) and the session §2.11. Settings: `[interview]` and `[interview.lines]` in
 `config.toml`. Per-PR documents: `backend-learning/40-mock-interview-planner-scoring.md`
 (planning, storage, API, first scoring), `41-interviewer-mode.md` (the session, one question
-at a time) and `42-interview-evaluation.md` (scoring and the report, version 2).
+at a time) and `42-interview-evaluation.md` (scoring and the report, version 2); the page:
+`frontend-learning/36-interview-setup.md`, `37-interview-results.md` and
+`38-interview-screens.md` (the session screens and report v2 on the page).
 
 1. **What may be asked.** `vaani/interviews/sources.py` reads each lecture's stored Observe
    report. A lecture is selectable only with stored interview questions (LECTURE API v0.8+);
@@ -406,8 +408,11 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2).
    version, cited lines) and 1-2 lines on how to improve. Code checks everything: quotes must
    be in the student's own words (a point with none becomes missed, a wrong statement with
    none is dropped), cites must be that question's own lines (others dropped), every
-   correction counted. The schema is in the prompt text; Gemini's JSON mode comes with a
-   separate provider fix from dev (a TODO marks the spot). `interviews/report.py` computes
+   correction counted. The schema is in the prompt text, and the request asks Gemini for
+   JSON mode with a hand-written copy of it (`interviews/scoring_schema.py`, no `$ref`; a
+   drift test, `tests/test_scoring_schema.py`, keeps the two in step). The job's database
+   reads are inside its `try`, so a failed read also ends in `score_failed`, which "Score
+   again" retries. `interviews/report.py` computes
    every number and verdict (covered 1, partly 0.5, missed 0; hint cap 0.5; correct /
    partly correct / incorrect / not answered from the score and the wrong statements), per
    lecture and per concept, strong and weak, missing, wrong, and focus next (the key points to
@@ -435,28 +440,43 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2).
    `app.state.live_interviews`, one dict in the single worker process), disconnect,
    asr_cap; each is scored. No TurnLog rows.
 6. **Budget.** Gemini: two requests per interview (one plan, one scoring), at most three
-   each with `ModelCaller`'s retries; none for scoring when nothing was answered. Scoring for
-   15 questions is estimated (not measured) at ~11k input and ~5k output tokens, one request.
+   each with `ModelCaller`'s retries, plus the overload waits (a 503 or 429 is tried again
+   after 10 s, then 30 s); none for scoring when nothing was answered. Scoring for 15
+   questions is estimated (not measured) at ~11k input and ~5k output tokens, one request.
    Groq: no model request during an interview; speech to text one request per press for
-   English answers, two for Hindi or Hinglish (the language pick), 0 typed.
-5. **Budget.** Two analysis-model requests per interview (one plan, one scoring), at most
-   three each with `ModelCaller`'s retries; none for scoring when nothing was answered.
-6. **The page (`/interview`, feat/interview-frontend).** `frontend/src/interview/`, one
-   route whose query string picks the screen (`InterviewPage.jsx`, lazy-loaded):
+   English answers, two for Hindi or Hinglish (the language pick), 0 typed; with local
+   faster-whisper, none at all. One real typed run: 1 plan + 1 scoring
+   (`docs/findings/interview/run_20261209-125343.txt`).
+7. **The page (`/interview`).** `frontend/src/interview/`, one route whose query string
+   picks the screen (`InterviewPage.jsx`, lazy-loaded), linked from the rail, the phone bar
+   and the sidebar, between Observe and History:
    - Setup: `PickList.jsx` and `SettingsForm.jsx`, with the rules in `setup.js`. A lecture
      that is not selectable is greyed out with the server's reason; 8 lectures at most;
-     5 to 15 questions.
+     5 to 15 questions; difficulty; answer language; voice (push to talk) or typing.
    - One interview: `InterviewDetail.jsx` polls `GET /api/interviews/{id}` every 2 s while
-     `planning` or `scoring` and the tab is visible (a failed request tries again), and
-     draws the state (`interviewState.js`). The planned
-     screen shows the count, the server's `notice` first, the questions as a preview, and
-     "End and score".
-   - Results: `resultsView.js` turns report v1 into what `ResultsScreen.jsx` draws,
-     including the print view for the PDF. Links open the Observe report at the line
-     (`/observe?id=...&seg=<segment id>`, `lecture/transcriptPref.js` `openingReport`).
-   - History has an Interviews tab (no delete: the API has none).
-   - The live screen waits for v0.14.
-   Per-PR documents: `frontend-learning/36-interview-setup.md`, `37-interview-results.md`.
+     `planning`, `live` or `scoring` and the tab is visible (a failed request tries again),
+     and draws the state (`interviewState.js`). Planned: the count, the server's `notice`
+     first, Start, and "End and score"; never the questions.
+   - The session (`SessionScreen.jsx`, `useInterviewSession.js`, `sessionState.js`):
+     Start opens the shared socket through `hooks/useAudioCapture.js` with `interview_id`
+     (talk's messages are unchanged), the interviewer's speech plays through
+     `usePlaybackQueue`; `sessionState.reduce` turns every socket message and local action
+     into one phase (connecting, speaking, ready, recording, transcribing, waiting, ended,
+     dropped), and `buttonsFor` says what may be pressed. "Question 3 of 9", replay, a big
+     hold-to-talk button (`HoldToTalk.jsx`: mouse, touch; the space bar in voice mode, never
+     from a text field) or a text box, "your answer so far", Redo, Hint, Skip, Next
+     ("Finish" on the last), End (asked first). A refused piece or button (`BAD_MESSAGE`)
+     returns to ready. A dropped socket says so and offers the results. In a tab that did not
+     start it, `live` shows "In progress" with End.
+   - Scoring: polled; `score_failed` shows the server's reason and "Score again".
+   - Results (report v2): `resultsView.js` turns it into what `ResultsScreen.jsx`,
+     `ResultsSummary.jsx` (strong, weak, focus next with links to the lecture lines, what was
+     missing, what was wrong with corrections) and `ResultsQuestions.jsx` (a card per
+     question: verdict, answer, key points marked, wrong statements, how to improve, the
+     outline collapsed) draw; the print view (`InterviewPrint.jsx`) never prints error text.
+     Links open the Observe report at the line (`/observe?id=...&seg=<segment id>`). An old
+     v1 report shows the server's "outdated" message.
+   - History has an Interviews tab that opens the results (no delete: the API has none).
 
 ## d5. Text input (protocol v0.13)
 

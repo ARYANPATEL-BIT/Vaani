@@ -3,9 +3,12 @@
  * 7.1; the mapping is screenFor in interviewState.js):
  *   planning      "Planning", asking again every INTERVIEW_POLL_MS
  *   plan_failed   the server's error, and "New interview"
- *   planned       how many questions, the notice, the questions as a
- *                 preview, "End and score" (PlannedScreen.jsx)
- *   live          the same for now (the live session is not built)
+ *   planned       how many questions, the notice, Start and "End and
+ *                 score" (PlannedScreen.jsx)
+ *   (started)     after Start, in THIS tab: the live session
+ *                 (SessionScreen.jsx); polling pauses meanwhile
+ *   live          started elsewhere, or its socket closed: "In progress",
+ *                 asking again every INTERVIEW_POLL_MS until it is scoring
  *   scoring       "Scoring", asking again every INTERVIEW_POLL_MS
  *   score_failed  the server's error, and "Score again"
  *   scored        the report (GET .../report) -> ResultsScreen.jsx
@@ -23,8 +26,9 @@ import { INTERVIEW_POLL_MS } from '../config.js';
 import LectureHeader from '../lecture/LectureHeader.jsx';
 import PlannedScreen from './PlannedScreen.jsx';
 import ResultsScreen from './ResultsScreen.jsx';
+import SessionScreen from './SessionScreen.jsx';
 import StatusScreen from './StatusScreen.jsx';
-import { getInterview, getReport, scoreAgain } from './interviewApi.js';
+import { endInterview, getInterview, getReport, scoreAgain } from './interviewApi.js';
 import { HEADER, LAMP, STEPS, TEXT } from './interviewContent.js';
 import { fetchInterview, pollAgain, screenFor, shouldPoll } from './interviewState.js';
 // Here, not only in InterviewPage.jsx: /history opens this screen on its own.
@@ -35,6 +39,7 @@ export default function InterviewDetail({ id, onNew }) {
   const [report, setReport] = useState(null);
   const [error, setError] = useState(null);
   const [retrying, setRetrying] = useState(false); // POST .../score is on its way
+  const [started, setStarted] = useState(false); // the session runs in this tab
   const state = interview?.state;
 
   // One load (fetchInterview, interviewState.js). Returns the state the
@@ -70,13 +75,29 @@ export default function InterviewDetail({ id, onNew }) {
     }
     document.addEventListener('visibilitychange', onVisible);
     if (state === undefined) tick();
-    else if (shouldPoll(state)) timer = setTimeout(tick, INTERVIEW_POLL_MS);
+    // While the session runs here, the socket says everything: no polling.
+    else if (shouldPoll(state) && !started) timer = setTimeout(tick, INTERVIEW_POLL_MS);
     return () => {
       stop = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [load, state]);
+  }, [load, state, started]);
+
+  // The session is over (ended, or dropped and "See your results"): back to
+  // the server's view of the interview, which is scoring by now.
+  const sessionOver = useCallback(async () => {
+    setStarted(false);
+    await load();
+  }, [load]);
+
+  async function endHere() {
+    setRetrying(true); // the same "a request is on its way" guard as retry
+    const res = await endInterview(id);
+    if (res.error) setError(res.error);
+    else await load();
+    setRetrying(false);
+  }
 
   async function retry() {
     // Disabled at once, so a double click sends ONE request.
@@ -99,6 +120,9 @@ export default function InterviewDetail({ id, onNew }) {
   }
 
   const pollS = INTERVIEW_POLL_MS / 1000;
+  if (started && (state === 'planned' || state === 'live')) {
+    return <SessionScreen interview={interview} onEnded={sessionOver} />;
+  }
   switch (screenFor(state)) {
     case 'planning':
       return <StatusScreen screen="planning" lamp={LAMP.planning} title={TEXT.planning.title}
@@ -110,7 +134,15 @@ export default function InterviewDetail({ id, onNew }) {
         </StatusScreen>
       );
     case 'planned':
-      return <PlannedScreen interview={interview} onEnded={load} loadError={error} />;
+      return <PlannedScreen interview={interview} onStart={() => setStarted(true)} onEnded={load} loadError={error} />;
+    case 'live':
+      return (
+        <StatusScreen screen="live" lamp={LAMP.live} title={TEXT.live.title}
+          line={TEXT.live.line} meta={TEXT.planning.poll(pollS)} error={error}>
+          {/* POST .../end stops a live session from anywhere (contracts.md 7.2). */}
+          <button type="button" className="tk-mono tk-ghost lc-btn" disabled={retrying} onClick={endHere}>{TEXT.planned.end}</button>
+        </StatusScreen>
+      );
     case 'scoring':
       return <StatusScreen screen="scoring" lamp={LAMP.scoring} title={TEXT.scoring.title}
         line={TEXT.scoring.line} meta={TEXT.planning.poll(pollS)} error={error} />;

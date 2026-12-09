@@ -1,0 +1,52 @@
+Mock interview: browser check (feat/mock-interview, 2026-12-09)
+
+Script: frontend/scripts/interview-check.mjs (Playwright 1.64.1 from an npx cache,
+headless Chromium; not a project dependency). Backend: backend/scripts/interview_server.py
+on :8766 with a NEW temporary database holding only the synthetic lecture (Newton,
+rebuilt lines: backend/tests/fixtures/synthetic_lecture_lines.json), sign-in off, local
+faster-whisper (CPU), Piper on, Groq caps 0, a hard cap on Gemini requests. Vite on :5174.
+Screenshots in this folder: synthetic lecture only.
+
+Attempts (Gemini requests in brackets):
+  1. stopped at "planned": the check matched "5 questions planned" case-sensitively, the
+     page shows it upper-cased by CSS (check fixed) [1]
+  2. stopped in the typed session: a typed piece sent within the server's 1 s minimum gap
+     was refused (BAD_MESSAGE) and the page waited for ever in "Adding your words". An APP
+     bug, fixed in frontend/src/interview/sessionState.js (a refusal returns to ready);
+     test: sessionState.test.js "a refused piece (BAD_MESSAGE, no turn follows)". The check
+     now waits 1.1 s between typed pieces, as interview_run.py does. [1]
+  3. 25 ok, 2 failed [4: 2 plans, the typed scoring twice (an HTTP 503 "high demand",
+     tried again after the 10 s overload wait), then the cap]:
+       - "Not scored" was in the check's list of error words; it is a real report label
+         (check fixed)
+       - the voice interview's scoring was refused by the cap of 4: score_failed
+  4. --reuse of attempt 3's database, cap 2: opened the voice interview at 390 px dark,
+     pressed "Score again" (the app's retry), results checked: 6 ok, 0 failed [1]
+  5. --reuse, cap 0: the typed interview's PDF with the fixed error-word list, and the
+     phone results after a CSS fix (a long source chip ran past the card on a phone; now
+     wraps), with a no-sideways-scroll check: 8 ok, 0 failed [0]
+Gemini for the browser check: 7. Groq: 0 (local Whisper; typed answers send no audio).
+
+What passed (attempts 3 to 5):
+  a. desktop 1280 px, light, TYPED: pick (Newton (synthetic)), settings, planned shows
+     the count (attempt 3: "only 3 questions could be grounded", shown first) and Start,
+     no question list; the session: next off while a piece is added, each piece in "your
+     answer so far", hint, skip, redo clears the answer, "Finish" on the last; results:
+     score, strong, weak, focus next, what was missing, what was wrong, question cards,
+     the outline collapsed then opened; Markdown: 200, attachment; PDF (page.pdf, read
+     with pdftotext, 4 pages, 2628 characters): the report's sections, no error text;
+     history's Interviews tab opens the results; rail and sidebar show the interview
+     link; no console errors.
+  b. 390 px, dark, VOICE (fake microphone: backend/tests/fixtures/speech_16k_mono.wav):
+     5 answers, mouse and space bar in turn: each shows the recording state, next is off
+     while recording and transcribing, each transcript (about 0.7 s of Whisper decode a
+     press, server log) lands in "your answer so far"; results after "Score again";
+     the phone bar shows the interview link; no console errors; no sideways scroll.
+
+Screenshots: interview-pick-desktop-light.png, interview-settings-desktop-light.png,
+interview-planned-desktop-light.png, interview-session-desktop-light.png,
+interview-results-desktop-light.png, interview-history-desktop-light.png,
+interview-pick-phone-dark.png, interview-settings-phone-dark.png,
+interview-planned-phone-dark.png, interview-recording-phone-dark.png,
+interview-scoring-phone-dark.png, interview-score-failed-phone-dark.png,
+interview-results-phone-dark.png.
