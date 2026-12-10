@@ -552,7 +552,8 @@ class InterviewLines(BaseModel):
     stored question or hint. A missing line stops the server at startup,
     not mid-interview."""
 
-    greeting: str
+    greeting: str  # a voice (click-to-talk) interview
+    greeting_typed: str  # a typed interview: names no button
     hint_none: str
     closing_completed: str
     closing_student: str

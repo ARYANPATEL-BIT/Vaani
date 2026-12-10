@@ -517,6 +517,15 @@ export function useAudioCapture() {
     }
   }, []);
 
+  /** The mock interview's auto-split of a long answer (interview/
+   *  talkControl.js): ptt.end and ptt.start back to back, no frame lost
+   *  (pttPress.js, SPLIT). Talk mode never calls it. */
+  const pttSplit = useCallback(() => {
+    if (pressRef.current) {
+      pressRef.current.split();
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       stopCapture();
@@ -556,6 +565,7 @@ export function useAudioCapture() {
     pressState,
     pttStart,
     pttStop,
+    pttSplit,
     readMicLevel,
     sendUserText,
     sendCommand,

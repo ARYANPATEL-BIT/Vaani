@@ -14,9 +14,13 @@
  *   speaking      the interviewer is talking (turn.state thinking/speaking
  *                 of an agent turn); a press or typed piece cuts it
  *   ready         idle: the student may answer or press a button
- *   recording     push-to-talk is held (local: the button is down)
- *   transcribing  a piece was released or sent; waiting for interview.answer
- *                 and idle
+ *   recording     click-to-talk is on (local: the press is open). It ignores
+ *                 the server's turn states: an auto-split (talkControl.js)
+ *                 makes the server end one piece and open the next
+ *                 (thinking, cancelling, listening) while the student is
+ *                 still talking, and the page must stay "recording"
+ *   transcribing  a piece was sent ("Sending..."); waiting for
+ *                 interview.answer and idle
  *   waiting       a button was sent; waiting for its turn to finish
  *   judging       interview.judging: "next" is being judged (follow-up
  *                 questions on). Only End may be pressed: anything else
@@ -27,8 +31,8 @@
  *   ended         interview.ended: scoring has started on the server
  *   dropped       the socket closed before the end
  * A piece's turn also goes thinking on the server: while the phase is
- * recording or transcribing that thinking is the transcription, not the
- * interviewer, so it stays transcribing.
+ * transcribing that thinking is the transcription, not the interviewer, so
+ * it stays transcribing.
  *
  * FOLLOW-UPS. interview.follow_up keeps the question open with one more
  * question under it: the answer so far moves to `firstAnswer` (shown
@@ -38,7 +42,7 @@
 
 export const PHASES = ['connecting', 'speaking', 'ready', 'recording', 'transcribing', 'waiting', 'judging', 'ended', 'dropped'];
 
-/** A new session. `input`: 'voice' (push to talk) or 'text' (typed). */
+/** A new session. `input`: 'voice' (click to talk) or 'text' (typed). */
 export function initialSession(input) {
   return {
     input,
@@ -56,7 +60,6 @@ export function initialSession(input) {
   };
 }
 
-const STUDENT = new Set(['recording', 'transcribing']);
 const OVER = new Set(['ended', 'dropped']);
 
 // The judge has answered: the interviewer now speaks the follow-up or the
@@ -94,15 +97,15 @@ function onServer(state, msg) {
       return { ...state, note, phase: refused ? 'ready' : state.phase };
     }
     case 'turn.state': {
-      if (OVER.has(state.phase)) return state;
+      if (OVER.has(state.phase) || state.phase === 'recording') return state;
       if (msg.state === 'idle') return { ...state, phase: 'ready' };
       // "Okay." is spoken while judging: still judging. A cut (cancelling)
       // falls through to the interviewer's own turn below.
       if (state.phase === 'judging' && msg.state !== 'cancelling') return state;
-      if (STUDENT.has(state.phase)) {
+      if (state.phase === 'transcribing') {
         // The student's own piece: listening (the press or text arrived),
         // cancelling (it cut the interviewer), then thinking (transcribing).
-        return msg.state === 'thinking' ? { ...state, phase: 'transcribing' } : state;
+        return state;
       }
       if (msg.state === 'listening') return { ...state, phase: 'transcribing', note: null };
       // A button's turn starting: stay "waiting" until it speaks or ends.
@@ -153,12 +156,13 @@ export const isLast = (state) => state.total !== null && state.index === state.t
 /**
  * What may be pressed now. The rules (contracts.md 2.11): nothing while
  * connecting, waiting for a button, or after the end; only end while
- * judging (open is false then); next, skip, hint and
- * replay never while a piece is recorded or transcribed (its words would
- * be lost or land on the next question); talking or typing also cuts the
- * interviewer's speech, so both work while it speaks; end works whenever
- * the session is open; redo needs an answer to clear; a second hint is
- * pointless.
+ * judging (open is false then); skip, hint, redo and replay never while a
+ * piece is recorded or transcribed (its words would be lost or land on the
+ * next question); next (finish) and end DO work while recording: the
+ * recording is sent first and the button waits until its words are added
+ * (talkControl.js); talking or typing also cuts the interviewer's speech, so
+ * both work while it speaks; redo needs an answer to clear; a second hint
+ * is pointless.
  */
 export function buttonsFor(state) {
   const open = state.phase === 'ready' || state.phase === 'speaking';
@@ -166,7 +170,7 @@ export function buttonsFor(state) {
   return {
     talk: state.input === 'voice' && (open || state.phase === 'recording'),
     type: state.input === 'text' && open,
-    next: open && state.index !== null,
+    next: (open || state.phase === 'recording') && state.index !== null,
     nextLabel: isLast(state) ? 'Finish' : 'Next',
     skip: open && state.index !== null,
     hint: open && state.index !== null && state.hint === null,
@@ -180,22 +184,19 @@ export function buttonsFor(state) {
 const TYPING = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 /**
- * Should this keydown start push-to-talk? Only the space bar, only in a
- * voice interview, only when talking is allowed now, not a key held down
- * (the browser repeats keydown), and never while focus is in a text field,
- * a <select> or editable text, so typing a space never starts a recording.
- * A focused BUTTON is left alone too: space already presses that button.
- * `key`: { key, code, repeat, target: { tagName, isContentEditable } }.
+ * Should this keydown toggle click-to-talk (start, or send)? Only the space
+ * bar, only in a voice interview, only when the talk button works now, not
+ * a key held down (the browser repeats keydown: one press, one toggle), and
+ * never while focus is in a text field, a <select> or editable text, so
+ * typing a space never starts a recording. A focused BUTTON is left alone
+ * too: space already clicks that button (the talk button included). Key UP
+ * does nothing. `key`: { key, code, repeat, target: { tagName,
+ * isContentEditable } }.
  */
-export function spaceStartsTalk(key, state) {
+export function spaceToggles(key, state) {
   const space = key.code === 'Space' || key.key === ' ';
   if (!space || key.repeat || state.input !== 'voice' || !buttonsFor(state).talk) return false;
   const target = key.target ?? {};
   const tag = String(target.tagName ?? '').toUpperCase();
   return !(TYPING.has(tag) || tag === 'BUTTON' || target.isContentEditable);
-}
-
-/** Should this keyup end push-to-talk? The space bar, while recording. */
-export function spaceStopsTalk(key, state) {
-  return (key.code === 'Space' || key.key === ' ') && state.phase === 'recording';
 }

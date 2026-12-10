@@ -740,7 +740,9 @@ follow_up_max_chars = 200
 # Everything the interviewer says that is not a stored question or hint.
 # English: the interviewer speaks English in v1. {total}: the number of
 # questions.
-greeting = "Hi, I'm your interviewer today. I'll ask you {total} questions on your lectures, one at a time. Hold the talk button while you answer; you can talk several times. Press next when you are done with a question."
+# The greeting, by the interview's input: voice (click to talk) or typed.
+greeting = "Hi, I'm your interviewer today. I'll ask you {total} questions on your lectures, one at a time. Click the talk button to answer, and click it again to send; you can talk several times. Press next when you are done with a question."
+greeting_typed = "Hi, I'm your interviewer today. I'll ask you {total} questions on your lectures, one at a time. Type your answer; you can send it in several pieces, and move on when you are done with a question."
 hint_none = "There is no hint for this one. Think about how the lecture explained it, step by step."
 closing_completed = "That was the last question. Thank you, your report will be ready in a moment."
 closing_student = "Okay, we'll stop here. Thank you, your report will be ready in a moment."

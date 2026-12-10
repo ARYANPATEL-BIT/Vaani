@@ -120,21 +120,22 @@
 /* The one follow-up question, under its question (smaller, set off by a rule). */
 .lc.iv .iv-follow-up { border-left: 3px solid var(--tk-line); padding-left: 14px; }
 .lc.iv .iv-follow-up-text { font-size: clamp(20px, 2.6vw, 28px); line-height: 1.15; margin: 4px 0 0; }
-/* Push to talk: a big round button; red and pulsing while recording.
-   touch-action: none, so holding it on a phone never scrolls the page or
-   opens the text-selection menu (HoldToTalk.jsx). */
-.lc.iv .iv-hold-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; }
-.lc.iv .iv-hold {
+/* Click to talk (TalkToggle.jsx): a big round button; red and pulsing, with
+   a running timer, while recording. */
+.lc.iv .iv-talk-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; }
+.lc.iv .iv-talk {
   width: 168px; height: 168px; border-radius: 50%; border: 2px solid var(--tk-text);
   background: var(--tk-bg); color: var(--tk-text); font-size: 13px; letter-spacing: 0.08em;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
 }
-.lc.iv .iv-hold-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--tk-red); }
-.lc.iv .iv-hold-on { background: var(--tk-red); color: var(--tk-onRed); border-color: var(--tk-red); animation: iv-pulse 1.2s ease-in-out infinite; }
-.lc.iv .iv-hold-on .iv-hold-dot { background: var(--tk-onRed); }
+.lc.iv .iv-talk-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--tk-red); }
+.lc.iv .iv-talk-on { background: var(--tk-red); color: var(--tk-onRed); border-color: var(--tk-red); animation: iv-pulse 1.2s ease-in-out infinite; }
+.lc.iv .iv-talk-on .iv-talk-dot { background: var(--tk-onRed); }
+/* The timer: tabular digits, so 0:09 -> 0:10 does not jiggle the button. */
+.lc.iv .iv-talk-time { font-size: 20px; font-variant-numeric: tabular-nums; }
 @keyframes iv-pulse { 50% { transform: scale(1.04); } }
-@media (prefers-reduced-motion: reduce) { .lc.iv .iv-hold-on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lc.iv .iv-talk-on { animation: none; } }
 .lc.iv .iv-type { display: flex; flex-direction: column; gap: 8px; }
 .lc.iv .iv-type .lc-btn { align-self: flex-start; }
 .lc.iv .iv-so-far { border: 1.5px solid var(--tk-line); border-radius: 14px; padding: 12px 16px; background: var(--tk-wash); }
@@ -172,5 +173,5 @@
   .lc.iv .iv-concept .iv-link { grid-column: 2; }
   .lc.iv .iv-bar { flex-direction: column; align-items: stretch; }
   .lc.iv .iv-focus { grid-template-columns: 70px minmax(0, 1fr); }
-  .lc.iv .iv-hold { width: 140px; height: 140px; }
+  .lc.iv .iv-talk { width: 140px; height: 140px; }
 }

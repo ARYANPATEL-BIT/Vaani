@@ -57,6 +57,7 @@ class InterviewSetup:
     # The student's "follow-up questions" setting. An interview planned
     # before the setting existed has none in its settings: off, as planned.
     follow_ups: bool = False
+    input: str = "voice"  # "voice" or "text": which greeting is spoken
 
     @property
     def asr_language(self) -> str | None:
@@ -94,6 +95,7 @@ async def open_setup(state, owner: str, interview_id: str):
         state.settings.interview,
         state.llm,
         settings.get("follow_ups", False),
+        row["input"],
     )
 
 

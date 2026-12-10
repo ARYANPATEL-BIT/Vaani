@@ -97,7 +97,9 @@ class InterviewFlow:
         """Question 1 is open BEFORE the greeting is spoken: a student who
         presses to talk over the greeting is already answering it."""
         await self._open_next()
-        if await r.say(self._lines.greeting.format(total=len(self._questions))):
+        typed = self._setup.input == "text"
+        greeting = self._lines.greeting_typed if typed else self._lines.greeting
+        if await r.say(greeting.format(total=len(self._questions))):
             await r.say(self._question()["text"])
 
     async def add_piece(self, text: str) -> None:

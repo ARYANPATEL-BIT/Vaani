@@ -427,7 +427,8 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
    mode is forced to push-to-talk. `TurnPipeline` builds an `Interviewer` in the responder's
    place, so push-to-talk, speech to text, Piper, barge-in and `user.text` are shared with
    talk unchanged. The agent opens the first turn itself (`idle -> thinking`, legal only with
-   `TurnStateMachine(agent_opens=True)`): question 1 is opened and saved, then the greeting
+   `TurnStateMachine(agent_opens=True)`): question 1 is opened and saved, then the greeting (`[interview.lines]
+   greeting` for a voice interview, `greeting_typed`, naming no button, for a typed one)
    and the question are spoken in English. One question at a time: every press or typed
    message is a piece ADDED to the answer (`TurnPipeline._reply` calls `add_piece`: saved,
    sent back as `interview.answer`; nothing spoken). Buttons (`interview.command`: next,
@@ -467,7 +468,7 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
    and the sidebar, between Observe and History:
    - Setup: `PickList.jsx` and `SettingsForm.jsx`, with the rules in `setup.js`. A lecture
      that is not selectable is greyed out with the server's reason; 8 lectures at most;
-     5 to 15 questions; difficulty; answer language; voice (push to talk) or typing;
+     5 to 15 questions; difficulty; answer language; voice (click to talk) or typing;
      follow-up questions on (default) or off.
    - One interview: `InterviewDetail.jsx` polls `GET /api/interviews/{id}` every 2 s while
      `planning`, `live` or `scoring` and the tab is visible (a failed request tries again),
@@ -480,10 +481,22 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
      into one phase (connecting, speaking, ready, recording, transcribing, waiting,
      judging, ended, dropped), and `buttonsFor` says what may be pressed (only End while
      judging, shown as "Thinking..."). A follow-up shows under the question, the first
-     answer stays above, dimmed, and "your answer so far" becomes the follow-up's answer. "Question 3 of 9", replay, a big
-     hold-to-talk button (`HoldToTalk.jsx`: mouse, touch; the space bar in voice mode, never
-     from a text field) or a text box, "your answer so far", Redo, Hint, Skip, Next
-     ("Finish" on the last), End (asked first). A refused piece or button (`BAD_MESSAGE`)
+     answer stays above, dimmed, and "your answer so far" becomes the follow-up's answer.
+     "Question 3 of 9", replay, a big **click-to-talk** button (`TalkToggle.jsx`: click to
+     start, a red pulsing button with a running timer, click again to send; `aria-pressed`;
+     the space bar toggles it in voice mode, keydown only, never from a text field) or a text
+     box, "your answer so far", Redo, Hint, Skip, Next ("Finish" on the last), End (asked
+     first). The talk logic is `talkControl.js` (pure, node-tested): the same `ptt.start` /
+     `ptt.end` as talk mode's press. A recording is sent in pieces under the server's 30 s
+     press cap (`[endpoint] max_utterance_ms`): from 20 s into a piece, 300 ms of quiet
+     (mic level below 0.01, read every 100 ms) splits it, else it splits at 25 s
+     (`INTERVIEW_SPLIT_AT_MS` in `src/config.js`, kept below the server's cap by hand).
+     A split is `pttPress.split()` (via `useAudioCapture.pttSplit`): `ptt.end` and
+     `ptt.start` back to back in the worklet's answer handler, so no frame is lost; the
+     server carries the first piece's words into the second and adds them as one answer.
+     Next, Finish and End work while recording: the recording is sent first and the button
+     goes out after its `ptt.end` (the server holds it until the words are added). A drop
+     while recording stops the mic. A refused piece or button (`BAD_MESSAGE`)
      returns to ready. A dropped socket says so and offers the results. In a tab that did not
      start it, `live` shows "In progress" with End.
    - Scoring: polled; `score_failed` shows the server's reason and "Score again".
@@ -657,7 +670,7 @@ lecture reads open their own read-only connection on a worker thread (`lectures/
 - With `[asr].engine = "groq"` (feat/groq-stt) every turn's audio is uploaded to Groq. `whisper-large-v3` is used because `-turbo` with our romanized prompt wrote even pure Hindi in Latin letters (`docs/findings/groq-stt/smoke_20261125.txt`); large-v3 wrote Hindi in Devanagari and English in Latin, but on 2 clips only, one request each (`docs/findings/groq-stt/script_20261125.txt`). Its latency through the runner was not measured. The turn log does not record which ASR engine ran (no column; schema unchanged). Groq's free-tier STT limits were not read from the console; the 20 a minute / 2,000 a day in `config.toml` are the docs' Developer-plan numbers.
 - Text input (protocol v0.13, section d5): a text sent while the user is speaking is refused, not queued. The server's refusal carries no request id, so the page links a `BAD_MESSAGE` to its text by timing; a `BAD_MESSAGE` from another cause while a text is in flight would show as the box's note, not the banner. The server-refusal path was not reproduced in a live run (the page's own checks caught every case tried).
 - `backend/tests/test_turn_log.py::test_a_socket_closed_mid_reply_is_a_closed_row` fails on `dev` as of 2026-12-05 (no `turns` row written; 3 of 3 runs). Not investigated.
-- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`, 630 since feat/mock-interview's interviewer wiring and button routing; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (451 since v0.14), `gateway.py` (423 since v0.14); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (543: grew from 369 with push-to-talk, the flushed-turn filter, the reply language and text input to 591, then down when feat/sign-and-text-input moved the mic graph to `micGraph.js` and feat/observe-trust removed `stopMic`), `frontend/src/pages/ConversationPage.jsx` (464), `backend/vaani/lectures/analyze.py` (312, since feat/observe-trust's delivery lines). `StudioPage.jsx` is back under the limit (285) with the Sign wiring gone. `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
+- Files over the ~300-line limit: `backend/vaani/turns.py` (509 since feat/lecture-quality added `on_user_text`, 630 since feat/mock-interview's interviewer wiring and button routing; to be split into one module per input path, speech, push-to-talk and text, in its own PR), `config.py` (611: 585 since feat/lecture-mode-core added `[lecture]`, then feat/lecture-quality's lecture and text-input keys; feat/render-deploy added `served_personas`, its check, `[frontend]` and the Piper thread count, and fix/language-and-login the pick and `[reply_language]` settings, so it should be split into one module per settings group), `protocol.py` (451 since v0.14), `gateway.py` (423 since v0.14); `reply.py` went down from 329 to 300 when fix/language-and-login moved its stream loop to `reply_stream.py`; `frontend/src/hooks/useAudioCapture.js` (543: grew from 369 with push-to-talk, the flushed-turn filter, the reply language and text input to 591, then down when feat/sign-and-text-input moved the mic graph to `micGraph.js` and feat/observe-trust removed `stopMic`; 573 now, with the interview's `pttSplit`), `frontend/src/pages/ConversationPage.jsx` (464), `backend/vaani/lectures/analyze.py` (312, since feat/observe-trust's delivery lines). `StudioPage.jsx` is back under the limit (285) with the Sign wiring gone. `turns.py` is to be split in a follow-up PR; `useAudioCapture.js` after phase 1.
 - The enrolment endpoints the browser calls (`/api/enrol/upload`, `/status`, and the assumed `/api/enrol/verify/{id}/render` and `/approve`) are not served by the backend and not in `contracts.md`; every enrolment screen past recording shows a "not available" error against the real server. Files over ~300 lines in the frontend enrolment code: `src/api/enrolApi.js` (409), `EnrolRecordPage.jsx` (550) and the consent, record and validation stylesheets.
 - Database timings: "end of speech" in hands-free mode is VAD's `speech_ended`, which lags the last sound (`perf-1-latency-budget.md`); "first audio" is the first frame sent, not heard. No `measure_turn.py` run has checked the rows against a real turn (`backend-learning/18-database.md`).
 - The database writer's queue is unbounded: a stalled disk would hold rows in memory. A row whose write fails is lost (logged as a warning).

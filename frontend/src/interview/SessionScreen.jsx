@@ -4,7 +4,8 @@
  * through useInterviewSession.js:
  *   "Question 3 of 9", the question (spoken automatically), Replay
  *   the interviewer's words as they are spoken (a caption)
- *   voice: the big hold-to-talk button (HoldToTalk.jsx), or the space bar
+ *   voice: the big click-to-talk button (TalkToggle.jsx): click to start,
+ *   click again to send; or the space bar, once to start, once to send
  *   typed: a text box; each send is ADDED to the answer
  *   "Your answer so far": the whole answer after every piece
  *   a follow-up (when the interviewer asks one): shown under the question
@@ -13,51 +14,43 @@
  *   "Thinking…" while "next" is being judged; only End works then
  *   Redo, Hint (it says it lowers the score), Skip, Next ("Finish" on the
  *   last), End (asked first)
- * buttonsFor decides what may be pressed: e.g. Next is off while a press is
- * recorded or transcribed. A dropped connection says so and offers the
+ * buttonsFor decides what may be pressed: e.g. Redo, Hint and Skip are off
+ * while recording; Next and End work then, and send the recording first. A dropped connection says so and offers the
  * results; at the end the page moves on to "Scoring" by itself (onEnded).
  */
 
 import { useEffect, useRef, useState } from 'react';
 import LectureHeader from '../lecture/LectureHeader.jsx';
-import HoldToTalk from './HoldToTalk.jsx';
 import { HEADER, LAMP, STEPS, TEXT } from './interviewContent.js';
 import { stepFor } from './interviewState.js';
-import { buttonsFor, questionLabel, spaceStartsTalk, spaceStopsTalk } from './sessionState.js';
+import { buttonsFor, questionLabel, spaceToggles } from './sessionState.js';
+import TalkToggle from './TalkToggle.jsx';
 import useInterviewSession from './useInterviewSession.js';
 
 const T = TEXT.session;
 
 export default function SessionScreen({ interview, onEnded }) {
-  const { state, talkStart, talkStop, sendText, command, connectionError } = useInterviewSession({
+  const { state, elapsedMs, talkToggle, sendText, command, connectionError } = useInterviewSession({
     interviewId: interview.id, input: interview.input, onEnded,
   });
   const [typed, setTyped] = useState('');
   const [asking, setAsking] = useState(false); // "End now?" is open
   const b = buttonsFor(state);
 
-  // The space bar, from anywhere on the page (sessionState.spaceStartsTalk
-  // decides: voice only, never from a text field). Read through a ref, so
-  // the one listener always sees the latest state.
-  const live = useRef({ state, talkStart, talkStop });
-  useEffect(() => { live.current = { state, talkStart, talkStop }; });
+  // The space bar, from anywhere on the page: once to start, once to send
+  // (sessionState.spaceToggles decides: voice only, never from a text field,
+  // never a held key repeating). Read through a ref, so the one listener
+  // always sees the latest state.
+  const live = useRef({ state, talkToggle });
+  useEffect(() => { live.current = { state, talkToggle }; });
   useEffect(() => {
     function onDown(e) {
-      if (!spaceStartsTalk(e, live.current.state)) return;
+      if (!spaceToggles(e, live.current.state)) return;
       e.preventDefault(); // no page scroll
-      live.current.talkStart();
-    }
-    function onUp(e) {
-      if (!spaceStopsTalk(e, live.current.state)) return;
-      e.preventDefault();
-      live.current.talkStop();
+      live.current.talkToggle();
     }
     window.addEventListener('keydown', onDown);
-    window.addEventListener('keyup', onUp);
-    return () => {
-      window.removeEventListener('keydown', onDown);
-      window.removeEventListener('keyup', onUp);
-    };
+    return () => window.removeEventListener('keydown', onDown);
   }, []);
 
   function send(e) {
@@ -101,7 +94,8 @@ export default function SessionScreen({ interview, onEnded }) {
           {state.phase === 'ended' && <p className="iv-lede">{T.ended}</p>}
 
           {!over && interview.input === 'voice' && (
-            <HoldToTalk enabled={b.talk} recording={state.phase === 'recording'} onStart={talkStart} onStop={talkStop} />
+            <TalkToggle enabled={b.talk} recording={state.phase === 'recording'} sending={state.phase === 'transcribing'}
+              elapsedMs={elapsedMs} onToggle={talkToggle} />
           )}
           {!over && interview.input === 'text' && (
             <form className="iv-type" onSubmit={send}>

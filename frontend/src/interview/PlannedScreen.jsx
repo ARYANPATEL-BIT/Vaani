@@ -3,7 +3,7 @@
  *   1. When the server could ground fewer questions than were asked for,
  *      its notice ("only 9 questions could be grounded") comes first.
  *   2. How many questions were planned, and how they will be answered
- *      (voice, push to talk; or typed). The questions themselves are NOT
+ *      (voice, click to talk; or typed). The questions themselves are NOT
  *      shown: seeing them before the interview would spoil it.
  *   3. Start: the live session (SessionScreen.jsx, via onStart). And "End
  *      and score", asked first inside the page: it moves the interview to

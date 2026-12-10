@@ -6,7 +6,8 @@
 //      download; the PDF (page.pdf, read back with pdftotext: the report is
 //      there, no error text); the history tab opens the results.
 //   b. 390 px phone, dark, VOICE: Chrome's fake microphone plays an English
-//      wav; push to talk by mouse and by the space bar; local faster-whisper
+//      wav; click to talk by mouse and by the space bar (once to start, once
+//      to send); local faster-whisper
 //      transcribes (no Groq). Checks the screens, not the score.
 //   c. every page: no console errors; the interview link in the rail, the
 //      phone bar and the sidebar.
@@ -211,28 +212,26 @@ async function voiceInterview(browser) {
   const tag = 'phone-dark';
   await page.goto(`${BASE}/interview`, { waitUntil: 'networkidle' });
   check('phone bar: the interview link is visible', await page.locator('.tk-phonenav a[href="/interview"]').isVisible());
-  const total = await setUp(page, { input: 'Voice (push to talk)', tag });
-  const hold = page.locator('.iv-hold');
+  const total = await setUp(page, { input: 'Voice (click to talk)', tag });
+  const talk = page.locator('.iv-talk');
+  const skipButton = page.locator('.iv-controls').getByRole('button', { name: 'Skip' });
   for (let i = 0; i < total; i += 1) {
     await waitReady(page);
     const before = await soFar(page);
-    if (i % 2 === 0) { // the mouse: press and hold the big button
-      const box = await hold.boundingBox();
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down();
-    } else { // the space bar, with focus on nothing in particular
-      await page.evaluate(() => document.activeElement?.blur());
-      await page.keyboard.down('Space');
-    }
+    // Click to talk: click (or space) once to start, once to send.
+    const toggle = async () => {
+      if (i % 2 === 0) await talk.click();
+      else { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Space'); }
+    };
+    await toggle();
     await page.waitForTimeout(600);
-    const recording = await hold.evaluate((b) => b.classList.contains('iv-hold-on'));
-    const nextOff = await nextButton(page).isDisabled();
+    const recording = await talk.evaluate((b) => b.classList.contains('iv-talk-on') && b.getAttribute('aria-pressed') === 'true');
+    const skipOff = await skipButton.isDisabled();
     if (i === 0) await page.screenshot({ path: `${SHOTS}/interview-recording-${tag}.png` });
     await page.waitForTimeout(4400);
-    if (i % 2 === 0) await page.mouse.up(); else await page.keyboard.up('Space');
-    const nextOffAfter = await nextButton(page).isDisabled();
-    check(`voice Q${i + 1} (${i % 2 === 0 ? 'mouse' : 'space bar'}): recording state, next off while recording and transcribing`,
-      recording && nextOff && nextOffAfter);
+    await toggle();
+    check(`voice Q${i + 1} (${i % 2 === 0 ? 'click' : 'space bar'}): recording state (aria-pressed), skip off while recording`,
+      recording && skipOff);
     await waitReady(page);
     const after = await soFar(page);
     check(`voice Q${i + 1}: the transcript is added to "your answer so far"`, after !== before && after !== 'Nothing yet.', after.slice(0, 50));
