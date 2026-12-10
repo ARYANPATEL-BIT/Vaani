@@ -86,12 +86,13 @@ export function checkSettings({ lectureIds, questionCount, difficulty, answerLan
   return errors;
 }
 
-export function createPayload({ lectureIds, questionCount, difficulty, answerLanguage, input }) {
+export function createPayload({ lectureIds, questionCount, difficulty, answerLanguage, input, followUps }) {
   return {
     lecture_ids: [...lectureIds],
     question_count: Number(questionCount),
     difficulty,
     answer_language: answerLanguage,
     input,
+    follow_ups: followUps,
   };
 }

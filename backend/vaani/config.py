@@ -557,6 +557,8 @@ class InterviewLines(BaseModel):
     closing_completed: str
     closing_student: str
     closing_asr_cap: str
+    judging_ack: str  # said at once while the live judge runs
+    follow_up_generic: str  # replaces a follow-up that gives the answer away
 
 
 class InterviewSettings(BaseModel):
@@ -582,6 +584,9 @@ class InterviewSettings(BaseModel):
     improve_max_lines: int
     # The interviewer session (interviews/interviewer.py).
     asr_timeout_s: float
+    # The live judge and its follow-up question (interviews/follow_up.py).
+    judge_timeout_s: float
+    follow_up_max_chars: int
     lines: InterviewLines
 
 

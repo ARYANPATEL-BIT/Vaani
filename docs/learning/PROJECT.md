@@ -408,7 +408,9 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
    version, cited lines) and 1-2 lines on how to improve. Code checks everything: quotes must
    be in the student's own words (a point with none becomes missed, a wrong statement with
    none is dropped), cites must be that question's own lines (others dropped), every
-   correction counted. The schema is in the prompt text, and the request asks Gemini for
+   correction counted. A question with a follow-up shows the follow-up question and its
+   answer too, and the two answers are judged TOGETHER (a quote may come from either; no
+   penalty for having one; `scoring.said`). The schema is in the prompt text, and the request asks Gemini for
    JSON mode with a hand-written copy of it (`interviews/scoring_schema.py`, no `$ref`; a
    drift test, `tests/test_scoring_schema.py`, keeps the two in step). The job's database
    reads are inside its `try`, so a failed read also ends in `score_failed`, which "Score
@@ -432,7 +434,17 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
    redo, repeat, hint, skip, end) run as agent-opened turns; one that arrives while the
    interviewer speaks cuts it first (barge-in's steps, then `cancelling -> thinking`), one
    that arrives while a press is still being transcribed is held until its words are added.
-   Nothing advances by itself: no model request during the interview. Answers are written
+   Nothing advances by itself. **Follow-ups** (the interview's `settings.follow_ups`, on by
+   default; off = no model request at all): `next` on an answer with no follow-up yet sends
+   `interview.judging`, speaks "Okay." while ONE judge request runs
+   (`interviews/follow_up.py`: the talk chain `state.llm`, Groq then Gemini on failover, one
+   attempt, the whole chain inside `[interview] judge_timeout_s` = 4 s, parsed by the shared
+   `lectures/model.parse_reply`). Partial: a code-checked follow-up (one copying 4 words in a
+   row from a key point, or longer than `follow_up_max_chars`, becomes
+   `lines.follow_up_generic`) is saved, sent (`interview.follow_up`) and spoken; pieces then
+   fill `follow_up_answer`, and the next `next` always moves on. Anything else (complete,
+   no_answer, any failure or timeout, logged): the next question. A cut while judging
+   changes nothing. Answers (and `follow_up_text`, `follow_up_answer`) are written
    on every change (`store.save_answer`). The pipeline uses a copy of `[asr]` with a 30 s
    timeout; English answers send one forced English request
    (`Recognizer.transcribe(language="en")`); the Groq cap (`AsrCapError`) ends the interview
@@ -443,16 +455,20 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
    each with `ModelCaller`'s retries, plus the overload waits (a 503 or 429 is tried again
    after 10 s, then 30 s); none for scoring when nothing was answered. Scoring for 15
    questions is estimated (not measured) at ~11k input and ~5k output tokens, one request.
-   Groq: no model request during an interview; speech to text one request per press for
+   Groq: with follow-ups on, one judge request per judged `next` (at most one per question,
+   so at most 10 in a 10-question interview; none for an empty `next` or a skip; a failover
+   adds one Gemini request); speech to text one request per press for
    English answers, two for Hindi or Hinglish (the language pick), 0 typed; with local
-   faster-whisper, none at all. One real typed run: 1 plan + 1 scoring
-   (`docs/findings/interview/run_20261209-125343.txt`).
+   faster-whisper, none at all. One real typed run with follow-ups: 1 plan + 5 judges + 1
+   scoring, 0 judge failures, wait after next median 547 ms, worst 687 ms
+   (`docs/findings/interview/run_20261210-123856.txt`).
 7. **The page (`/interview`).** `frontend/src/interview/`, one route whose query string
    picks the screen (`InterviewPage.jsx`, lazy-loaded), linked from the rail, the phone bar
    and the sidebar, between Observe and History:
    - Setup: `PickList.jsx` and `SettingsForm.jsx`, with the rules in `setup.js`. A lecture
      that is not selectable is greyed out with the server's reason; 8 lectures at most;
-     5 to 15 questions; difficulty; answer language; voice (push to talk) or typing.
+     5 to 15 questions; difficulty; answer language; voice (push to talk) or typing;
+     follow-up questions on (default) or off.
    - One interview: `InterviewDetail.jsx` polls `GET /api/interviews/{id}` every 2 s while
      `planning`, `live` or `scoring` and the tab is visible (a failed request tries again),
      and draws the state (`interviewState.js`). Planned: the count, the server's `notice`
@@ -461,8 +477,10 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
      Start opens the shared socket through `hooks/useAudioCapture.js` with `interview_id`
      (talk's messages are unchanged), the interviewer's speech plays through
      `usePlaybackQueue`; `sessionState.reduce` turns every socket message and local action
-     into one phase (connecting, speaking, ready, recording, transcribing, waiting, ended,
-     dropped), and `buttonsFor` says what may be pressed. "Question 3 of 9", replay, a big
+     into one phase (connecting, speaking, ready, recording, transcribing, waiting,
+     judging, ended, dropped), and `buttonsFor` says what may be pressed (only End while
+     judging, shown as "Thinking..."). A follow-up shows under the question, the first
+     answer stays above, dimmed, and "your answer so far" becomes the follow-up's answer. "Question 3 of 9", replay, a big
      hold-to-talk button (`HoldToTalk.jsx`: mouse, touch; the space bar in voice mode, never
      from a text field) or a text box, "your answer so far", Redo, Hint, Skip, Next
      ("Finish" on the last), End (asked first). A refused piece or button (`BAD_MESSAGE`)
@@ -472,7 +490,7 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
    - Results (report v2): `resultsView.js` turns it into what `ResultsScreen.jsx`,
      `ResultsSummary.jsx` (strong, weak, focus next with links to the lecture lines, what was
      missing, what was wrong with corrections) and `ResultsQuestions.jsx` (a card per
-     question: verdict, answer, key points marked, wrong statements, how to improve, the
+     question: verdict, answer, the follow-up and its answer if one was asked, key points marked, wrong statements, how to improve, the
      outline collapsed) draw; the print view (`InterviewPrint.jsx`) never prints error text.
      Links open the Observe report at the line (`/observe?id=...&seg=<segment id>`). An old
      v1 report shows the server's "outdated" message.

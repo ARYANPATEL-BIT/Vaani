@@ -18,14 +18,25 @@
  *   transcribing  a piece was released or sent; waiting for interview.answer
  *                 and idle
  *   waiting       a button was sent; waiting for its turn to finish
+ *   judging       interview.judging: "next" is being judged (follow-up
+ *                 questions on). Only End may be pressed: anything else
+ *                 would cut the judge and cost a second request. It ends
+ *                 with interview.follow_up or interview.question (the
+ *                 interviewer then speaks), interview.ended, or the turn
+ *                 being cut (cancelling) or going idle
  *   ended         interview.ended: scoring has started on the server
  *   dropped       the socket closed before the end
  * A piece's turn also goes thinking on the server: while the phase is
  * recording or transcribing that thinking is the transcription, not the
  * interviewer, so it stays transcribing.
+ *
+ * FOLLOW-UPS. interview.follow_up keeps the question open with one more
+ * question under it: the answer so far moves to `firstAnswer` (shown
+ * dimmed) and `answer` starts again, because from now on interview.answer
+ * carries the answer to the follow-up.
  */
 
-export const PHASES = ['connecting', 'speaking', 'ready', 'recording', 'transcribing', 'waiting', 'ended', 'dropped'];
+export const PHASES = ['connecting', 'speaking', 'ready', 'recording', 'transcribing', 'waiting', 'judging', 'ended', 'dropped'];
 
 /** A new session. `input`: 'voice' (push to talk) or 'text' (typed). */
 export function initialSession(input) {
@@ -36,6 +47,8 @@ export function initialSession(input) {
     total: null,
     question: '',
     answer: '', // the WHOLE answer so far (interview.answer replaces it)
+    followUp: null, // the follow-up question's text, once asked
+    firstAnswer: '', // the answer given before the follow-up (shown dimmed)
     hint: null, // the hint's text once given
     said: '', // the interviewer's words of the current turn
     note: null, // the last server error, in words
@@ -46,10 +59,22 @@ export function initialSession(input) {
 const STUDENT = new Set(['recording', 'transcribing']);
 const OVER = new Set(['ended', 'dropped']);
 
+// The judge has answered: the interviewer now speaks the follow-up or the
+// next question (its turn is already speaking, so no turn.state follows).
+const afterJudging = (phase) => (phase === 'judging' ? 'speaking' : phase);
+
 function onServer(state, msg) {
   switch (msg.type) {
     case 'interview.question':
-      return { ...state, index: msg.index, total: msg.total, question: msg.text, answer: '', hint: null, said: '' };
+      return {
+        ...state, index: msg.index, total: msg.total, question: msg.text, answer: '', hint: null, said: '',
+        followUp: null, firstAnswer: '', phase: afterJudging(state.phase),
+      };
+    case 'interview.judging':
+      return msg.index === state.index ? { ...state, phase: 'judging' } : state;
+    case 'interview.follow_up':
+      if (msg.index !== state.index) return state;
+      return { ...state, followUp: msg.text, firstAnswer: state.answer, answer: '', phase: afterJudging(state.phase) };
     case 'interview.answer':
       return msg.index === state.index ? { ...state, answer: msg.text } : state;
     case 'interview.hint':
@@ -71,6 +96,9 @@ function onServer(state, msg) {
     case 'turn.state': {
       if (OVER.has(state.phase)) return state;
       if (msg.state === 'idle') return { ...state, phase: 'ready' };
+      // "Okay." is spoken while judging: still judging. A cut (cancelling)
+      // falls through to the interviewer's own turn below.
+      if (state.phase === 'judging' && msg.state !== 'cancelling') return state;
       if (STUDENT.has(state.phase)) {
         // The student's own piece: listening (the press or text arrived),
         // cancelling (it cut the interviewer), then thinking (transcribing).
@@ -124,7 +152,8 @@ export const isLast = (state) => state.total !== null && state.index === state.t
 
 /**
  * What may be pressed now. The rules (contracts.md 2.11): nothing while
- * connecting, waiting for a button, or after the end; next, skip, hint and
+ * connecting, waiting for a button, or after the end; only end while
+ * judging (open is false then); next, skip, hint and
  * replay never while a piece is recorded or transcribed (its words would
  * be lost or land on the next question); talking or typing also cuts the
  * interviewer's speech, so both work while it speaks; end works whenever

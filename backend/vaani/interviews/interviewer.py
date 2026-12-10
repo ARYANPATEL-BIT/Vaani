@@ -11,6 +11,10 @@ What turns.py asks of it:
   begin      the agent opens the session's first turn: greeting, question 1
   command    a button, run as a turn the agent opens (turns.py decides when)
 What is said and recorded is decided in flow.py; this file runs it.
+The one model request of a session, the live judge on "next" (when the
+interview's settings have follow-up questions on), runs inside a button's
+turn: flow.py starts it, follow_up.py makes it, and the turn's token stops
+it like any other speech.
 
 One spoken turn = one task with its own cancellation token and Speaker,
 exactly as reply.py does: a cut sets the token, the speech stops at once,
@@ -29,6 +33,7 @@ from vaani.interviews.flow import InterviewFlow, Reply
 from vaani.interviews.jobs import InterviewJobs
 from vaani.interviews.store import InterviewStore
 from vaani.protocol import ErrorCode, TurnState
+from vaani.providers.base import LLMProvider
 from vaani.session import Session
 from vaani.speaker import Speaker
 from vaani.telemetry import Telemetry
@@ -48,6 +53,10 @@ class InterviewSetup:
     jobs: InterviewJobs
     live: dict  # app.state.live_interviews: interview id -> its Interviewer
     cfg: InterviewSettings
+    llm: LLMProvider | None = None  # the live judge's chain ([llm]'s)
+    # The student's "follow-up questions" setting. An interview planned
+    # before the setting existed has none in its settings: off, as planned.
+    follow_ups: bool = False
 
     @property
     def asr_language(self) -> str | None:
@@ -74,14 +83,17 @@ async def open_setup(state, owner: str, interview_id: str):
             ErrorCode.INTERVIEW_NOT_STARTABLE,
             f"This interview is {row['state']}: an interview runs only once.",
         )
+    settings = json.loads(row["settings_json"])
     return InterviewSetup(
         interview_id,
         await store.questions(interview_id),
-        json.loads(row["settings_json"])["answer_language"],
+        settings["answer_language"],
         store,
         state.interview_jobs,
         state.live_interviews,
         state.settings.interview,
+        state.llm,
+        settings.get("follow_ups", False),
     )
 
 

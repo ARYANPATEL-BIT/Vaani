@@ -1,0 +1,150 @@
+interview run, 2026-12-10 12:38, port 8765, cap 14
+synthetic lecture lines (id, start, sentence):
+      0    2.0 s  Good morning everyone. Please settle down. Let me take attendance quickly. Okay, everyone is here except two students. Today we will talk about Newton's laws of motion.
+      1   18.4 s  Let us start with Newton's first law of motion, also called the law of inertia.
+      2   24.5 s  It says that an object at rest stays at rest, and an object in motion keeps moving in a straight line at the same speed, unless an external force acts on it.
+   1000   35.1 s  Think about a book lying on a table. It does not move by itself. It stays there until you push it.
+   1001   43.6 s  Now think about a ball rolling on a very smooth floor. It keeps rolling for a long time, and it only slows down because of friction with the floor and the air.
+   1002   54.4 s  This tendency of an object to resist any change in its state of motion is called inertia. A heavier object has more inertia than a lighter one. When a bus stops suddenly, your body keeps moving forward.
+   2000   68.5 s  That is the first law in action, and that is why we wear seat belts. Sir, is friction also an external force? Yes, very good question. Friction is an external force. It acts on the ball from the floor, and that is exactly why the ball slows down and stops.
+   2001   93.2 s  Now let us move to Newton's second law. It tells us how much an object accelerates when a force acts on it.
+   3000  101.3 s  Force equals mass times acceleration. F equals m a.
+   3001  107.1 s  If you push an empty shopping cart and a full shopping cart with the same force, the empty one speeds up much faster, because it has less mass.
+   3002  116.9 s  If you double the force on the same object, the acceleration also doubles.
+   3003  122.1 s  If you double the mass and keep the force the same, the acceleration becomes half.
+   3004  128.4 s  Force is measured in newtons.
+   3005  130.5 s  One newton gives a mass of one kilogram an acceleration of one metre per second squared.
+   4000  137.3 s  For example, to accelerate a two kilogram ball at three metres per second squared, you need a force of six newtons.
+   4001  146.9 s  Sir, how do rockets move in space if there is no air to push against?
+   4002  153.6 s  That is an interesting question, but it needs the third law. I'll tell you tomorrow.
+   4003  161.1 s  That is all for today. Please finish the exercise at the end of chapter nine for homework. See you tomorrow.
+create: 202 {"id":"f0d238a355aa4007bfc2812c62bee316","state":"planning"}
+plan: planned, 6 questions, notice None, error None
+interviewer: Hi, I'm your interviewer today. I'll ask you 6 questions on your lectures, one at a time. Hold the talk button while you answer; you can talk several times. Press next when you are done with a question. What is the alternative name for Newton's first law of motion? 
+Q1 (easy, conceptual, good, 1 key points): What is the alternative name for Newton's first law of motion?
+  student types: Newton's first law of motion is also called the law of inertia
+    [interview.answer] {"type": "interview.answer", "index": 0, "text": "Newton's first law of motion is also called the law of inertia"}
+  student presses: next
+  interviewer: Okay. What formula defines force in Newton's second law?
+    [interview.judging] {"type": "interview.judging", "index": 0}
+    [interview.question] {"type": "interview.question", "index": 1, "total": 6, "text": "What formula defines force in Newton's second law?"}
+  wait after next: 547 ms (moved on)
+Q2 (easy, conceptual, wrong, 1 key points): What formula defines force in Newton's second law?
+  student types: force equals mass times acceleration, f equals ma I am sure about this: heavier objects have less inertia, and for the same force a heavier object accelerates more.
+    [interview.answer] {"type": "interview.answer", "index": 1, "text": "force equals mass times acceleration, f equals ma I am sure about this: heavier objects have less inertia, and for the same force a heavier object accelerates more."}
+  student presses: next
+  interviewer: Okay. Why does a heavier object resist changes to its motion more than a lighter one?
+    [interview.judging] {"type": "interview.judging", "index": 1}
+    [interview.question] {"type": "interview.question", "index": 2, "total": 6, "text": "Why does a heavier object resist changes to its motion more than a lighter one?"}
+  wait after next: 437 ms (moved on)
+Q3 (medium, scenario, partly, 2 key points): Why does a heavier object resist changes to its motion more than a lighter one?
+  student types: the tendency of an object to resist any change in its state of motion is called inertia
+    [interview.answer] {"type": "interview.answer", "index": 2, "text": "the tendency of an object to resist any change in its state of motion is called inertia"}
+  student presses: next
+  interviewer: Okay. Could you explain how a heavier object?s inertia compares to that of a lighter one?
+    [interview.judging] {"type": "interview.judging", "index": 2}
+    [interview.follow_up] {"type": "interview.follow_up", "index": 2, "text": "Could you explain how a heavier object\u2019s inertia compares to that of a lighter one?"}
+  wait after next: 687 ms (follow-up)
+  student types: a heavier object has more inertia than a lighter one
+    [interview.answer] {"type": "interview.answer", "index": 2, "text": "a heavier object has more inertia than a lighter one"}
+  student presses: next
+  interviewer: How do changes in force and mass affect the acceleration of an object?
+    [interview.question] {"type": "interview.question", "index": 3, "total": 6, "text": "How do changes in force and mass affect the acceleration of an object?"}
+Q4 (medium, trade-off, skip, 2 key points): How do changes in force and mass affect the acceleration of an object?
+  student presses: skip
+  interviewer: How is 1 Newton of force precisely defined using mass and acceleration?
+    [interview.question] {"type": "interview.question", "index": 4, "total": 6, "text": "How is 1 Newton of force precisely defined using mass and acceleration?"}
+Q5 (medium, mechanism, hint, 2 key points): How is 1 Newton of force precisely defined using mass and acceleration?
+  student presses: hint
+  interviewer: Look at standard metric units for mass and acceleration.
+    [interview.hint] {"type": "interview.hint", "index": 4, "text": "Look at standard metric units for mass and acceleration."}
+  student types: force is measured in newtons 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared
+    [interview.answer] {"type": "interview.answer", "index": 4, "text": "force is measured in newtons 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared"}
+  student presses: next
+  interviewer: Okay. A passenger claims that when a moving bus stops suddenly, an invisible force pulls them forward. How would you correct this based on the law of inertia?
+    [interview.judging] {"type": "interview.judging", "index": 4}
+    [interview.question] {"type": "interview.question", "index": 5, "total": 6, "text": "A passenger claims that when a moving bus stops suddenly, an invisible force pulls them forward. How would you correct this based on the law of inertia?"}
+  wait after next: 532 ms (moved on)
+Q6 (hard, debugging, hinglish, 2 key points): A passenger claims that when a moving bus stops suddenly, an invisible force pulls them forward. How would you correct this based on the law of inertia?
+  student types: Mujhe lagta hai ki an object in motion keeps moving in a straight line at the same speed unless an external force acts on it, matlab yahi hota hai
+    [interview.answer] {"type": "interview.answer", "index": 5, "text": "Mujhe lagta hai ki an object in motion keeps moving in a straight line at the same speed unless an external force acts on it, matlab yahi hota hai"}
+  student presses: next
+  interviewer: Okay. Could you explain what would happen to the passenger?s body when the bus brakes abruptly?
+    [interview.judging] {"type": "interview.judging", "index": 5}
+    [interview.follow_up] {"type": "interview.follow_up", "index": 5, "text": "Could you explain what would happen to the passenger\u2019s body when the bus brakes abruptly?"}
+  wait after next: 578 ms (follow-up)
+  student presses: next
+  interviewer: That was the last question. Thank you, your report will be ready in a moment.
+    [interview.ended] {"type": "interview.ended", "reason": "completed", "answered": 5, "total": 6}
+scoring: scored 
+
+REPORT v2: overall 66.7%, 6 of 6 counted; answered 5, skipped 1, not answered 0, not asked 0, unscored 0, hints 1
+- Q1 [good] answered, verdict correct, score 100.0
+    What is the alternative name for Newton's first law of motion?
+    answer: Newton's first law of motion is also called the law of inertia
+    [covered] Newton's first law of motion is also called the law of inertia (lines [[1, 2, 1002]])
+        quote: "Newton's first law of motion is also called the law of inertia"
+    improve: Your answer is spot on. Keep it concise!
+- Q2 [wrong] answered, verdict partly correct, score 100.0
+    What formula defines force in Newton's second law?
+    answer: force equals mass times acceleration, f equals ma I am sure about this: heavier objects have less inertia, and for the same force a heavier object accelerates more.
+    [covered] force equals mass times acceleration, f equals ma (lines [[3000]])
+        quote: "force equals mass times acceleration, f equals ma"
+    WRONG: "heavier objects have less inertia, and for the same force a heavier object accelerates more" -- Heavier objects actually have more inertia and accelerate less for the same force.
+        correct: A heavier object has more inertia and accelerates less than a lighter one for the same force.
+        cites (line, ms): []
+    improve: Be careful with mass-inertia relationships; heavier objects have more inertia and accelerate less.
+- Q3 [partly] answered, verdict correct, score 100.0
+    Why does a heavier object resist changes to its motion more than a lighter one?
+    answer: the tendency of an object to resist any change in its state of motion is called inertia
+    follow-up: Could you explain how a heavier object?s inertia compares to that of a lighter one?
+    follow-up answer: a heavier object has more inertia than a lighter one
+    [covered] the tendency of an object to resist any change in its state of motion is called inertia (lines [[1, 2, 1002]])
+        quote: "the tendency of an object to resist any change in its state of motion is called inertia"
+    [covered] a heavier object has more inertia than a lighter one (lines [[1, 2, 1002]])
+        quote: "a heavier object has more inertia than a lighter one"
+    improve: Great job answering both parts clearly through the follow-up.
+- Q4 [skip] skipped, verdict not answered, score 0.0
+    How do changes in force and mass affect the acceleration of an object?
+    [None] if you double the force on the same object, the acceleration also doubles (lines [[3002]])
+    [None] if you double the mass and keep the force the same, the acceleration becomes half (lines [[3003]])
+- Q5 [hint] answered, verdict correct, score 50.0 (capped: hint)
+    How is 1 Newton of force precisely defined using mass and acceleration?
+    answer: force is measured in newtons 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared
+    [covered] force is measured in newtons (lines [[3004]])
+        quote: "force is measured in newtons"
+    [covered] 1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared (lines [[3005]])
+        quote: "1 newton gives a mass of 1 kilogram an acceleration of 1 meter per second squared"
+    improve: Perfect definition of 1 Newton. Well done.
+- Q6 [hinglish] answered, verdict partly correct, score 50.0
+    A passenger claims that when a moving bus stops suddenly, an invisible force pulls them forward. How would you correct this based on the law of inertia?
+    answer: Mujhe lagta hai ki an object in motion keeps moving in a straight line at the same speed unless an external force acts on it, matlab yahi hota hai
+    follow-up: Could you explain what would happen to the passenger?s body when the bus brakes abruptly?
+    follow-up answer: None
+    [covered] an object in motion keeps moving in a straight line at the same speed unless an external force acts on it (lines [[1, 2, 1002]])
+        quote: "an object in motion keeps moving in a straight line at the same speed unless an external force acts on it"
+    [missed] when a bus stops suddenly, your body keeps moving due to inertia rather than an invisible pulling force (lines [[1, 2, 1002]])
+    improve: Remember to also address the second part about inertia when a bus stops.
+strong: ['Law of Inertia', 'Force equals mass times acceleration (F=ma)', 'Inertia and Mass']
+weak: ['Effect of mass and force on acceleration']
+missing: [("Newton's First Law Statement", ['when a bus stops suddenly, your body keeps moving due to inertia rather than an invisible pulling force'])]
+focus next: [('Effect of mass and force on acceleration', 0.0, [3002, 3003]), ("Newton's First Law Statement", 50.0, [1, 2, 1002])]
+scoring: {'llm_calls': 1, 'corrections': {"citation outside the question's lines -> dropped": 1}}
+plan: {'requested': 6, 'target': 6, 'cross_target': 0, 'kept': 6, 'dropped': {}, 'unused_spares': 1, 'hints_removed': 1, 'notice': None, 'llm_calls': 1}
+
+CHECKS
+  wrong statement caught: YES (Q2, verdict partly correct)
+  partly: Q3 verdict correct, score 100.0, key points ['covered', 'covered'], wrong 0, follow-up yes
+  hinglish: Q6 verdict partly correct, score 50.0, key points ['covered', 'missed'], wrong 0, follow-up yes
+  hint: Q5 verdict correct, score 50.0, key points ['covered', 'covered'], wrong 0, follow-up no
+  good: Q1 verdict correct, score 100.0, key points ['covered'], wrong 0, follow-up no
+  corrections: {"citation outside the question's lines -> dropped": 1}
+
+REQUESTS: planning 1, scoring 1, judges 5 (Groq first; Gemini only on failover), gemini total 2, all 7 (cap 14); speech-to-text 0 (typed answers, Groq caps 0)
+JUDGE: 5 judged, 0 failed or timed out
+  INFO: vaani.interviews.follow_up: judge: complete in 531 ms (groq)
+  INFO: vaani.interviews.follow_up: judge: complete in 439 ms (groq)
+  INFO: vaani.interviews.follow_up: judge: partial in 678 ms (groq)
+  INFO: vaani.interviews.follow_up: judge: complete in 533 ms (groq)
+  INFO: vaani.interviews.follow_up: judge: partial in 561 ms (groq)
+WAIT after next (press -> follow-up or next question, typed, no speech): median 547 ms, worst 687 ms over 5: Q1 547 ms moved on, Q2 437 ms moved on, Q3 687 ms follow-up, Q5 532 ms moved on, Q6 578 ms follow-up

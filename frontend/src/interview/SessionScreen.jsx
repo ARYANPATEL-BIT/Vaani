@@ -7,6 +7,10 @@
  *   voice: the big hold-to-talk button (HoldToTalk.jsx), or the space bar
  *   typed: a text box; each send is ADDED to the answer
  *   "Your answer so far": the whole answer after every piece
+ *   a follow-up (when the interviewer asks one): shown under the question
+ *   with a "Follow-up" label; the first answer stays above, dimmed, and
+ *   "Your answer so far" is the answer to the follow-up
+ *   "Thinking…" while "next" is being judged; only End works then
  *   Redo, Hint (it says it lowers the score), Skip, Next ("Finish" on the
  *   last), End (asked first)
  * buttonsFor decides what may be pressed: e.g. Next is off while a press is
@@ -74,7 +78,17 @@ export default function SessionScreen({ interview, onEnded }) {
           <p className="tk-mono lc-meta iv-phase" role="status">{T[state.phase]}</p>
           {label && <span className="tk-mono lc-label">{label}</span>}
           {state.question && <h1 className="tk-cd iv-question">{state.question}</h1>}
-          {b.replay && <button type="button" className="tk-mono tk-ghost lc-pill-sm iv-replay" onClick={() => command('repeat')}>{T.replay}</button>}
+          {state.followUp && (
+            <div className="iv-follow-up">
+              <span className="tk-mono lc-label">{T.followUp}</span>
+              <p className="tk-cd iv-follow-up-text">{state.followUp}</p>
+            </div>
+          )}
+          {b.replay && (
+            <button type="button" className="tk-mono tk-ghost lc-pill-sm iv-replay" onClick={() => command('repeat')}>
+              {state.followUp ? T.replayFollowUp : T.replay}
+            </button>
+          )}
           {state.said && state.phase === 'speaking' && <p className="iv-said">{state.said}</p>}
           {state.hint && <p className="tk-mono lc-note iv-hint"><b>{T.hintGiven}:</b> {state.hint}</p>}
 
@@ -98,6 +112,12 @@ export default function SessionScreen({ interview, onEnded }) {
             </form>
           )}
 
+          {state.followUp && (
+            <section className="iv-so-far iv-first-answer" aria-label={T.firstAnswer}>
+              <span className="tk-mono lc-label">{T.firstAnswer}</span>
+              <p>{state.firstAnswer}</p>
+            </section>
+          )}
           <section className="iv-so-far" aria-label={T.soFar}>
             <span className="tk-mono lc-label">{T.soFar}</span>
             <p aria-live="polite">{state.answer || <span className="lc-meta">{T.nothingYet}</span>}</p>

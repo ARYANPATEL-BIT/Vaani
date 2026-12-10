@@ -110,6 +110,9 @@
 .lc.iv .iv-replay { align-self: flex-start; }
 .lc.iv .iv-said { margin: 0; color: var(--tk-muted); font-style: italic; }
 .lc.iv .iv-hint { margin: 0; }
+/* The one follow-up question, under its question (smaller, set off by a rule). */
+.lc.iv .iv-follow-up { border-left: 3px solid var(--tk-line); padding-left: 14px; }
+.lc.iv .iv-follow-up-text { font-size: clamp(20px, 2.6vw, 28px); line-height: 1.15; margin: 4px 0 0; }
 /* Push to talk: a big round button; red and pulsing while recording.
    touch-action: none, so holding it on a phone never scrolls the page or
    opens the text-selection menu (HoldToTalk.jsx). */
@@ -130,6 +133,8 @@
 .lc.iv .iv-type .lc-btn { align-self: flex-start; }
 .lc.iv .iv-so-far { border: 1.5px solid var(--tk-line); border-radius: 14px; padding: 12px 16px; background: var(--tk-wash); }
 .lc.iv .iv-so-far p { margin: 6px 0 0; }
+/* The answer given before the follow-up: kept in view, dimmed. */
+.lc.iv .iv-first-answer { opacity: 0.6; background: none; }
 .lc.iv .iv-controls { flex-wrap: wrap; align-items: center; }
 .lc.iv .iv-hint-warn { flex-basis: 100%; }
 .lc.iv .iv-end-btn { align-self: flex-start; }

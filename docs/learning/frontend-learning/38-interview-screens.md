@@ -12,7 +12,9 @@ so far", Redo, Hint, Skip, Next ("Finish" on the last) and End. Then a scoring s
 "Score again" if scoring failed, and the results for report version 2: score, strong and weak
 topics, what to focus on next with links to the lecture lines, what was missing, what was
 wrong with its correction, and a card per question. The interview links, route and history
-tab, hidden on dev for a demo, are back.
+tab, hidden on dev for a demo, are back. Added 2026-12-10: **follow-up questions** (a
+setting, on by default): "Thinking..." while "next" is judged, the follow-up under the
+question, and the follow-up and its answer on each result card.
 
 ## 2. Why
 
@@ -55,6 +57,21 @@ field, editable text or a focused button, so typing a space never starts a recor
 `usePlaybackQueue` plays the interviewer's speech as it arrives, so each question is spoken
 automatically; a button stops it at once.
 
+**Follow-ups.** Two new messages go through the same reducer. `interview.judging` sets the
+phase `judging`: the status reads "Thinking...", and `buttonsFor` allows only End, because
+any other button (or a press) would cut the judge on the server and the next "next" would
+pay for a second request. "Okay." is spoken meanwhile, so `turn.state speaking` must NOT
+end judging; `cancelling` (End cut it) or `idle` does. `interview.follow_up` stores the
+follow-up (`followUp`), moves the answer so far to `firstAnswer`, and empties `answer`:
+from then on `interview.answer` carries the follow-up's answer (contracts §2.11), so Redo
+clears only that. `SessionScreen.jsx` shows the follow-up under the question with a
+"Follow-up" label, and the first answer above "your answer so far", dimmed (`opacity` in
+`interview.css`). The next `interview.question` clears both. The settings card is one more
+segmented choice (`FOLLOW_UPS` in `interviewContent.js`, `followUps` in the form, sent as
+`follow_ups` by `setup.createPayload`). `resultsView.js` reads `follow_up` and
+`follow_up_answer` (missing in a report built before follow-ups: read as none) and
+`ResultsQuestions.jsx` shows them under the answer, so the print view gets them too.
+
 **React's double start.** In development React's StrictMode mounts each component twice to
 expose unsafe effects. Two starts would open two sockets for one interview, and the server ends
 an interview when its socket closes. The start is scheduled with a zero-delay timer that the
@@ -80,6 +97,7 @@ is scored; `live` in a tab that did not start it is polled too, with End.
 | One reducer for all session logic | `useState` flags set in each message handler | The rules (e.g. a piece's `thinking` is not the interviewer's) would be spread over handlers and untestable without a browser |
 | Follow pttPress's real state for "recording" | Set "recording" on the button's pointer-down | A press the hook refused (no mic yet) would show "recording", then wait for ever for a transcript |
 | Space bar via `spaceStartsTalk`, voice only, never in text fields | Any space starts talking | Typing an answer or a space on a button would start a recording |
+| While judging, only End can be pressed | Disable only Next, Redo and Skip | Talk, type, Hint or Replay would also cut the judge, and the next "next" would cost a second model request |
 | A zero-delay timer for the one start | Start in the Start button's click | The session's hook lives in the session screen, mounted after the click; moving it up would spread the session over two components |
 
 ## 6. Known issues

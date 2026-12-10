@@ -43,8 +43,13 @@ export const INPUTS = [
   { id: 'voice', label: 'Voice (push to talk)' },
   { id: 'text', label: 'Typing' },
 ];
+// Follow-up questions: on or off (the server's default is on).
+export const FOLLOW_UPS = [
+  { id: true, label: 'On' },
+  { id: false, label: 'Off' },
+];
 /** What the settings start at (the server's own defaults, plus 10 questions). */
-export const DEFAULT_SETTINGS = { questionCount: 10, difficulty: 'mixed', answerLanguage: 'en', input: 'voice' };
+export const DEFAULT_SETTINGS = { questionCount: 10, difficulty: 'mixed', answerLanguage: 'en', input: 'voice', followUps: true };
 
 export const TYPE_LABEL = {
   conceptual: 'Conceptual',
@@ -108,6 +113,8 @@ export const TEXT = {
     language: 'You will answer in',
     languageNote: 'The interviewer speaks English. Your language is never marked down.',
     input: 'Answer by',
+    followUps: 'Follow-up questions',
+    followUpsNote: 'When an answer is only partly there, the interviewer may ask one short follow-up. It never lowers your score.',
     create: 'Create interview',
     creating: 'Creating…',
   },
@@ -135,6 +142,7 @@ export const TEXT = {
     recording: 'Recording… release to stop',
     transcribing: 'Adding your words…',
     waiting: 'One moment…',
+    judging: 'Thinking…',
     ended: 'That was the interview. Scoring your answers…',
     hold: 'Hold to talk',
     holdKey: 'or hold the space bar',
@@ -142,11 +150,14 @@ export const TEXT = {
     typeLabel: 'Your answer (you can send it in pieces)',
     add: 'Add to answer',
     soFar: 'Your answer so far',
+    followUp: 'Follow-up',
+    firstAnswer: 'Your first answer',
     nothingYet: 'Nothing yet.',
     hint: 'Hint',
     hintWarn: 'A hint lowers this question\'s score',
     hintGiven: 'Hint',
     replay: 'Replay the question',
+    replayFollowUp: 'Replay the follow-up',
     redo: 'Redo',
     skip: 'Skip',
     end: 'End interview',
@@ -171,6 +182,9 @@ export const TEXT = {
     perLecture: 'By lecture',
     questions: 'Questions and answers',
     yourAnswer: 'Your answer',
+    followUp: 'Follow-up',
+    yourFollowUpAnswer: 'Your answer to the follow-up',
+    followUpUnanswered: 'Not answered.',
     improve: 'How to improve',
     outline: 'Answer outline',
     keyPoints: 'Key points',

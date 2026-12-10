@@ -69,8 +69,15 @@ def question(index: int, points: int = 2, lectures=("lecA",), concept="Inertia")
     }
 
 
-def answer(status="answered", text="", hint=0):
-    return {"status": status, "answer_text": text, "hint_used": hint, "repeats": 0}
+def answer(status="answered", text="", hint=0, follow_up=None, follow_up_answer=None):
+    return {
+        "status": status,
+        "answer_text": text,
+        "follow_up_text": follow_up,
+        "follow_up_answer": follow_up_answer,
+        "hint_used": hint,
+        "repeats": 0,
+    }
 
 
 def entry(q, points, wrong=(), improve=("Name the law.",)) -> dict:

@@ -117,7 +117,11 @@ it). Every press or typed text is ADDED to the current answer. The client
 sends interview.command (next, redo, repeat, hint, skip, end); the server
 sends interview.question, interview.answer, interview.hint and
 interview.ended, beside the usual turn messages. Nothing advances on its
-own. A normal session is unchanged.
+own. With follow-up questions on (the interview's settings), "next" on an
+answer may first be judged: interview.judging while the judge runs, then
+at most one interview.follow_up per question; after it, interview.answer
+for that question carries the answer to the follow-up. A normal session is
+unchanged.
 
 Pydantic models are used because they validate incoming JSON for us: if the
 client sends the wrong shape, constructing the model raises instead of letting
@@ -432,8 +436,22 @@ def interview_question(index: int, total: int, text: str) -> dict:
 
 
 def interview_answer(index: int, text: str) -> dict:
-    """The whole answer to question `index` so far ("" after redo)."""
+    """The whole answer to question `index` so far ("" after redo); after
+    interview.follow_up, the whole answer to the follow-up."""
     return {"type": "interview.answer", "index": index, "text": text}
+
+
+def interview_judging(index: int) -> dict:
+    """The live judge is reading question `index`'s answer. It ends with
+    interview.follow_up, interview.question or interview.ended, or with the
+    turn being cut (turn.state cancelling)."""
+    return {"type": "interview.judging", "index": index}
+
+
+def interview_follow_up(index: int, text: str) -> dict:
+    """The one follow-up question asked on question `index`. From now on,
+    interview.answer for `index` carries the answer to the follow-up."""
+    return {"type": "interview.follow_up", "index": index, "text": text}
 
 
 def interview_hint(index: int, text: str) -> dict:

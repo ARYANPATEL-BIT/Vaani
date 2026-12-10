@@ -201,17 +201,18 @@ class InterviewStore:
     async def save_answer(self, interview_id: str, idx: int, row: dict) -> None:
         """Insert or replace question `idx`'s answer row as it stands now
         (the interviewer writes it after every change, so an interview cut
-        short keeps what was said). `row`: status, answer_text, hint_used,
-        repeats. The follow-up columns of schema v10 are no longer written
-        (the interview asks no follow-up): they stay NULL."""
+        short keeps what was said). `row`: status, answer_text,
+        follow_up_text, follow_up_answer (NULL unless a follow-up was
+        asked: flow.py), hint_used, repeats."""
         await self._write(
             "interview_answer",
             [
                 (
                     "INSERT OR REPLACE INTO interview_answers (interview_id, "
-                    "question_idx, status, answer_text, hint_used, repeats, "
-                    "updated_at) VALUES (:id, :idx, :status, :answer_text, "
-                    ":hint_used, :repeats, :at)",
+                    "question_idx, status, answer_text, follow_up_text, "
+                    "follow_up_answer, hint_used, repeats, updated_at) VALUES "
+                    "(:id, :idx, :status, :answer_text, :follow_up_text, "
+                    ":follow_up_answer, :hint_used, :repeats, :at)",
                     {"id": interview_id, "idx": idx, "at": now_iso(), **row},
                 )
             ],

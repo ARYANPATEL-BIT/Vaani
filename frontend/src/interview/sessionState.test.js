@@ -7,7 +7,7 @@
  *
  * Covers: the phases (greeting, a spoken piece, a typed piece, a press that
  * cuts the interviewer, a button, the end, a dropped socket); the answer so
- * far; "Question 3 of 9" and "Finish"; which buttons work when; and the
+ * far; judging and the follow-up (what may be pressed, what is shown); "Question 3 of 9" and "Finish"; which buttons work when; and the
  * space bar (voice only, never from a text field or editable text).
  */
 
@@ -124,6 +124,46 @@ assert('a new session is connecting, with nothing pressable', voice.phase === 'c
   const last = play(voice, [...GREETING, QUESTION(2)]);
   assert('"Next" on every question, "Finish" on the last', buttonsFor(play(voice, GREETING)).nextLabel === 'Next'
     && isLast(last) && buttonsFor(last).nextLabel === 'Finish');
+}
+
+// --- follow-ups: judging, then one follow-up ---
+{
+  const answered = play(initialSession('text'), [...GREETING, server({ type: 'interview.answer', index: 0, text: 'about motion' })]);
+  const sent = reduce(answered, { type: 'command.sent' });
+  const judging = play(sent, [turn('thinking'), server({ type: 'interview.judging', index: 0 })]);
+  assert('interview.judging: "Thinking…"', judging.phase === 'judging');
+  const b = buttonsFor(judging);
+  assert('while judging only End works: no next, redo, skip, hint, replay or typing',
+    b.end && !b.next && !b.redo && !b.skip && !b.hint && !b.replay && !b.type && !b.talk);
+  const okay = play(judging, [server({ type: 'agent.text', delta: 'Okay. ' }), turn('speaking')]);
+  assert('"Okay." spoken while judging: still judging', okay.phase === 'judging');
+  const asked = play(okay, [server({ type: 'interview.follow_up', index: 0, text: 'And when nothing pushes it?' })]);
+  assert('the follow-up: shown, the first answer kept, the answer so far starts again',
+    asked.followUp === 'And when nothing pushes it?' && asked.firstAnswer === 'about motion' && asked.answer === '');
+  assert('the follow-up is spoken: speaking, not judging', asked.phase === 'speaking');
+  const ready = play(asked, [server({ type: 'agent.done' }), turn('idle')]);
+  assert('after the follow-up: next, skip and hint work again; redo needs a follow-up answer',
+    buttonsFor(ready).next && buttonsFor(ready).skip && buttonsFor(ready).hint && !buttonsFor(ready).redo);
+  const more = play(ready, [{ type: 'text.sent' }, turn('listening'), turn('thinking'),
+    server({ type: 'interview.answer', index: 0, text: 'it keeps going' }), turn('idle')]);
+  assert('interview.answer now fills the follow-up\'s answer, the first answer stays',
+    more.answer === 'it keeps going' && more.firstAnswer === 'about motion' && buttonsFor(more).redo);
+  const next = play(more, [{ type: 'command.sent' }, turn('thinking'), QUESTION(1),
+    server({ type: 'agent.text', delta: 'Question text 1' }), turn('speaking')]);
+  assert('the next question clears the follow-up and the first answer',
+    next.followUp === null && next.firstAnswer === '' && next.answer === '' && next.index === 1);
+
+  // Complete, or a judge failure: the next question straight after judging.
+  const movedOn = play(judging, [server({ type: 'agent.text', delta: 'Okay. ' }), turn('speaking'), QUESTION(1)]);
+  assert('judged complete: the next question is spoken, judging is over',
+    movedOn.phase === 'speaking' && movedOn.index === 1 && movedOn.followUp === null);
+  // End pressed while judging: the turn is cut, the end runs.
+  const ending = play(reduce(judging, { type: 'command.sent' }), [turn('cancelling'), turn('thinking')]);
+  assert('End while judging: waiting for the end, judging is over', ending.phase === 'waiting');
+  const cut = play(judging, [turn('cancelling')]);
+  assert('a judge cut any other way is no longer judging', cut.phase === 'speaking');
+  assert('a judging message for another question is ignored',
+    reduce(answered, server({ type: 'interview.judging', index: 5 })).phase === answered.phase);
 }
 
 // --- the space bar ---

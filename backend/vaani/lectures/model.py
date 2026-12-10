@@ -23,7 +23,8 @@ then constrains the reply to JSON of that shape (gemini.py). The reply is
 still parsed and validated here: JSON mode makes broken JSON rare, not
 impossible (a stream can still stop half way).
 
-PARSING (`_parse`). The reply is read from its first "{" as exactly ONE JSON
+PARSING (`parse_reply`; the interview's live judge, interviews/follow_up.py,
+uses it too). The reply is read from its first "{" as exactly ONE JSON
 value (json.JSONDecoder.raw_decode). Anything after that value (a closing
 ``` fence, a sentence, or the object written a second time, which is what
 "trailing characters at line 2 column 1" was) is ignored and its length
@@ -139,7 +140,7 @@ class ModelCaller:
             # A second failure raises.
             reply = await self._complete(messages, cancel, json_schema)
         try:
-            return _parse(reply, shape)
+            return parse_reply(reply, shape)
         except InvalidReply as exc:
             first_error = str(exc)  # where and what, never the reply's text
             log.warning(
@@ -152,7 +153,7 @@ class ModelCaller:
         ]
         reply = await self._complete(retry, cancel, json_schema)
         try:
-            return _parse(reply, shape)
+            return parse_reply(reply, shape)
         except InvalidReply as exc:
             raise StepFailed(
                 f"the model's {shape.__name__} reply was invalid twice: {exc}"
@@ -227,7 +228,7 @@ class InvalidReply(Exception):
     and what went wrong, never the reply's text (it holds lecture content)."""
 
 
-def _parse(reply: str, shape: type[BaseModel]) -> BaseModel:
+def parse_reply(reply: str, shape: type[BaseModel]) -> BaseModel:
     """The reply's first JSON value, validated against `shape` (module doc)."""
     start = reply.find("{")
     if start < 0:

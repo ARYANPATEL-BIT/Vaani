@@ -2,7 +2,8 @@
  * ResultsQuestions -- one card per question (resultsView.js questions):
  *   the number, where it comes from, its type and level, the verdict badge
  *   (correct / partly correct / incorrect / not answered) and the score;
- *   the question; your answer; the key points marked ("2 covered · 1
+ *   the question; your answer; the follow-up and your answer to it (when
+ *   the interviewer asked one); the key points marked ("2 covered · 1
  *   missed"); any wrong statements with their correct version; how to
  *   improve; and the answer outline (every key point with its result, your
  *   words that showed it, and where it was taught), collapsed in a
@@ -51,6 +52,14 @@ export default function ResultsQuestions({ questions, print = false }) {
               <span className="tk-mono lc-label">{T.yourAnswer}</span>
               <p>{q.answer ?? <span className="lc-meta">{q.statusLabel}</span>}</p>
             </div>
+            {q.followUp && (
+              <div className="iv-answer iv-follow-up">
+                <span className="tk-mono lc-label">{T.followUp}</span>
+                <p className="iv-q-text">{q.followUp}</p>
+                <span className="tk-mono lc-label">{T.yourFollowUpAnswer}</span>
+                <p>{q.followUpAnswer ?? <span className="lc-meta">{T.followUpUnanswered}</span>}</p>
+              </div>
+            )}
             {q.marks && <p className="tk-mono lc-meta"><span className="lc-label">{T.keyPoints}</span> {q.marks}</p>}
             {q.wrong.map((w) => <Wrong key={w.key} w={w} print={print} />)}
             {q.improve.length > 0 && (

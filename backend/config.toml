@@ -706,7 +706,8 @@ planner_max_tokens = 150000
 # backend/; backend/data/ is gitignored). For debugging; never printed.
 plan_debug_dir = "data/debug"
 # A hint that repeats this many words in a row from one of its question's
-# key points gives the answer away: code removes it.
+# key points gives the answer away: code removes it. The live judge's
+# follow-up question is held to the same rule (interviews/follow_up.py).
 hint_overlap_words = 4
 # Report: a concept scored at or above strong_at is strong; below
 # revise_below it is weak and goes in "focus next". A question's verdict:
@@ -723,6 +724,17 @@ improve_max_lines = 2
 # talk's [asr] timeout_s (5 s) allows, and a timed-out piece is lost, so an
 # interview's transcription timeout is longer. Not measured: a safe value.
 asr_timeout_s = 30.0
+# --- The live judge (vaani/interviews/follow_up.py) ---
+# When the student's settings have follow-up questions on, "next" on a
+# question with an answer makes ONE model request through [llm]'s chain
+# (Groq, then Gemini on failover): is the answer complete, partial or no
+# answer, and for a partial one, a follow-up question. Past this many
+# seconds (the whole chain, failover included) the interview moves on with
+# no follow-up, as it does for any other judge failure.
+judge_timeout_s = 4.0
+# A follow-up longer than this (or one that repeats hint_overlap_words words
+# in a row from a key point) is replaced by lines.follow_up_generic.
+follow_up_max_chars = 200
 
 [interview.lines]
 # Everything the interviewer says that is not a stored question or hint.
@@ -733,6 +745,10 @@ hint_none = "There is no hint for this one. Think about how the lecture explaine
 closing_completed = "That was the last question. Thank you, your report will be ready in a moment."
 closing_student = "Okay, we'll stop here. Thank you, your report will be ready in a moment."
 closing_asr_cap = "I'm sorry, the speech service has reached its limit for now, so we have to stop here. Your report will cover what you answered."
+# Said at once when "next" starts the live judge, so the wait is not silent.
+judging_ack = "Okay."
+# Said instead of a follow-up that would give the answer away.
+follow_up_generic = "Can you say a bit more about that?"
 
 [frontend]
 # Vite's production build of the browser app (npm run build), relative to
