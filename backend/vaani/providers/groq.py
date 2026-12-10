@@ -35,9 +35,10 @@ from vaani.providers.base import (
     ProviderTimeoutError,
     ProviderUnavailableError,
     RateLimitedError,
+    RequestTooLargeError,
     TextChunk,
 )
-from vaani.providers.streaming import stream_lines
+from vaani.providers.streaming import retry_after_s, stream_lines
 from vaani.spend import RequestCap
 
 log = logging.getLogger("vaani.providers.groq")
@@ -137,7 +138,11 @@ class GroqProvider(LLMProvider):
         message = f"groq: HTTP {status} {detail}".rstrip()
         log.warning("%s", message)
         if status == 429:
-            return RateLimitedError(message)
+            return RateLimitedError(message, retry_after_s(response))
+        if status == 413:
+            # Over the tokens-per-minute limit (8K for gpt-oss-20b on the
+            # free tier): a provider with a bigger limit can take it.
+            return RequestTooLargeError(message)
         if status in (401, 403):
             return AuthenticationError(message)
         if status == 504:
@@ -153,7 +158,7 @@ class GroqProvider(LLMProvider):
                 f"can use with GET {self._settings.base_url}/models and update "
                 f"[llm.groq] model in config.toml. {detail}".rstrip()
             )
-        # 400, 413, 422...: our request is wrong.
+        # 400, 422...: our request is wrong.
         return ProviderFailedError(message)
 
     def _redact(self, text: str) -> str:

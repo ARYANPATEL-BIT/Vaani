@@ -38,7 +38,7 @@ def seg(sid: int, start_s: float, end_s: float) -> dict:
 def run_stage1(tmp_path, replies: list[str], segments: list[dict], **cfg):
     for s in segments:
         s["text"] = f"line {s['id']}"
-    caller = ModelCaller(ScriptedAnalysisLLM(replies), Pacer(0.0), [])
+    caller = ModelCaller(ScriptedAnalysisLLM(replies), Pacer(0.0))
     settings = lecture_settings(tmp_path, **cfg)
     return asyncio.run(
         stage1.run(caller, PLANNED, segments, [], settings, asyncio.Event())
@@ -261,7 +261,7 @@ def test_a_v4_file_is_migrated_to_v5_without_planned_minutes(tmp_path) -> None:
     conn.commit()
     conn.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 10  # on to v10
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 11  # on to v11
     columns = [row[1] for row in conn.execute("PRAGMA table_info(lecture_topics)")]
     assert columns == ["lecture_id", "idx", "name", "scope_note", "completed"]  # v9
     assert conn.execute("SELECT name, scope_note FROM lecture_topics").fetchall() == [

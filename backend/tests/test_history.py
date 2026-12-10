@@ -173,6 +173,6 @@ def test_a_v5_file_is_migrated_to_v6_and_old_sessions_have_no_owner(tmp_path) ->
     conn.commit()
     conn.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 10  # on to v10
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 11  # on to v11
     assert conn.execute("SELECT owner_email FROM sessions").fetchall() == [(None,)]
     conn.close()

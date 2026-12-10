@@ -30,7 +30,7 @@ class TextChunk:
 
     `model` is the model the provider says actually produced it (it can differ
     from the one we asked for), or None if the provider did not say.
-    `provider` is the provider's name in [llm].provider_order, set by the
+    `provider` is the provider's name ("groq", "gemini"...), set by the
     ProviderChain (a provider used on its own leaves it None).
     """
 
@@ -50,7 +50,22 @@ class ProviderError(Exception):
 
 
 class RateLimitedError(ProviderError):
-    """The provider refused because we are sending too much (HTTP 429)."""
+    """The provider refused because we are sending too much (HTTP 429).
+
+    `retry_after_s`: the seconds its Retry-After header asked us to wait, or
+    None when it sent none. The chain then skips that entry until the time
+    is up (providers/budget.py).
+    """
+
+    def __init__(self, message: str, retry_after_s: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
+
+
+class RequestTooLargeError(ProviderError):
+    """The request is bigger than this provider accepts right now (HTTP 413:
+    Groq's tokens-per-minute limit on a long prompt). Another provider with
+    a larger limit may take it, so the chain fails over at once."""
 
 
 class AuthenticationError(ProviderError):
@@ -76,20 +91,28 @@ class ProviderFailedError(ProviderError):
 class Attempt:
     """What one provider in a chain did before the chain gave up on it."""
 
-    provider: str  # our name for it, as in config.toml's provider_order
+    provider: str  # "provider:model", as in a [chains] entry
     error: str  # the error type's name, e.g. "RateLimitedError"
     detail: str  # the error message (already free of secrets)
     elapsed_ms: float  # from starting this provider to its failure
 
 
 class ProvidersExhaustedError(ProviderError):
-    """Every provider in the chain failed with an error that allowed failover.
+    """Every provider in the chain was skipped (daily budget, Retry-After) or
+    failed with an error that allowed failover.
 
-    `attempts` holds what each one did, in the order they were tried.
+    `attempts` holds what each one did, in the order they were tried; a
+    skipped one has error "Skipped" (daily budget) or "RetryAfter".
+    `retry_in_s`: seconds until the next daily budget reset, when the chain
+    has a budget (else None). Background jobs use it to decide when to try
+    again (lectures/model.ExhaustedRetry).
     """
 
-    def __init__(self, attempts: Sequence[Attempt]) -> None:
+    def __init__(
+        self, attempts: Sequence[Attempt], retry_in_s: float | None = None
+    ) -> None:
         self.attempts = list(attempts)
+        self.retry_in_s = retry_in_s
         tried = "; ".join(
             f"{a.provider}: {a.error} after {a.elapsed_ms:.0f} ms ({a.detail})"
             for a in self.attempts

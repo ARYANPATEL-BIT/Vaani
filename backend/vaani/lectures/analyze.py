@@ -66,9 +66,10 @@ carry false.
 import asyncio
 import json
 import logging
+from dataclasses import replace
 from time import perf_counter
 
-from vaani.config import LectureSettings, Settings
+from vaani.config import ChainSettings, LectureSettings, Settings
 from vaani.lectures import (
     completion,
     delivery,
@@ -81,10 +82,18 @@ from vaani.lectures import (
     structure,
     study_notes,
 )
-from vaani.lectures.model import Cancelled, ModelCaller, Pacer, StepFailed
+from vaani.lectures.model import (
+    Cancelled,
+    Exhausted,
+    ExhaustedRetry,
+    ModelCaller,
+    Pacer,
+    StepFailed,
+    wait_or_cancel,
+)
 from vaani.lectures.store import LectureStore
 from vaani.providers.base import LLMProvider
-from vaani.providers.chain import build_chain
+from vaani.providers.chain import ProviderChain, build_chain
 from vaani.spend import RequestCap
 
 log = logging.getLogger("vaani.lectures.analyze")
@@ -95,18 +104,22 @@ NOTE = "only speech the microphone picked up clearly is analysed"
 
 
 def build_analysis_llm(settings: Settings, cap: RequestCap) -> LLMProvider:
-    """The provider [lecture].analysis_provider names, from its [llm.<name>]
-    settings, with [lecture].analysis_timeout_s as its timeout.
+    """SCRIPTS ONLY (the server uses [chains].observe_analysis, built in
+    providers/chains.py): the provider [lecture].analysis_provider names,
+    from its [llm.<name>] settings, with [lecture].analysis_timeout_s as its
+    timeout and [lecture].analysis_overload_waits_s as its overload waits.
 
-    Built by the existing build_chain on a COPY of the settings whose
-    provider_order is that one name: no new provider code, the same key
-    check at startup, and the same spend cap as the conversation.
+    Built by build_chain on a COPY of the settings whose provider_order is
+    that one name: the same key check and spend cap as the conversation.
     """
     name = settings.lecture.analysis_provider
     llm = settings.llm.model_copy(deep=True)
     llm.provider_order = [name]
     getattr(llm, name).timeout_s = settings.lecture.analysis_timeout_s
-    return build_chain(settings.model_copy(update={"llm": llm}), cap)
+    chain = build_chain(settings.model_copy(update={"llm": llm}), cap)
+    waits = tuple(settings.lecture.analysis_overload_waits_s)
+    entry = replace(chain.entries[0], overload_waits_s=waits)
+    return ProviderChain([entry])
 
 
 class Analyzer:
@@ -116,9 +129,12 @@ class Analyzer:
         cfg: LectureSettings,
         llm: LLMProvider | None,
         pacer: Pacer | None = None,
+        *,
+        chains: ChainSettings,  # failed_retry_s, failed_retries
     ) -> None:
         self._store = store
         self._cfg = cfg
+        self._chains = chains
         self._llm = llm  # None: [llm].enabled is false; model stages then fail
         # One pacer for the process: two lectures analysed at once still
         # share the provider's requests-a-minute limit. app.py passes in the
@@ -132,7 +148,26 @@ class Analyzer:
         it failed. Never raises, except asyncio.CancelledError."""
         started = perf_counter()
         try:
-            report = await self._report(lecture_id, cancel)
+            # Every provider used up or down: the lecture stays 'processing'
+            # and the whole analysis runs again later, when ExhaustedRetry
+            # says (lectures/model.py). A restart meanwhile re-runs it.
+            retry = ExhaustedRetry(
+                self._chains.failed_retry_s, self._chains.failed_retries
+            )
+            while True:
+                try:
+                    report = await self._report(lecture_id, cancel)
+                    break
+                except Exhausted as exc:
+                    seconds = retry.wait_s(exc)
+                    log.warning(
+                        "lecture %s: no analysis provider left (%s); "
+                        "analysing again in %.0f s",
+                        lecture_id,
+                        exc,
+                        seconds,
+                    )
+                    await wait_or_cancel(cancel, seconds)
         except Cancelled:
             log.info("lecture %s: analysis cancelled", lecture_id)
             return
@@ -163,9 +198,7 @@ class Analyzer:
         segments = await self._store.segments(lecture_id)
         chunks = await self._store.chunks(lecture_id)
         cfg = self._cfg
-        caller = ModelCaller(
-            self._llm, self._pacer, self._cfg.analysis_overload_waits_s
-        )  # counts THIS lecture's
+        caller = ModelCaller(self._llm, self._pacer)  # counts THIS lecture's
         errors: dict[str, str] = {}
         dropped = unverified = 0
         carried = await self._carried_items(lecture)

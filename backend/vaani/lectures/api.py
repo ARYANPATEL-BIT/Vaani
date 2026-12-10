@@ -372,6 +372,8 @@ async def get_lecture(lecture_id: str, request: Request) -> dict:
     lecture.pop("owner_email")
     lecture["completion"] = completion.view(lecture, request.app.state.settings.lecture)
     lecture.pop("finished_at")
+    # v0.10: SQLite stores 0/1; the API says false/true.
+    lecture["transcribed_locally"] = bool(lecture["transcribed_locally"])
     return {
         **lecture,
         "topics": await store.topics(lecture_id),

@@ -13,6 +13,7 @@ from pydantic import SecretStr
 
 from vaani.asr.base import AsrError, Recognizer, Transcript
 from vaani.config import AsrSettings, LectureSettings
+from vaani.providers.budget import Budget
 from vaani.spend import RequestCap
 
 __all__ = [
@@ -27,19 +28,27 @@ log = logging.getLogger("vaani.asr")
 
 
 def build_recognizer(
-    cfg: AsrSettings, sample_rate: int, groq_api_key: SecretStr | None
+    cfg: AsrSettings,
+    sample_rate: int,
+    groq_api_key: SecretStr | None,
+    budget: Budget | None = None,
 ) -> Recognizer:
     """The recogniser [asr].engine names. Raises AsrError if it cannot run.
 
     `groq_api_key` is Settings.groq_api_key, read only for engine = "groq".
+    `budget` (app.py): Groq's live requests are counted against the daily
+    budget Observe's speech-to-text checks (asr/groq.py). None: not counted.
     """
     if cfg.engine == "groq":
-        return _build_groq(cfg, sample_rate, groq_api_key)
+        return _build_groq(cfg, sample_rate, groq_api_key, budget)
     return _build_whisper(cfg.model_dump_json(), sample_rate)
 
 
 def _build_groq(
-    cfg: AsrSettings, sample_rate: int, api_key: SecretStr | None
+    cfg: AsrSettings,
+    sample_rate: int,
+    api_key: SecretStr | None,
+    budget: Budget | None,
 ) -> Recognizer:
     """Not cached: there is no model to load, only an HTTP client to make."""
     if api_key is None or not api_key.get_secret_value():
@@ -63,7 +72,7 @@ def _build_groq(
     log.info(
         "asr engine groq: %s, audio is sent to %s", cfg.groq.model, cfg.groq.base_url
     )
-    return GroqRecognizer(cfg, sample_rate, api_key, cap)
+    return GroqRecognizer(cfg, sample_rate, api_key, cap, budget=budget)
 
 
 def build_lecture_recognizer(

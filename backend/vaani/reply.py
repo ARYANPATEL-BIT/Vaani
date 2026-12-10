@@ -25,7 +25,10 @@ state is then the canceller's to move, never `_answer`'s.
 
 Failure is never silence: any provider error sends LLM_FAILED and then idle;
 a synthesis error stops the reply and sends TTS_FAILED. agent.text already
-sent stays on screen, so the text can show more than was spoken.
+sent stays on screen, so the text can show more than was spoken. When every
+[chains].talk provider was skipped or failed BEFORE saying anything, the
+reply is the busy line ([reply_language.busy]), ended like an answer but
+not kept in history; its turn row says failed (LLM_FAILED).
 
 Each reply fills in a ReplyRecord (turn_log.py) as it goes: deltas,
 provider, error, what was heard. The turn's database row is built from it.
@@ -41,8 +44,8 @@ from vaani.config import Settings
 from vaani.language import turn_language
 from vaani.persona import assemble, looks_like_injection
 from vaani.protocol import ErrorCode, TurnState, agent_done, agent_text, error
-from vaani.providers.base import LLMProvider, ProviderError
-from vaani.reply_stream import stream_reply
+from vaani.providers.base import LLMProvider, ProviderError, ProvidersExhaustedError
+from vaani.reply_stream import say_line, stream_reply
 from vaani.session import Session
 from vaani.speaker import Speaker
 from vaani.spend import SpendCapExceededError
@@ -213,18 +216,27 @@ class Responder:
                     note,
                 )
                 record.parts.clear()  # a retry replaces the failed attempt
-                if await stream_reply(
-                    self._chain,
-                    messages,
-                    record,
-                    cancel,
-                    speaker,
-                    self._chunker_cfg,
-                    self._send,
-                    self._telemetry,
-                    ended_at,
-                    self._forced_voice,
-                ):
+                try:
+                    if await stream_reply(
+                        self._chain,
+                        messages,
+                        record,
+                        cancel,
+                        speaker,
+                        self._chunker_cfg,
+                        self._send,
+                        self._telemetry,
+                        ended_at,
+                        self._forced_voice,
+                    ):
+                        break
+                except ProvidersExhaustedError as exc:
+                    # No provider left, and nothing said yet: the busy line
+                    # is the reply (a TtsError goes to the handler below).
+                    log.warning("session %s: turn %s: %s", sid, turn_id, exc)
+                    record.error = ErrorCode.LLM_FAILED
+                    line = self._notes.busy[self._forced_voice or "en"]
+                    await say_line(line, record, cancel, speaker, self._send)
                     break
                 log.warning(
                     "session %s: turn %s attempt %d in the wrong script",
@@ -283,7 +295,8 @@ class Responder:
             return  # cut while playing: the barge-in recorded what was heard
         # Played in full. No await between the check above and the state
         # change, so a barge-in sees either this reply or `idle`, never both.
-        self.remember(transcript, reply)
+        if record.error is None:  # the busy line is no answer to remember
+            self.remember(transcript, reply)
         await self._move_to(TurnState.IDLE)
 
     async def _error_then_idle(

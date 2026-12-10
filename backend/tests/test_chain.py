@@ -28,7 +28,7 @@ from vaani.providers.base import (
     RateLimitedError,
     TextChunk,
 )
-from vaani.providers.chain import ProviderChain, build_chain
+from vaani.providers.chain import Entry, ProviderChain, build_chain
 from vaani.providers.gemini import GeminiProvider
 from vaani.providers.groq import GroqProvider
 from vaani.spend import RequestCap, SpendCapExceededError
@@ -81,7 +81,7 @@ def collect(chain: ProviderChain, cancel: asyncio.Event | None = None):
 def test_their_side_broken_fails_over_to_next(error, caplog) -> None:
     first = StubProvider(error=error)
     second = StubProvider(chunks=["from ", "groq"])
-    chain = ProviderChain([("gemini", first), ("groq", second)])
+    chain = ProviderChain([Entry("gemini", first), Entry("groq", second)])
 
     with caplog.at_level(logging.WARNING, logger="vaani.providers.chain"):
         assert collect(chain) == ["from ", "groq"]
@@ -101,7 +101,9 @@ def test_their_side_broken_fails_over_to_next(error, caplog) -> None:
 )
 def test_our_side_wrong_does_not_fail_over(error) -> None:
     second = StubProvider(chunks=["never"])
-    chain = ProviderChain([("gemini", StubProvider(error=error)), ("groq", second)])
+    chain = ProviderChain(
+        [Entry("gemini", StubProvider(error=error)), Entry("groq", second)]
+    )
 
     with pytest.raises(type(error)):
         collect(chain)
@@ -111,8 +113,8 @@ def test_our_side_wrong_does_not_fail_over(error) -> None:
 def test_all_failing_raises_exhausted_with_each_attempt() -> None:
     chain = ProviderChain(
         [
-            ("gemini", StubProvider(error=RateLimitedError("gemini: HTTP 429"))),
-            ("groq", StubProvider(error=ProviderTimeoutError("groq: 10s"))),
+            Entry("gemini", StubProvider(error=RateLimitedError("gemini: HTTP 429"))),
+            Entry("groq", StubProvider(error=ProviderTimeoutError("groq: 10s"))),
         ]
     )
     with pytest.raises(ProvidersExhaustedError) as info:
@@ -133,7 +135,7 @@ def test_mid_stream_failure_is_raised_not_restarted() -> None:
         chunks=["half an "], error=RateLimitedError("x"), error_after=1
     )
     second = StubProvider(chunks=["whole new answer"])
-    chain = ProviderChain([("gemini", first), ("groq", second)])
+    chain = ProviderChain([Entry("gemini", first), Entry("groq", second)])
     got: list[str] = []
 
     async def go() -> None:
@@ -149,7 +151,7 @@ def test_mid_stream_failure_is_raised_not_restarted() -> None:
 def test_cancel_stops_the_chain_immediately() -> None:
     first = StubProvider(hang=True)  # model has gone quiet
     second = StubProvider(chunks=["must not run"])
-    chain = ProviderChain([("gemini", first), ("groq", second)])
+    chain = ProviderChain([Entry("gemini", first), Entry("groq", second)])
 
     async def go() -> float:
         cancel = asyncio.Event()
@@ -167,7 +169,7 @@ def test_cancel_before_start_calls_no_provider() -> None:
     first = StubProvider(chunks=["x"])
     cancel = asyncio.Event()
     cancel.set()
-    assert collect(ProviderChain([("gemini", first)]), cancel) == []
+    assert collect(ProviderChain([Entry("gemini", first)]), cancel) == []
     assert first.calls == 0
 
 
@@ -197,7 +199,7 @@ def test_spend_cap_covers_the_whole_chain() -> None:
             transport=httpx.MockTransport(lambda request: groq_requests.append(request))
         ),
     )
-    chain = ProviderChain([("gemini", gemini), ("groq", groq)])
+    chain = ProviderChain([Entry("gemini", gemini), Entry("groq", groq)])
 
     with pytest.raises(SpendCapExceededError):
         collect(chain)
@@ -249,7 +251,7 @@ def test_build_chain_fails_fast_on_missing_key(monkeypatch) -> None:
 def test_build_chain_follows_provider_order() -> None:
     settings = Settings(_env_file=None, gemini_api_key="k1", groq_api_key="k2")
     chain = build_chain(settings, RequestCap(1))
-    names = [name for name, _ in chain._providers]
+    names = [entry.provider for entry in chain.entries]
     assert names == settings.llm.provider_order
     asyncio.run(chain.aclose())
 
@@ -282,7 +284,10 @@ def test_a_503_event_after_text_is_raised_and_never_fails_over() -> None:
     the answer again from another model, so the error is raised instead."""
     backup = StubProvider(["from the backup"])
     chain = ProviderChain(
-        [("gemini", gemini_with_body(TEXT_EVENT, ERROR_503)), ("groq", backup)]
+        [
+            Entry("gemini", gemini_with_body(TEXT_EVENT, ERROR_503)),
+            Entry("groq", backup),
+        ]
     )
     got: list[str] = []
 
@@ -298,7 +303,9 @@ def test_a_503_event_after_text_is_raised_and_never_fails_over() -> None:
 
 def test_a_503_event_before_any_text_fails_over() -> None:
     backup = StubProvider(["from the backup"])
-    chain = ProviderChain([("gemini", gemini_with_body(ERROR_503)), ("groq", backup)])
+    chain = ProviderChain(
+        [Entry("gemini", gemini_with_body(ERROR_503)), Entry("groq", backup)]
+    )
     assert collect(chain) == ["from the backup"]
     assert backup.calls == 1
 
@@ -312,7 +319,7 @@ def test_the_chain_passes_json_schema_to_the_provider() -> None:
             async for chunk in super().stream(messages, cancel, json_schema):
                 yield chunk
 
-    chain = ProviderChain([("only", Recording(["{}"]))])
+    chain = ProviderChain([Entry("only", Recording(["{}"]))])
 
     async def go() -> None:
         async for _ in chain.stream(ASK, asyncio.Event(), {"type": "object"}):

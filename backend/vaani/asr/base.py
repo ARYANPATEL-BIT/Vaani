@@ -46,6 +46,10 @@ class Segment:
     end_ms: int
     text: str
     language: str  # "hi" | "en": what the decode was forced or picked to
+    # True when Observe's speech-to-text chain fell back to (or is set to)
+    # faster-whisper on this machine (asr/fallback.py); the lecture's
+    # transcribed_locally flag is set from it.
+    local: bool = False
 
 
 class AsrError(Exception):

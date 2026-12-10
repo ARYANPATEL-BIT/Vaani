@@ -32,6 +32,10 @@ services:
         PIPER_PERSONAS: "default tutor support"
     image: vaani-cpu
     restart: unless-stopped
+    depends_on:
+      # The model cache volume must be writable by the image's user first.
+      models-init:
+        condition: service_completed_successfully
     # Secrets (API keys, the cookie secret, the client ID) are read from
     # .env into the container's environment; nothing is written to the image.
     env_file: .env
@@ -58,11 +62,19 @@ services:
       VAANI_AUTH__ENABLED: "true"
       VAANI_AUTH__SECURE_COOKIE: "true"
       VAANI_AUTH__ALLOWED_ORIGINS: '["https://${VAANI_HOST}"]'
+      # --- Observe's local speech-to-text fallback (feat/provider-chain) ----
+      # Hugging Face's cache, the vaani-models volume below: the
+      # faster-whisper model ([local_stt], "small") is downloaded the first
+      # time Observe falls back from Groq, then kept across restarts and
+      # rebuilds. Nothing is downloaded at startup.
+      HF_HOME: /home/vaani/.cache/vaani-models
     volumes:
-      # SQLite database and lecture chunk audio (backend/data). No model
-      # cache volume: the voices are inside the image, and nothing is
-      # downloaded at startup.
+      # SQLite database and lecture chunk audio (backend/data).
       - vaani-data:/app/backend/data
+      # The model cache only (HF_HOME), in a directory of its own: nothing
+      # from the image lives there, so the volume never keeps stale image
+      # files across deploys. models-init makes it writable.
+      - vaani-models:/home/vaani/.cache/vaani-models
     ports:
       # Host loopback only. Caddy reaches app over the compose network.
       - "127.0.0.1:8000:8000"
@@ -75,6 +87,18 @@ services:
       # Startup only loads and warms up the voices; nothing is downloaded.
       # Not measured on this server.
       start_period: 2m
+
+  models-init:
+    # One-shot, before app: a new named volume mounted at a path the image
+    # does not have is owned by root, and app runs as the image user
+    # (Dockerfile: useradd vaani, uid 1000; check with the rollback step's
+    # `docker compose run --rm --no-deps --entrypoint id app`). This gives
+    # the volume to that uid, then exits. Harmless to repeat on every up.
+    image: alpine
+    command: ["chown", "1000:1000", "/models"]
+    volumes:
+      - vaani-models:/models
+    restart: "no"
 
   caddy:
     image: caddy:2
@@ -98,5 +122,6 @@ services:
 
 volumes:
   vaani-data:
+  vaani-models:
   caddy-data:
   caddy-config:

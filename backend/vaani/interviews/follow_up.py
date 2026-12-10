@@ -17,12 +17,14 @@ decides what happens:
     invalid reply, an unknown verdict, or no reply within
     [interview].judge_timeout_s. It is logged and the interview moves on.
 
-ONE ATTEMPT. The request goes through [llm]'s ProviderChain (Groq, then
-Gemini if Groq fails over), and the timeout wraps the WHOLE chain: a Groq
-that is merely slow uses up the time and Gemini is never tried. When the
-timeout fires, asyncio cancels the stream and the chain's `aclosing`
-closes the HTTP connection at once. There is no retry: the student is
-waiting, and moving on is always a safe answer.
+ONE ATTEMPT. The request goes through [chains].judge (providers/
+chains.py: Groq, then Gemini if Groq is skipped or fails over), and the
+timeout wraps the WHOLE chain: a Groq that is merely slow uses up the time
+and Gemini is never tried. When the timeout fires, asyncio cancels the
+stream and the chain's `aclosing` closes the HTTP connection at once. There
+is no retry: the student is waiting, and moving on is always a safe answer.
+A chain with every entry used up (ProvidersExhaustedError) moves on too,
+exactly like the timeout: no follow-up, no generic line.
 
 The reply is parsed by lectures/model.py's parse_reply, the same code that
 reads every analysis reply: the FIRST JSON value from the first "{",
@@ -105,6 +107,7 @@ async def judge(
     provider = None
     try:
         # The timeout covers the whole chain: Groq AND a failover to Gemini.
+        # A skipped entry costs no time: nothing is sent for it.
         async with asyncio.timeout(cfg.judge_timeout_s):
             async with aclosing(
                 chain.stream(messages(question, answer), cancel, SCHEMA)

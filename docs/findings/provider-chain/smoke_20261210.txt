@@ -1,0 +1,42 @@
+feat/provider-chain smoke run, 2026-12-10, from the laptop. One RequestCap(5); Gemini and
+Cerebras keys emptied in the environment (dropped from every chain, so 0 requests to
+either); database: a temporary copy of backend/data/vaani.db, deleted afterwards.
+Prompt: the default persona + scripts/measure_llm.py's Hinglish history and first question.
+
+a) talk, default chain (groq:openai/gpt-oss-20b -> openrouter; gemini, cerebras dropped):
+   first token 837 ms, whole reply 1044 ms, 56 chars, answered by groq openai/gpt-oss-20b.
+   One cold call (a new connection), n = 1. Before this change, same prompt shape:
+   cold first call 850 ms, warm p50 788 ms, p95 1632 ms
+   (docs/findings/llm-latency/measure_llm_20261008-101039.txt).
+
+b) talk, chain "openrouter" only: HTTP 401 "Missing Authentication header", before any
+   token. Cause: backend/.env misconfigured. VAANI_OPENROUTER__MODEL held a value in Groq's
+   API key format (redacted here), and VAANI_OPENROUTER__API_KEY is not in OpenRouter's key
+   format. The chain raised AuthenticationError at once (no failover, as designed).
+
+c) JSON mode through OpenRouter: not run (needs b's key fixed).
+d) python -m vaani.usage: not run; the temp database held the misconfigured value as a
+   model name, so it was deleted unread. In-memory counts at the end of the run matched the
+   requests sent: groq:openai/gpt-oss-20b = 1, openrouter = 1; RequestCap 2/5.
+
+Requests used: 2 of 5 (1 Groq, answered; 1 OpenRouter, refused 401). 0 Gemini, 0 Cerebras.
+
+Second run (b, c, d), after backend/.env was fixed and the startup guard was added
+(providers/chains.py refuse_keys: passed before any model ID was printed). One
+RequestCap(4); Gemini and Cerebras keys emptied; a fresh temporary database copy, deleted
+afterwards. The script printed variable names only until the guard had passed.
+
+b) talk, chain "openrouter" only (model meta/muse-ember-1.1:free, one ID, so no "models"
+   list sent): first token 8200 ms, whole reply 8201 ms, 76 chars; OpenRouter says
+   meta/muse-ember-1.1:free answered. The reply arrived in effect all at once, 1 ms after
+   its first piece. n = 1.
+c) JSON mode through OpenRouter (response_format json_schema; verdict enum + integer
+   score): 5117 ms, 35 chars, the first character "{", valid against the schema
+   (verdict complete, score 9) via lectures/model.parse_reply.
+d) python -m vaani.usage on the copy: openrouter (all models) 2 of 50; gemini, groq rows 0.
+   provider_usage holds one row: openrouter, meta/muse-ember-1.1:free, 2. Matches the 2
+   requests sent (RequestCap 2/4).
+
+Requests used: 2 of 4 (both OpenRouter, both answered). 0 Gemini, 0 Cerebras, 0 Groq.
+
+openrouter removed from talk: 8.2 s first token, not streamed

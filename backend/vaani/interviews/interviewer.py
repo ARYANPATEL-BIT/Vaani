@@ -53,7 +53,7 @@ class InterviewSetup:
     jobs: InterviewJobs
     live: dict  # app.state.live_interviews: interview id -> its Interviewer
     cfg: InterviewSettings
-    llm: LLMProvider | None = None  # the live judge's chain ([llm]'s)
+    llm: LLMProvider | None = None  # the live judge's chain ([chains].judge)
     # The student's "follow-up questions" setting. An interview planned
     # before the setting existed has none in its settings: off, as planned.
     follow_ups: bool = False
@@ -75,7 +75,7 @@ async def open_setup(state, owner: str, interview_id: str):
     if row is None or row["owner_email"] != owner:
         return ErrorCode.INTERVIEW_NOT_FOUND, "No such interview."
     if (
-        getattr(state, "llm", None) is None
+        getattr(state, "judge_llm", None) is None
         or getattr(state, "recognizer", None) is None
     ):
         return ErrorCode.INTERVIEW_NOT_STARTABLE, "This server cannot run interviews."
@@ -93,7 +93,7 @@ async def open_setup(state, owner: str, interview_id: str):
         state.interview_jobs,
         state.live_interviews,
         state.settings.interview,
-        state.llm,
+        state.judge_llm,
         settings.get("follow_ups", False),
         row["input"],
     )

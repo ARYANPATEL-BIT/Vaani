@@ -312,6 +312,76 @@ class GroqSettings(BaseModel):
     include_reasoning: bool | None = None
 
 
+class OpenAICompatSettings(BaseModel):
+    """One OpenAI-compatible vendor ([cerebras], [openrouter] in config.toml;
+    providers/openai_compat.py). An empty key or model disables it: its
+    chain entries are dropped at startup (providers/chains.py)."""
+
+    # Env only: VAANI_CEREBRAS__API_KEY, VAANI_OPENROUTER__API_KEY.
+    api_key: SecretStr | None = None
+    # API root; the provider appends /chat/completions.
+    base_url: str
+    # The model a chain entry without its own ":model" uses. OpenRouter
+    # (VAANI_OPENROUTER__MODEL) may list several, comma-separated: the first
+    # is asked for, the rest are OpenRouter's own fallbacks.
+    model: str = ""
+    # Seconds httpx waits for EACH step, as for Groq.
+    timeout_s: float
+
+
+class LocalSttSettings(BaseModel):
+    """Observe's local speech-to-text fallback, under [local_stt]. Used only
+    where the live recogniser is not already faster-whisper (asr/fallback.py)."""
+
+    model: str  # VAANI_LOCAL_STT__MODEL; "small" in config.toml
+    device: str  # "cpu": committed config never uses a GPU
+    compute_type: str  # "int8"
+
+
+class ChainSettings(BaseModel):
+    """The provider chain of each job, under [chains] (providers/chains.py).
+    Format "provider:model,provider:model"; a bare "provider" uses that
+    provider's configured model. Overridden by VAANI_CHAINS__<JOB>."""
+
+    talk: str
+    judge: str
+    planner: str
+    scoring: str
+    observe_analysis: str
+    observe_stt: str
+    # Providers that get [lecture].analysis_overload_waits_s in the three
+    # analysis jobs (planner, scoring, observe_analysis); never in talk or
+    # judge, where a wait would be silence.
+    overload_wait_providers: list[str]
+    # Scoring and Observe analysis, when an entry FAILED (not only skipped
+    # for budget): run again after this long, at most this many times, then
+    # after the next budget reset (lectures/model.ExhaustedRetry).
+    failed_retry_s: float
+    failed_retries: int
+    # A model value or chain entry starting with one of these is refused at
+    # startup: it is an API key in the wrong variable (chains.refuse_keys).
+    secret_prefixes: list[str]
+
+
+class BudgetSettings(BaseModel):
+    """Daily request budgets, under [budget] (providers/budget.py)."""
+
+    # An entry is skipped once today's count reaches this share of its cap.
+    skip_at: float
+    # "provider:model" (or "provider", for a cap shared by all its models)
+    # -> requests a day. A provider or model not listed has no cap.
+    caps: dict[str, int]
+    # provider -> IANA zone whose midnight resets its count; others: UTC.
+    reset_zones: dict[str, str]
+
+    @field_validator("reset_zones")
+    @classmethod
+    def _known_zones(cls, zones: dict[str, str]) -> dict[str, str]:
+        for zone in zones.values():
+            ZoneInfo(zone)  # an unknown zone fails at startup
+        return zones
+
+
 class ReplyLanguageSettings(BaseModel):
     """Per-turn reply-language text, under [reply_language] in config.toml.
 
@@ -326,6 +396,9 @@ class ReplyLanguageSettings(BaseModel):
     retry_note: str
     # "en", "hi" -> the line said when the retry is in the wrong script too.
     fallback: dict[str, str]
+    # "en", "hi" -> the line said when every talk provider is skipped or
+    # failed before answering (reply.py). "en" in a session not forced.
+    busy: dict[str, str]
 
 
 class LLMSettings(BaseModel):
@@ -684,6 +757,11 @@ class Settings(BaseSettings):
     lecture: LectureSettings
     history: HistorySettings
     interview: InterviewSettings
+    cerebras: OpenAICompatSettings
+    openrouter: OpenAICompatSettings
+    local_stt: LocalSttSettings
+    chains: ChainSettings
+    budget: BudgetSettings
     auth: AuthSettings = AuthSettings()
     # Persona key -> system prompt. session.start's "persona" must be a key.
     personas: dict[str, str]

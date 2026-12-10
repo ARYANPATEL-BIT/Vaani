@@ -161,7 +161,7 @@ on `code`.
 | `BAD_MESSAGE` | Not valid JSON, no `type`, a malformed known message, an unknown persona, `mode` or (v0.10) `reply_language`, or (v0.9) `ptt.start` / `ptt.end` in a `vad` session | The message is dropped |
 | `UNKNOWN_MESSAGE_TYPE` | A `type` the server does not handle | The message is dropped |
 | `ASR_FAILED` | The turn's final transcript could not be produced (recogniser error, or the `[asr].timeout_s` timeout) | No `transcript.final`; `turn.state idle` |
-| `LLM_FAILED` | The agent could not answer: every provider failed, a provider error, the spend cap, or an empty reply | No `agent.done`; `turn.state idle`. Must be shown to the user, never silence. The backend does **not** yet speak an apology; text only |
+| `LLM_FAILED` | The agent could not answer: a provider error, a provider failing after it began answering, the spend cap, or an empty reply | No `agent.done`; `turn.state idle`. Must be shown to the user, never silence. The backend does **not** yet speak an apology; text only. Since feat/provider-chain, NOT sent when every talk provider was skipped or failed before answering: the reply is then the busy line (`[reply_language.busy]`, "Vaani is busy right now. Please try again in a minute."), as ordinary `agent.text`, audio and `agent.done` (section 8) |
 | `INPUT_REJECTED` | The user's turn was blocked by the input guardrail before reaching the model | `turn.state idle`. The message is deliberately vague ("that turn wasn't processed") |
 | `TTS_FAILED` | The reply could not be spoken (speech synthesis failed) | `audio.end` if audio had started, then `error`, then `turn.state idle`; no `agent.done` (v0.6) |
 | `PERSONA_NOT_SERVED` | `session.start` named a persona that exists but is not served by this server (v0.12). `message` names the persona and the ones that are served | No `session.started`; the socket stays open, send `session.start` with a served persona |
@@ -627,7 +627,7 @@ Notes:
 
 ---
 
-## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.9 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history, feat/observe-trust, fix/observe-pauses, feat/interview-questions, feat/topic-completion)
+## 5. Lecture mode API (Vaani Observe) — LECTURE API v0.10 (Implemented: feat/lecture-mode-core, feat/lecture-quality, feat/observe-analysis, feat/observe-ui, feat/notes-history, feat/observe-trust, fix/observe-pauses, feat/interview-questions, feat/topic-completion, feat/provider-chain)
 
 Vaani Observe (lecture mode in the code) listens to a session and reports on it
 against its plan; the agent never speaks. Design: `docs/design/lecture-mode-lld.md`. Served by the backend
@@ -658,7 +658,7 @@ timezone` (`Asia/Kolkata`); times are returned with their offset.
 | `POST /api/lectures/{id}/finish` | no body, or (v0.9) `{ "completed_topics": [<plan idx>, ...] }`: the topics the teacher completed (the upload form sends it; the others continue next class) | `202 { "status": "processing" }`; analysis starts once every chunk is done or failed AND (v0.9) the completion answer is in. With a body it is in at once (`completion.state` `teacher`). Without one the lecture is `waiting`: answer with `POST .../completion`; at `[lecture] completion_wait_s` (300 s) after finish the server stores `timeout` (every topic not completed) and starts the analysis anyway | `409 LECTURE_NOT_READY` (no audio yet); `409 LECTURE_CONFLICT` (already finished); `422 LECTURE_BAD_PLAN` (an index that is not a planned topic) |
 | `POST /api/lectures/{id}/completion` | v0.9. `{ "completed_topics": [<plan idx>, ...] }`, or `{ "skip": true }` (every topic not completed) | `202 { "completion": "teacher" \| "skipped" }`; the analysis starts once every chunk is done | `409 LECTURE_CONFLICT` (not waiting: answered before, timed out, or never finished); `422 LECTURE_BAD_PLAN` (an index that is not a planned topic); `404 LECTURE_NOT_FOUND` |
 | `GET /api/lectures` | the cookie | `200 [{ "id", "title", "subject", "purpose", "audience", "status", "scheduled_start", "created_at" }]`, newest first | none |
-| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "purpose", "audience", "expectations", "report_language", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "scope_note", "completed" }], "completion", "chunks": { "queued", "done", "failed" }, "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready`. v0.9: `topics[*].completed` is true, false, or null (not answered yet, or a lecture finished before v0.9); `completion` is `{ "state": "waiting" | "teacher" | "skipped" | "timeout", "deadline" }` (`deadline`, ISO 8601, only while `waiting`: when the analysis starts on its own), or null (still recording, or finished before v0.9) | `404 LECTURE_NOT_FOUND` |
+| `GET /api/lectures/{id}` | the cookie | `200 { "id", "title", "subject", "purpose", "audience", "expectations", "report_language", "scheduled_start", "scheduled_end", "recording_started_at", "status", "error", "created_at", "topics": [{ "idx", "name", "scope_note", "completed" }], "completion", "chunks": { "queued", "done", "failed" }, "transcribed_locally", "report" }`. `status`: `recording`, `processing`, `ready` or `failed` (then `error` says why). `report` is null until `ready`. v0.9: `topics[*].completed` is true, false, or null (not answered yet, or a lecture finished before v0.9); `completion` is `{ "state": "waiting" | "teacher" | "skipped" | "timeout", "deadline" }` (`deadline`, ISO 8601, only while `waiting`: when the analysis starts on its own), or null (still recording, or finished before v0.9). v0.10: `transcribed_locally` is true once any chunk was transcribed by the server's own faster-whisper instead of Groq (the speech-to-text fallback, section 8), else false (every lecture from before v0.10 too) | `404 LECTURE_NOT_FOUND` |
 | `GET /api/lectures/{id}/transcript` | the cookie | `200 [{ "id", "start_ms", "end_ms", "text", "language", "loudness_db", "wpm", "loudness_sd_db", "pitch_sd_st" }]` in time order (the last three: v0.6, measured at transcription, null for segments transcribed before it and where there is too little audio); grows while chunks are transcribed | `404 LECTURE_NOT_FOUND` |
 | `GET /api/lectures/{id}/summary.md` | the cookie | `200`, `text/markdown; charset=utf-8`, `Content-Disposition: attachment; filename="<title slug>-<date>.md"`: the whole report v3 as Markdown, built in code from the stored report (no model request): title, date, audience, timing, minutes per topic, delivery (measured), class summary, study notes with each topic's interview questions and answer outlines (v0.8), Q&A with the teacher's answers, educator feedback, and the closing line "AI assessment, check against the transcript." | `404 LECTURE_NOT_FOUND`; `409 LECTURE_NOT_READY` (no report yet, or a report older than version 3) |
 | `DELETE /api/lectures/{id}` | no body | `200 { "deleted": true }`: plan, chunks, transcript, report and any audio left | `404 LECTURE_NOT_FOUND` |
@@ -1166,6 +1166,75 @@ JSON in a print view and the browser saves it as PDF.
 
 ---
 
+## 8. Provider chains and daily budgets (server configuration, feat/provider-chain)
+
+Not a route or a message: how the server picks a language model or recogniser for
+each job, what it counts, and what each job does when nothing is left. Code:
+`backend/vaani/providers/chains.py`, `chain.py`, `budget.py`, `openai_compat.py`,
+`backend/vaani/asr/fallback.py`. Values: `backend/config.toml` `[chains]`, `[budget]`,
+`[cerebras]`, `[openrouter]`, `[local_stt]`.
+
+**Chains.** Format `"provider:model,provider:model"`, tried left to right; a bare
+`provider` uses its configured model. Split on `,`, then on the first `:` only.
+
+| Job | Default (`[chains]`) | Env override |
+|---|---|---|
+| talk | `groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,cerebras:gpt-oss-120b` (no OpenRouter: 8.2 s to a first token, not streamed) | `VAANI_CHAINS__TALK` |
+| judge | `groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite` | `VAANI_CHAINS__JUDGE` |
+| planner | `gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-20b,openrouter` | `VAANI_CHAINS__PLANNER` |
+| scoring | same as planner | `VAANI_CHAINS__SCORING` |
+| observe_analysis | same as planner | `VAANI_CHAINS__OBSERVE_ANALYSIS` |
+| observe_stt | `groq:whisper-large-v3,local` | `VAANI_CHAINS__OBSERVE_STT` |
+
+**Keys and models (env only).** `VAANI_GROQ_API_KEY` (Groq LLM and Whisper),
+`VAANI_GEMINI_API_KEY`, `VAANI_CEREBRAS__API_KEY`, `VAANI_OPENROUTER__API_KEY`,
+`VAANI_OPENROUTER__MODEL` (one ID, or several comma-separated: the first is sent as
+`model`, the whole list as `models`, OpenRouter's own fallback inside one request),
+`VAANI_LOCAL_STT__MODEL` (default `small`; CPU, int8). A provider without its key (or
+OpenRouter without a model) is dropped from every chain at startup with one info line; a
+model value or chain entry that starts like an API key (`[chains] secret_prefixes`: `gsk_`,
+`sk-`, `sk-or-`, `csk-`, `AIza`) stops the server starting, naming the variable only;
+an unknown or malformed entry is dropped with a warning; a chain left empty stops the
+server starting.
+
+**When the next entry is tried.** Before the entry's first token only: when it is
+skipped (below), or answers 429, 413, a timeout or a 5xx. After the first token a
+failure ends the reply as before (talk: `LLM_FAILED`). A 401/403, 400, 404 or the
+per-process spend cap is raised at once, never failed over. In planner, scoring and
+observe_analysis only, a busy Gemini (429 or 503) is tried again after 10 s, then
+30 s (`[chains] overload_wait_providers`, `[lecture] analysis_overload_waits_s`). The
+judge's `[interview] judge_timeout_s` (4 s) covers its whole chain.
+
+**Daily budgets.** Every request is counted per provider and model when sent, in the
+`provider_usage` table (schema v11). An entry is skipped from `[budget] skip_at` (0.9)
+of its cap until its reset. A 429 with `Retry-After` in seconds skips that entry until
+then (in memory). Live talk's Groq Whisper requests (one per turn, two with the language
+pick) count against the same `groq:whisper-large-v3` budget as Observe's, but talk never
+skips on it: only Observe stops at 90%, so talk keeps the last 10%.
+
+| Cap key (`[budget.caps]`) | Requests a day |
+|---|---|
+| `groq:openai/gpt-oss-20b` | 1000 |
+| `groq:whisper-large-v3` | 2000 |
+| `openrouter` (every model together) | 50 |
+| `gemini:gemini-3.5-flash-lite` | 500 (free tier, https://aistudio.google.com/rate-limit; its 15 a minute and 250K tokens a minute are left to Gemini's own 429 and Retry-After) |
+| cerebras, local | no cap |
+
+Resets: Gemini at midnight `America/Los_Angeles` (`[budget] reset_zones`), every
+other provider at midnight UTC. `python -m vaani.usage` (run in `backend/`) prints
+today's count, cap, share used, skip point and next reset per provider and model,
+reading the database read-only.
+
+**When every entry is skipped or failed (before any token).** Talk: the busy line
+(`[reply_language.busy]`) as an ordinary reply, not kept in history. Judge: no
+follow-up, exactly like its timeout. Planner: `plan_failed` with `error` "Vaani is busy
+right now. Please try again later.". Scoring: stays `scoring`; Observe analysis: the
+lecture stays `processing`. Both run again: after the next reset when every entry was
+skipped for its daily budget; after `[chains] failed_retry_s` (600 s) when any entry
+failed or was inside a Retry-After, at most `failed_retries` (6) times in a row, then
+after the next reset. Observe speech-to-text: as before, the chunk is retried once,
+then `failed`.
+
 ## Changelog
 
 | Date       | Author  | Change                                                                                  |
@@ -1203,3 +1272,4 @@ JSON in a print view and the browser saves it as PDF.
 | 2026-12-08 | Aryan   | Shared protocol v0.14 (feat/mock-interview, interviewer session): §2.11. `session.start.interview_id` (the agent then speaks first: `idle` → `thinking` in an interview session only; reply language English); `interview.command` (`repeat`, `skip`, `hint`, `end`, `finish_answer`); `interview.started`, `interview.phase`, `interview.question`, `interview.follow_up`, `interview.hint`, `interview.ended`; `INTERVIEW_NOT_FOUND`, `INTERVIEW_NOT_STARTABLE`. Section 7 (INTERVIEW API, same v0.1, no route added): `live` reachable, end reasons `completed`, `disconnect`, `asr_cap`, `POST .../end` stops a live session, and an asked question left unanswered counts 0 when the student ended the interview. A session without `interview_id` is unchanged |
 | 2026-12-09 | Aryan   | Shared protocol v0.14 rewritten in place (never shipped; feat/mock-interview): §2.11 is one question at a time and push-to-talk or typed only. Removed `interview.started`, `interview.phase`, `interview.follow_up`, the `repeat` field of `interview.question`, `finish_answer`, spoken and typed commands, the live follow-up judge, the silence nudge and the interview's own 3000 ms end of turn. Added `interview.answer` (the whole answer after every piece) and the buttons `next`, `redo`; `cancelling` → `thinking` for a button that cuts the interviewer. INTERVIEW API v0.2: report version 2 (`verdict`, `wrong`, `improve` per question; `strong`, `weak`, `missing`, `wrong`, `focus_next` in the summary; `dont_know` and `follow_up` gone; three new correction reasons; `focus_next` lists the key points to study, skipped questions' included; `409 INTERVIEW_REPORT_OUTDATED` for a version 1 report on both report routes). No schema change |
 | 2026-12-10 | Aryan   | Shared protocol v0.14 and INTERVIEW API v0.2 rewritten in place again (never shipped; feat/mock-interview): follow-up questions. §2.11: `interview.judging` (a `next` is being judged) and `interview.follow_up` (at most one per question; afterwards `interview.answer` carries the follow-up's answer); `next`, `skip`, `redo` and `repeat` during a follow-up; one judge request per judged `next` within `[interview] judge_timeout_s`, any failure moves on. §7: `follow_ups` (default true) at create and in `settings`; report version 2 gains `follow_up` and `follow_up_answer` per question (absent in reports built before: read as null), scored together with the answer. No schema change (schema v10 already had both columns) |
+| 2026-12-10 | Aryan   | LECTURE API v0.10 (feat/provider-chain), schema v11 (`provider_usage`, `lectures.transcribed_locally`): `GET /api/lectures/{id}` adds `transcribed_locally`. Section 8: per-job provider chains, their env overrides, daily budgets and reset times, `python -m vaani.usage`. §2.3 `LLM_FAILED`: when every talk provider is skipped or failed before answering, the reply is the busy line instead (no new message or field). Interview planning that finds every provider used up ends in `plan_failed` with a busy message (INTERVIEW API shape unchanged). SHARED PROTOCOL version unchanged |

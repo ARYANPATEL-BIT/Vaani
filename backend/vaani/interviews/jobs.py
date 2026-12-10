@@ -5,10 +5,17 @@ of seconds, so a route never waits for them: it stores the state
 ('planning', 'scoring'), starts the job as an asyncio task and answers at
 once; the page polls GET /api/interviews/{id}.
 
-Both use [lecture]'s analysis model and the process's ONE Pacer, shared with
-Vaani Observe's analysis (app.py), so interviews and lecture reports
-together stay inside the provider's requests-a-minute limit; and [lecture]'s
-overload waits (a busy provider is tried again after 10 s, then 30 s).
+Planning uses [chains].planner, scoring [chains].scoring (providers/
+chains.py), with the process's ONE Pacer, shared with Vaani Observe's
+analysis (app.py), so interviews and lecture reports together stay inside
+the providers' requests-a-minute limits. A busy Gemini is tried again after
+10 s, then 30 s, inside the chain.
+
+EVERY PROVIDER USED UP (lectures/model.Exhausted): planning ends in
+plan_failed with the BUSY message (the student is waiting; "try again
+later" beats a silent wait until midnight). Scoring stays 'scoring' and
+runs again later (lectures/model.ExhaustedRetry: 10 min after a failure,
+at most 6 times, else after the next budget reset); a restart re-runs it.
 
 A FAILED READ while scoring (the database, before any request) also ends in
 score_failed, like a failed request.
@@ -34,17 +41,26 @@ import asyncio
 import json
 import logging
 
-from vaani.config import InterviewSettings
+from vaani.config import ChainSettings, InterviewSettings
 from vaani.db import resolve
 from vaani.interviews import planner, report, scoring
 from vaani.interviews.store import InterviewStore
-from vaani.lectures.model import Cancelled, ModelCaller, Pacer, StepFailed
+from vaani.lectures.model import (
+    Cancelled,
+    Exhausted,
+    ExhaustedRetry,
+    ModelCaller,
+    Pacer,
+    StepFailed,
+    wait_or_cancel,
+)
 from vaani.providers.base import LLMProvider
 
 log = logging.getLogger("vaani.interviews.jobs")
 
 RESTARTED = "the server restarted while planning: create the interview again"
 NOTHING_GROUNDED = "no question could be grounded in the selected lectures"
+BUSY = "Vaani is busy right now. Please try again later."
 
 
 class InterviewJobs:
@@ -52,15 +68,17 @@ class InterviewJobs:
         self,
         store: InterviewStore,
         cfg: InterviewSettings,
-        llm: LLMProvider | None,  # None: [llm].enabled is false; jobs fail
+        planner_llm: LLMProvider | None,  # None: [llm].enabled is false
+        scoring_llm: LLMProvider | None,  # jobs then fail
         pacer: Pacer,
-        overload_waits_s: list[float],  # [lecture]'s, as the model is
+        chains: ChainSettings,  # failed_retry_s, failed_retries
     ) -> None:
         self._store = store
+        self._chains = chains
         self._cfg = cfg
-        self._llm = llm
+        self._planner_llm = planner_llm
+        self._scoring_llm = scoring_llm
         self._pacer = pacer
-        self._overload_waits_s = overload_waits_s
         self._tasks: dict[str, asyncio.Task] = {}  # interview id -> its job
 
     async def start(self) -> None:
@@ -101,11 +119,17 @@ class InterviewJobs:
         self, interview_id: str, cat: dict, goal: dict, settings: dict
     ) -> None:
         # Never set: a job is stopped by task cancellation (stop), not a token.
-        caller = ModelCaller(self._llm, self._pacer, self._overload_waits_s)
+        caller = ModelCaller(self._planner_llm, self._pacer)
         try:
             picked = await planner.plan(
                 caller, cat, goal, settings, self._cfg, asyncio.Event()
             )
+        except Exhausted as exc:
+            log.warning(
+                "interview %s: no planner provider left (%s)", interview_id, exc
+            )
+            await self._store.plan_failed(interview_id, BUSY)
+            return
         except (StepFailed, Cancelled) as exc:
             await self._store.plan_failed(interview_id, f"planning failed: {exc}")
             return
@@ -161,7 +185,27 @@ class InterviewJobs:
         log.info("interview %s: planner reply written to %s", interview_id, path)
 
     async def _score(self, interview_id: str) -> None:
-        caller = ModelCaller(self._llm, self._pacer, self._overload_waits_s)
+        """Score once; when every provider is used up, wait as
+        ExhaustedRetry says and score again (module doc). Stopped by task
+        cancellation (stop), never by the token, which nothing sets."""
+        retry = ExhaustedRetry(self._chains.failed_retry_s, self._chains.failed_retries)
+        while True:
+            try:
+                await self._score_once(interview_id)
+                return
+            except Exhausted as exc:
+                seconds = retry.wait_s(exc)
+                log.warning(
+                    "interview %s: no scoring provider left (%s); "
+                    "scoring again in %.0f s",
+                    interview_id,
+                    exc,
+                    seconds,
+                )
+                await wait_or_cancel(asyncio.Event(), seconds)
+
+    async def _score_once(self, interview_id: str) -> None:
+        caller = ModelCaller(self._scoring_llm, self._pacer)
         # The reads are inside the try too: a read that fails (a locked or
         # damaged file) ends in score_failed, which "Score again" can retry,
         # instead of leaving the interview in scoring, retried only at the
@@ -201,6 +245,8 @@ class InterviewJobs:
                 lines,
                 self._cfg,
             )
+        except Exhausted:
+            raise  # _score waits for the reset; the row stays 'scoring'
         except (StepFailed, Cancelled) as exc:
             await self._store.score_failed(interview_id, f"scoring failed: {exc}")
             return

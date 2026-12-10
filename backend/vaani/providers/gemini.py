@@ -49,7 +49,7 @@ from vaani.providers.base import (
     RateLimitedError,
     TextChunk,
 )
-from vaani.providers.streaming import stream_lines
+from vaani.providers.streaming import retry_after_s, stream_lines
 from vaani.spend import RequestCap
 
 log = logging.getLogger("vaani.providers.gemini")
@@ -190,7 +190,10 @@ class GeminiProvider(LLMProvider):
         """Map an HTTP error response to one of our typed errors."""
         status = response.status_code
         detail = self._redact(_error_detail(response))
-        return self._typed(status, f"gemini: HTTP {status} {detail}".rstrip())
+        error = self._typed(status, f"gemini: HTTP {status} {detail}".rstrip())
+        if isinstance(error, RateLimitedError):
+            error.retry_after_s = retry_after_s(response)
+        return error
 
     def _typed(self, status: int | None, message: str) -> ProviderError:
         """The typed error for a status code, from an HTTP response or from

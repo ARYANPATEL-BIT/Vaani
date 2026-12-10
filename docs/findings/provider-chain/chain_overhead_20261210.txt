@@ -1,0 +1,20 @@
+Provider chain overhead before/after (feat/provider-chain), two runs.
+Script: a scratch benchmark (not committed): ProviderChain.stream() to its first chunk,
+one entry, a fake provider that answers at once, no network. 'before' is HEAD's
+chain.py (47a57bd). The budget row uses a cap it never reaches, so every call
+checks the budget, counts, and queues one upsert on a real DbWriter (temp file).
+The writer line is the benchmark's 40,000 queued upserts at close, not a fault.
+
+database writer did not finish within 2.0 s: 32994 items still queued, not written
+chain overhead, first chunk from an instant fake provider, N=20000 per row
+run 2026-12-10T20:55:54, python 3.11.9, Intel64 Family 6 Model 183 Stepping 1, GenuineIntel
+before (HEAD chain.py)             p50    3.3 us  p95    3.9 us  mean    3.4 us
+after, no budget                   p50    3.5 us  p95    4.0 us  mean    3.6 us
+after, budget + db upsert queued   p50    9.8 us  p95   12.3 us  mean   10.4 us
+
+database writer did not finish within 2.0 s: 33357 items still queued, not written
+chain overhead, first chunk from an instant fake provider, N=20000 per row
+run 2026-12-10T20:55:58, python 3.11.9, Intel64 Family 6 Model 183 Stepping 1, GenuineIntel
+before (HEAD chain.py)             p50    3.8 us  p95    4.6 us  mean    4.0 us
+after, no budget                   p50    5.5 us  p95    7.0 us  mean    5.6 us
+after, budget + db upsert queued   p50   14.1 us  p95   22.3 us  mean   15.6 us
