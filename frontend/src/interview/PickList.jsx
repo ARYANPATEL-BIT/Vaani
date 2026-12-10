@@ -13,17 +13,23 @@
  * greyed-out rows alone did not tell the student what to do.
  * Topic names are not in GET /api/interviews/lectures, so the row shows
  * the number of concepts instead (asked of the backend, not built yet).
+ *
+ * Once something is picked, Next lives in the clipboard panel
+ * (ClipPanel.jsx); the bar here keeps the count and, with nothing picked,
+ * the disabled Next. hotId: the lecture whose x on the clipboard is
+ * hovered or focused; its row is outlined in red.
  */
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OBSERVE_PATH } from '../config.js';
 import { TEXT } from './interviewContent.js';
+import { pickInputId } from './clipboard.js';
 import { noneSelectable, toggleLecture } from './setup.js';
 
 const T = TEXT.pick;
 
-export default function PickList({ rows, selected, onSelected, limits, error, onNext }) {
+export default function PickList({ rows, selected, onSelected, limits, error, hotId }) {
   const [message, setMessage] = useState(null);
 
   function toggle(row) {
@@ -56,8 +62,8 @@ export default function PickList({ rows, selected, onSelected, limits, error, on
           {rows.map((r) => {
             const on = selected.includes(r.id);
             return (
-              <label key={r.id} className={`iv-pick-row${r.selectable ? '' : ' iv-pick-off'}${on ? ' iv-pick-on' : ''}`}>
-                <input type="checkbox" checked={on} disabled={!r.selectable} onChange={() => toggle(r)}
+              <label key={r.id} className={`iv-pick-row${r.selectable ? '' : ' iv-pick-off'}${on ? ' iv-pick-on' : ''}${hotId === r.id ? ' iv-pick-hot' : ''}`}>
+                <input type="checkbox" id={pickInputId(r.id)} checked={on} disabled={!r.selectable} onChange={() => toggle(r)}
                   aria-describedby={r.selectable ? undefined : `why-${r.id}`} />
                 <span className="tk-cd iv-pick-no">{r.no}</span>
                 <span className="iv-pick-title">
@@ -73,10 +79,12 @@ export default function PickList({ rows, selected, onSelected, limits, error, on
           })}
         </fieldset>
       )}
-      <p className="tk-mono lc-err" role="status">{message}</p>
+      {/* The limit message is about the full list: once one is removed (here
+          or on the clipboard) it no longer applies. */}
+      <p className="tk-mono lc-err" role="status">{selected.length >= limits.maxLectures ? message : null}</p>
       <div className="lc-bar-row iv-bar">
         <span className="tk-mono lc-meta">{T.chosen(selected.length, limits.maxLectures)} · {T.foot}</span>
-        <button type="button" className="tk-mono tk-big lc-btn" disabled={selected.length === 0} onClick={onNext}>{T.next}</button>
+        {selected.length === 0 && <button type="button" className="tk-mono tk-big lc-btn" disabled>{T.next}</button>}
       </div>
     </>
   );

@@ -2,7 +2,9 @@
  * SetupScreen -- setting up an interview, in two steps on one screen:
  *   pick       my lectures (PickList.jsx): tick one or more, at most
  *              INTERVIEW_MAX_LECTURES; lectures that cannot be asked about
- *              are greyed out with the server's reason
+ *              are greyed out with the server's reason. From the first
+ *              pick, the clipboard (ClipPanel.jsx) beside the list shows
+ *              the running order; its x unticks a lecture too.
  *   settings   number of questions, difficulty, answer language, voice or
  *              text (SettingsForm.jsx), then "Create interview"
  * The ticked lectures and the settings live here, so going back from the
@@ -23,7 +25,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { INTERVIEW_MAX_LECTURES, INTERVIEW_MAX_QUESTIONS, INTERVIEW_MIN_QUESTIONS } from '../config.js';
+import useReducedMotion from '../landing/useReducedMotion.js';
 import LectureHeader from '../lecture/LectureHeader.jsx';
+import ClipPanel from './ClipPanel.jsx';
 import PickList from './PickList.jsx';
 import SettingsForm from './SettingsForm.jsx';
 import { createInterview, listPickable } from './interviewApi.js';
@@ -46,6 +50,10 @@ export default function SetupScreen({ onCreated }) {
   const [error, setError] = useState(null); // the server's answer
   const [sending, setSending] = useState(false);
   const [version, setVersion] = useState(0); // +1: read the list again
+  // The lecture whose x on the clipboard is hovered or focused: its row in
+  // the list is outlined too, so the student sees which one would go.
+  const [hotId, setHotId] = useState(null);
+  const reduced = useReducedMotion();
   const mainRef = useRef(null);
   const focusTitle = useRef(false); // set by Next and Back, never on first render
 
@@ -88,14 +96,17 @@ export default function SetupScreen({ onCreated }) {
     else onCreated(res.body.id);
   }
 
+  const picking = stage === 'pick';
+  const lamp = picking && selected.length > 0 ? LAMP.picked : LAMP[stage];
+
   return (
     <>
-      <LectureHeader text={HEADER} steps={STEPS} step={stepFor(stage)} lamp={LAMP[stage]} />
-      <div className="lc-body">
+      <LectureHeader text={HEADER} steps={STEPS} step={stepFor(stage)} lamp={lamp} />
+      <div className={`lc-body${picking ? ' iv-pick-body' : ''}`}>
         <main className="lc-main" ref={mainRef}>
-          {stage === 'pick' ? (
+          {picking ? (
             <PickList rows={rows} selected={selected} onSelected={setSelected} limits={LIMITS}
-              error={error} onNext={() => go('settings')} />
+              error={error} hotId={hotId} />
           ) : (
             <SettingsForm rows={rows} selected={selected} settings={settings}
               // A change clears the old complaints: they are checked again on Create.
@@ -108,6 +119,11 @@ export default function SetupScreen({ onCreated }) {
               }} onCreate={create} />
           )}
         </main>
+        {picking && rows && (
+          <ClipPanel rows={rows} selected={selected} reduced={reduced} hotId={hotId} onHot={setHotId}
+            onRemove={(id) => setSelected((picked) => picked.filter((x) => x !== id))}
+            onNext={() => go('settings')} />
+        )}
       </div>
     </>
   );

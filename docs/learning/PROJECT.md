@@ -453,6 +453,13 @@ at a time) and `42-interview-evaluation.md` (scoring and the report, version 2);
    - Setup: `PickList.jsx` and `SettingsForm.jsx`, with the rules in `setup.js`. A lecture
      that is not selectable is greyed out with the server's reason; 8 lectures at most;
      5 to 15 questions; difficulty; answer language; voice (push to talk) or typing.
+     From the first pick, a clipboard panel beside the list (`ClipPanel.jsx`, `ClipBoard.jsx`,
+     `ClipArt.jsx`; on a phone a bottom tray) shows the running order: the newest pick as a
+     card, older picks as tickets, each with a "Remove" button that unticks the same row,
+     coverage by subject and Next. Its rules are pure in `clipboard.js`; `useClipQueue.js`
+     lets quick clicks arrive one card at a time; sizes and times are `INTERVIEW_CLIP` in
+     `config.js` (fix/tape-label, `frontend-learning/40-interview-clipboard.md`). Data only
+     from `GET /api/interviews/lectures`; no backend change.
    - One interview: `InterviewDetail.jsx` polls `GET /api/interviews/{id}` every 2 s while
      `planning`, `live` or `scoring` and the tab is visible (a failed request tries again),
      and draws the state (`interviewState.js`). Planned: the count, the server's `notice`

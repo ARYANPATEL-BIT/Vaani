@@ -125,6 +125,14 @@ export const LECTURE_TOPIC_MIN_WORDS = 3;
 export const LECTURE_MAX_TOPICS = 12;
 export const LECTURE_MAX_EXPECTATIONS_CHARS = 1000;
 export const LECTURE_MAX_SCOPE_CHARS = 300;
+/** The plan form's cassette label (lecture/TapeLabel.jsx, tapeLabel.js):
+ *  the title starts at the first size and shrinks to fit one line, down to
+ *  the second, then ends in "...". The meta line (subject, audience, date)
+ *  does the same with its own two sizes. In px. */
+export const TAPE_TITLE_MAX_PX = 21;
+export const TAPE_TITLE_MIN_PX = 11;
+export const TAPE_META_MAX_PX = 11;
+export const TAPE_META_MIN_PX = 9;
 
 /** The mock interview page (src/interview/, INTERVIEW API v0.1). */
 export const INTERVIEW_PATH = '/interview';
@@ -137,3 +145,29 @@ export const INTERVIEW_POLL_MS = 2_000;
 export const INTERVIEW_MAX_LECTURES = 8;
 export const INTERVIEW_MIN_QUESTIONS = 5;
 export const INTERVIEW_MAX_QUESTIONS = 15;
+
+/** The pick step's clipboard (ClipPanel.jsx, docs/design/interview-clipboard/
+ *  README.md). Sizes in px, times in ms; the CSS reads them as variables
+ *  (clipVars in clipboard.js), so this is the one place they live.
+ *  The board has a fixed height: when the tickets no longer fit under the
+ *  top card, they overlap (ticketStep), never less than ticketShowPx each. */
+export const INTERVIEW_CLIP = {
+  panelPx: 368,        // the right panel at desktop
+  panelNarrowPx: 312,  // the right panel below 1200 px
+  boardPx: 440,        // the board's height
+  cardTopPx: 24,       // the top card's edge: just under the plate's grommets
+  cardPx: 136,         // the top card
+  ticketPx: 46,        // one ticket
+  gapPx: 10,           // between the top card and the first ticket
+  ticketGapPx: 6,      // between tickets while they fit
+  ticketShowPx: 26,    // the least of each ticket that stays visible (number, name)
+  boardPadPx: 14,      // free space under the last ticket
+  tiltDeg: 0.4,        // tickets lean left and right by this much; the card is straight
+  panelMs: 450,        // the panel slides in or out
+  liftMs: 180,         // the wire swings up
+  slideMs: 350,        // the new card slides in
+  dropMs: 120,         // the wire drops back
+  foldMs: 300,         // the old card folds into a ticket and moves down
+  cardGapMs: 450,      // quick clicks: one card at least this long after the last
+  removeMs: 300,       // a removed ticket slides out and fades
+};

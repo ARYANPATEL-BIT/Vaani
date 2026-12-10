@@ -49,12 +49,27 @@
 .lc .lc-add { text-decoration: underline; text-underline-offset: 4px; color: var(--tk-text); font-size: 12px; padding: 0; }
 .lc .lc-label-tape { position: relative; width: 100%; max-width: 348px; }
 .lc .lc-label-tape img { width: 100%; display: block; transform: rotate(-2deg); }
+/* The title sits just under the picture's orange band, which ends at 27.7%
+   of the picture's height (cassette.webp, 688 x 448). The box's top is
+   pulled up by the empty space this font leaves above its capitals at
+   line-height 1 (--lc-cap-gap: measured 0.148em in the browser, rounded
+   down; in em so it follows the fitted size): the letters start at 27.7%. The font size comes from TapeLabel.jsx, which
+   shrinks it to fit the width on one line; "..." only below the smallest. */
 .lc .lc-label-title {
-  position: absolute; left: 17%; top: 24%; width: 68%; font-size: 21px; line-height: 1; color: #141312;
+  --lc-cap-gap: 0.14em;
+  position: absolute; left: 17%; top: calc(27.7% - var(--lc-cap-gap)); width: 68%; font-size: 21px; line-height: 1; color: #141312;
   transform: rotate(-2deg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* Ink and muted on the cassette's own paper label, in both themes. */
-.lc .lc-label-meta { position: absolute; left: 17%; top: 36%; font-size: 11px; transform: rotate(-2deg); color: #5E5950; }
+/* Ink and muted on the cassette's own paper label, in both themes. Never
+   wider than the title; shrinks to fit (TapeLabel.jsx), then "...". */
+.lc .lc-label-meta {
+  position: absolute; left: 17%; top: 36%; width: 68%; font-size: 11px; transform: rotate(-2deg); color: #5E5950;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* The hidden measuring copies (TapeLabel.jsx): a zero-size box that clips
+   them, so a long title measured at full size cannot widen the page. */
+.lc .lc-label-probes { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.lc .lc-label-probe { position: absolute; white-space: nowrap; }
 .lc .lc-consent {
   margin-top: auto; display: flex; gap: 12px; align-items: flex-start; padding: 14px;
   border: 1.5px solid var(--tk-text); border-radius: 12px; cursor: pointer; font-size: 16px; line-height: 1.4;

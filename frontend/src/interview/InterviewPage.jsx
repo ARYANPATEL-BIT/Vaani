@@ -28,6 +28,7 @@ import '../lecture/lecture.css';
 import '../lecture/lectureScreens.css';
 import '../lecture/lectureReport.css';
 import './interview.css';
+import './clipboard.css';
 
 export default function InterviewPage() {
   const [params, setParams] = useSearchParams();
