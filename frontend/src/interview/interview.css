@@ -105,6 +105,13 @@
 
 /* ── The live session (SessionScreen.jsx) ─────────────────────────── */
 .lc.iv .iv-session { display: flex; flex-direction: column; gap: 16px; }
+/* A disabled control must LOOK disabled: every button on the session
+   screen (Redo, Hint, Skip, Next, Add to answer, the talk button, End and
+   its confirm). Faded with opacity, which blends it toward the page's own
+   background, so the same rule lowers the contrast in light and dark mode;
+   flat (no raised shadow, as a pressed-in key would be); and the
+   not-allowed cursor. Without it Redo looked pressable with nothing to redo. */
+.lc.iv .iv-session button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
 .lc.iv .iv-phase { margin: 0; }
 .lc.iv .iv-question { font-size: clamp(28px, 4vw, 44px); line-height: 1.05; margin: 0; }
 .lc.iv .iv-replay { align-self: flex-start; }
@@ -123,7 +130,6 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
 }
-.lc.iv .iv-hold:disabled { opacity: 0.4; cursor: default; }
 .lc.iv .iv-hold-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--tk-red); }
 .lc.iv .iv-hold-on { background: var(--tk-red); color: var(--tk-onRed); border-color: var(--tk-red); animation: iv-pulse 1.2s ease-in-out infinite; }
 .lc.iv .iv-hold-on .iv-hold-dot { background: var(--tk-onRed); }

@@ -72,6 +72,13 @@ segmented choice (`FOLLOW_UPS` in `interviewContent.js`, `followUps` in the form
 `follow_up_answer` (missing in a report built before follow-ups: read as none) and
 `ResultsQuestions.jsx` shows them under the answer, so the print view gets them too.
 
+**Disabled looks disabled.** `buttonsFor` disables a button with the HTML `disabled`
+attribute, but the ghost buttons (Redo, Hint, Skip) and "Add to answer" had no style for it,
+so Redo looked pressable with nothing to redo. One rule in `interview.css` covers every
+button on the session screen: `opacity: 0.4` (it blends the button toward the page's own
+background, so it lowers the contrast in light AND dark mode with one number), no raised
+shadow, and the `not-allowed` cursor.
+
 **React's double start.** In development React's StrictMode mounts each component twice to
 expose unsafe effects. Two starts would open two sockets for one interview, and the server ends
 an interview when its socket closes. The start is scheduled with a zero-delay timer that the
