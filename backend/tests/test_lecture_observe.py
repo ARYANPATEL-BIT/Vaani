@@ -111,26 +111,33 @@ def test_a_failed_topic_costs_only_that_topic(tmp_path) -> None:
     assert llm.total == report["llm_calls"] == 7
 
 
-def test_a_failed_request_is_retried_once(tmp_path) -> None:
+def test_a_failed_request_is_not_resent_and_fails_only_its_topic(tmp_path) -> None:
+    """A failed request is never resent by ModelCaller (the chain already
+    waited and failed over, or the error is ours): topic 0's assessment
+    fails, topic 1 and the rest of the report are unaffected."""
+
     class FlakyLLM(ScriptedAnalysisLLM):
         async def stream(self, messages, cancel, json_schema=None):
             if len(self.calls) == 1 and "ONE topic of a recorded session" in (
                 messages[0].content
-            ):  # topic 0's first judge request
+            ):  # topic 0's judge request
                 self.calls.append(list(messages))
                 raise RateLimitedError("429")
             async for chunk in super().stream(messages, cancel, json_schema):
                 yield chunk
 
-    llm = FlakyLLM([STRUCTURE, "", judgement(), judgement(), notes()])
+    # Replies by request number: structure, (topic 0 fails), topic 1, stage 3.
+    llm = FlakyLLM([STRUCTURE, "", judgement(), notes()])
     with TestClient(make_app(tmp_path, llm=llm)) as client:
         lecture_id = create_lecture(client)
         upload(client, lecture_id, seconds=35)
         client.post(f"/api/lectures/{lecture_id}/finish", headers=headers())
         report = wait_for(client, lecture_id, "ready", "failed")["report"]
-    assert report["errors"] == {}
-    assert len(report["class_summary"]["topics"]) == 2
-    assert report["llm_calls"] == 7
+    assert list(report["errors"]) == ["assessment.0"]
+    assert len(report["class_summary"]["topics"]) == 1
+    assert report["class_summary"]["assessment_unavailable"] == ["First law"]
+    # structure, judge 0 (failed, not resent), judge 1, stage 3, 2 study notes
+    assert report["llm_calls"] == 6
 
 
 def test_a_topic_with_no_segments_gets_no_request(tmp_path) -> None:

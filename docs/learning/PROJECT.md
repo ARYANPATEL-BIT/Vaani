@@ -208,7 +208,7 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    in (a lecture finished before v9, completion NULL, never waits), the worker starts
    `lectures/analyze.py` (feat/observe-analysis, learning doc 30), which runs, one request at a time,
    each paced at least `analysis_min_interval_s` (6 s) after the last across the process
-   (`lectures/model.py`, which also gives every request one retry and counts them):
+   (`lectures/model.py`, which retries only an invalid reply, once, and counts the requests):
    **stage 1, structure** (`lectures/structure.py`): the whole transcript in one model request when
    its size (characters / 4) is under `stage1_max_tokens` (30,000), else one per 10-minute window
    with a 2-minute overlap (one finding per question, `metrics.merge_question`); the model gives a
@@ -288,7 +288,8 @@ browser page (`/observe`, "Observe" on screen; `/lecture` until feat/sign-and-te
    Every stage's evidence check drops a claim citing a segment it was not given. A failed stage 1
    skips stages 2 and 3; a failed topic is `assessment_unavailable`; a failed study-notes topic is in
    `notes.unavailable`; a failed stage 3 leaves no strengths. At most 3 + 2 x (topics with segments)
-   requests (one less with typed expectations) plus one retry each; the count and the budget are
+   requests (one less with typed expectations) plus one retry each for an invalid reply (a failed
+   request is never resent: the provider chain already failed over); the count and the budget are
    logged, and the count stored as `llm_calls`. Database query: `UPDATE lectures SET status = 'ready',
    report_json = ...` (report version 3: `expectations`, `measured` with `delivery`, `class_summary`,
    `notes` (with optional `questions` per topic since LECTURE API v0.8), `educator_feedback`).

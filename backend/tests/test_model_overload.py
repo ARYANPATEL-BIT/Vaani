@@ -2,8 +2,13 @@
 
 A busy entry (503 or 429 before any text) of an analysis chain is tried
 again after 10 s, then 30 s, then the chain moves to its next entry. Any
-other failure does not wait. A failure mid-reply is raised by the chain
-(no failover once text is out) and ModelCaller's one resend handles it.
+other failure does not wait. In a chain that does not hold the reply (the
+default, as talk's), a failure mid-reply is raised by the chain and
+ModelCaller's one resend handles it. The server's analysis chains HOLD the
+reply (mid_stream_failover), so a mid-reply failure is waited and failed
+over like any other, and its partial text never reaches ModelCaller.
+ModelCaller never resends a failed request (the chain already waited and
+failed over, or the error is ours); only an invalid reply gets one retry.
 Fake providers fail on cue and a fake wait records the delays, so nothing
 sleeps and no network is touched.
 """
@@ -24,6 +29,7 @@ from vaani.lectures.model import (
 )
 from vaani.lectures.notes import Notes
 from vaani.providers.base import (
+    AuthenticationError,
     LLMProvider,
     Message,
     ProviderFailedError,
@@ -33,6 +39,7 @@ from vaani.providers.base import (
     TextChunk,
 )
 from vaani.providers.chain import Entry, ProviderChain
+from vaani.spend import SpendCapExceededError
 
 GOOD = json.dumps({"strengths": ["clear", "calm"], "top_improvements": []})
 WAITS = (10.0, 30.0)
@@ -62,9 +69,10 @@ class Scripted(LLMProvider):
         pass
 
 
-def run(steps: list, backup_steps: list | None = None):
+def run(steps: list, backup_steps: list | None = None, hold: bool = False):
     """One ask() for stage 3's shape through a gemini entry with the waits
-    and, optionally, a groq entry after it. Returns (answer or the error,
+    and, optionally, a groq entry after it. `hold`: the chain holds the
+    reply, as the server's analysis chains do. Returns (answer or the error,
     the gemini provider, the backup, the waits asked for)."""
     waited: list[float] = []
 
@@ -76,11 +84,13 @@ def run(steps: list, backup_steps: list | None = None):
     entries = [Entry("gemini", gemini, "m", WAITS)]
     if backup is not None:
         entries.append(Entry("groq", backup, "g"))
-    caller = ModelCaller(ProviderChain(entries, wait=fake_wait), Pacer(0))
+    chain = ProviderChain(entries, wait=fake_wait, mid_stream_failover=hold)
+    caller = ModelCaller(chain, Pacer(0))
     try:
         result = asyncio.run(caller.ask(ASK, Notes, asyncio.Event()))
     except StepFailed as exc:
         result = exc
+    run.replies = caller.replies  # every complete reply ModelCaller received
     return result, gemini, backup, waited
 
 
@@ -112,35 +122,85 @@ def test_still_busy_after_the_waits_moves_to_the_next_entry() -> None:
 
 
 def test_always_busy_with_no_entry_left_is_a_step_failure() -> None:
-    """No budget (a script's chain): the chain's exhaustion is StepFailed,
-    and ask's one resend gets its own waits: 6 requests."""
+    """No budget (a script's chain): the chain's exhaustion is StepFailed.
+    The chain already waited and failed over, so ask does NOT resend: one
+    pass, 3 requests (it was 6 before the outer retry stopped here)."""
     answer, gemini, _, waited = run([ProviderUnavailableError("503")])
     assert isinstance(answer, StepFailed)
     assert "language model request failed" in str(answer)
-    assert waited == [10.0, 30.0, 10.0, 30.0]
-    assert gemini.requests == 6
+    assert waited == [10.0, 30.0]
+    assert gemini.requests == 3
 
 
 @pytest.mark.parametrize(
-    "other",
+    ("other", "requests"),
     [
-        ProviderTimeoutError("gemini: no response within 60.0s"),
-        ProviderFailedError("gemini: HTTP 400"),
+        # A timeout fails over; with no entry left the chain is exhausted.
+        (ProviderTimeoutError("gemini: no response within 60.0s"), 1),
+        # Our side, raised by the chain at once: never resent.
+        (ProviderFailedError("gemini: HTTP 400"), 1),
+        (AuthenticationError("gemini: HTTP 401"), 1),
+        (SpendCapExceededError("cap of 10 requests reached"), 1),
     ],
 )
-def test_any_other_failure_does_not_wait(other) -> None:
+def test_any_other_failure_does_not_wait(other, requests) -> None:
     answer, gemini, _, waited = run([other])
     assert isinstance(answer, StepFailed)
-    assert waited == [] and gemini.requests == 2  # ask's one resend
+    assert waited == [] and gemini.requests == requests
 
 
-def test_busy_mid_reply_is_not_waited_but_resent_once() -> None:
-    """Text is out, so the chain raises instead of waiting or failing over;
-    ModelCaller's one resend then answers."""
+def test_busy_mid_reply_in_a_streaming_chain_is_raised_and_not_resent() -> None:
+    """A chain that does not hold the reply (talk's kind) raises a
+    mid-reply error at once; ModelCaller does not resend it. The server's
+    analysis chains hold the reply instead (the tests below)."""
     mid = ("mid", ProviderUnavailableError("gemini: stream error 503"))
     answer, gemini, backup, waited = run([mid, GOOD], [GOOD])
+    assert isinstance(answer, StepFailed)
+    assert waited == [] and gemini.requests == 1 and backup.requests == 0
+
+
+# --- A holding chain (the server's analysis jobs): mid-stream fails over -------
+
+
+def test_a_mid_stream_503_waits_then_fails_over_and_drops_the_partial_reply() -> None:
+    """The real run: Gemini sends '{"strengths": [' then a 503, every time.
+    The waits run, Groq answers, and ModelCaller only ever sees Groq's reply."""
+    mid = ("mid", ProviderUnavailableError("gemini: stream error 503"))
+    answer, gemini, backup, waited = run([mid], [GOOD], hold=True)
+    assert isinstance(answer, Notes) and answer.strengths == ["clear", "calm"]
+    assert waited == [10.0, 30.0]
+    assert gemini.requests == 3 and backup.requests == 1
+    assert run.replies == [GOOD]  # no '{"strengths": [' anywhere
+
+
+def test_a_mid_stream_503_on_the_last_entry_too_is_exhausted_with_no_resend() -> None:
+    mid = ("mid", ProviderUnavailableError("503"))
+    answer, gemini, backup, waited = run([mid], [mid], hold=True)
+    assert isinstance(answer, StepFailed)  # no budget: exhaustion is StepFailed
+    assert "ProvidersExhausted" in repr(answer.__cause__)
+    assert waited == [10.0, 30.0]
+    assert gemini.requests == 3 and backup.requests == 1  # one pass, no resend
+    assert run.replies == []  # no partial reply was ever handed over
+
+
+def test_bad_json_gets_exactly_one_retry() -> None:
+    answer, gemini, _, waited = run(["not json at all", GOOD])
     assert isinstance(answer, Notes)
-    assert waited == [] and gemini.requests == 2 and backup.requests == 0
+    assert gemini.requests == 2 and waited == []
+
+
+def test_bad_json_then_a_failed_request_is_not_retried_again() -> None:
+    """The one retry is for the invalid reply; when that retry's request
+    fails, nothing more is sent."""
+    answer, gemini, _, _ = run(["not json at all", ProviderFailedError("HTTP 400")])
+    assert isinstance(answer, StepFailed)
+    assert gemini.requests == 2
+
+
+def test_bad_json_twice_fails_after_two_requests() -> None:
+    answer, gemini, _, _ = run(["not json at all"])
+    assert isinstance(answer, StepFailed) and "invalid twice" in str(answer)
+    assert gemini.requests == 2
 
 
 def test_each_wait_is_one_log_line_naming_only_the_error_type(caplog) -> None:

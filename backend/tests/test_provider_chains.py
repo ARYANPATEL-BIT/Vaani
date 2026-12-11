@@ -68,8 +68,7 @@ def test_malformed_entries_are_dropped_with_a_warning(caplog) -> None:
 def test_the_committed_default_chains() -> None:
     chains = Settings(_env_file=None).chains
     assert chains.talk == (
-        "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,"
-        "cerebras:gpt-oss-120b"
+        "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,cerebras:gpt-oss-120b"
     )
     assert chains.judge == "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite"
     analysis = "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-20b,openrouter"
@@ -138,6 +137,19 @@ def test_only_gemini_in_analysis_jobs_waits_and_analysis_uses_its_timeout() -> N
     assert all(e.overload_waits_s == () for e in chains["judge"].entries)
     assert groq.llm._settings.timeout_s == 60.0  # [lecture].analysis_timeout_s
     assert chains["talk"].entries[0].llm._settings.timeout_s == 10.0
+
+
+def test_only_talk_streams_through_every_other_job_holds_its_reply() -> None:
+    """Talk is spoken as it streams, so it never fails over mid-stream; the
+    other jobs show nothing until the end, so they do (chain.py doc)."""
+    chains = build(
+        Settings(_env_file=None),
+        groq_api_key=SecretStr("k"),
+        gemini_api_key=SecretStr("k"),
+    )
+    assert chains["talk"].mid_stream_failover is False
+    for job in ("judge", "planner", "scoring", "observe_analysis"):
+        assert chains[job].mid_stream_failover is True, job
 
 
 def test_openrouter_takes_its_model_list_from_the_env(monkeypatch) -> None:

@@ -142,7 +142,11 @@ def build_job_chains(
                 f"malformed entries); set an API key or VAANI_CHAINS__{job.upper()}"
             )
         log.info("chain %s: %s", job, " -> ".join(e.label for e in entries))
-        chains[job] = ProviderChain(entries, budget)
+        # Only talk shows text while it streams; every other job's chain
+        # holds the reply, so it can fail over mid-stream (chain.py doc).
+        chains[job] = ProviderChain(
+            entries, budget, mid_stream_failover=(job != "talk")
+        )
     return chains
 
 

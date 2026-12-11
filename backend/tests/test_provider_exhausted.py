@@ -41,6 +41,7 @@ from vaani.providers.base import (
     LLMProvider,
     Message,
     ProvidersExhaustedError,
+    ProviderUnavailableError,
     TextChunk,
 )
 from vaani.providers.budget import Budget
@@ -76,8 +77,23 @@ def exhausted(retry_in_s: float | None = 60.0) -> ProvidersExhaustedError:
 # --- the interview judge -------------------------------------------------------------
 
 
-def judge(chain) -> tuple[str | None, float]:
-    cfg = interview_settings(judge_timeout_s=0.2)
+class HalfThenHang(LLMProvider):
+    """Sends the start of a reply, then goes quiet until cancelled."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def stream(self, messages, cancel, json_schema=None):
+        self.calls += 1
+        yield TextChunk('{"verd')
+        await asyncio.Event().wait()  # until the timeout cancels it
+
+    async def aclose(self) -> None:
+        pass
+
+
+def judge(chain, timeout_s: float = 0.2) -> tuple[str | None, float]:
+    cfg = interview_settings(judge_timeout_s=timeout_s)
     started = time.monotonic()
     result = asyncio.run(
         follow_up.judge(chain, QUESTION, "it stays", cfg, asyncio.Event())
@@ -104,6 +120,31 @@ def test_a_skipped_judge_entry_costs_no_time() -> None:
     result, _ = judge(chain)
     assert result == "Can you say more about that?"
     assert first.calls == 0
+
+
+def test_a_mid_stream_503_fails_over_within_the_4_s_total() -> None:
+    """The judge's chain holds the reply: Groq's '{"verd' then a 503 is
+    dropped and Gemini answers, inside the one 4 s timeout. Had the partial
+    text been kept, '{"verd' + Gemini's reply would not parse."""
+    cut = Stub(error=ProviderUnavailableError("groq: 503 mid-stream"), after=1)
+    backup = Stub(PARTIAL)
+    chain = ProviderChain(
+        [Entry("groq", cut), Entry("gemini", backup)], mid_stream_failover=True
+    )
+    result, took = judge(chain, timeout_s=4.0)
+    assert result == "Can you say more about that?"
+    assert cut.calls == 1 and backup.calls == 1  # judge entries have no waits
+    assert took < 4.0
+
+
+def test_a_judge_entry_quiet_after_some_text_still_ends_at_the_timeout() -> None:
+    first, second = HalfThenHang(), Stub(PARTIAL)
+    chain = ProviderChain(
+        [Entry("groq", first), Entry("gemini", second)], mid_stream_failover=True
+    )
+    result, took = judge(chain)  # 0.2 s for the whole chain
+    assert result is None and took < 1.0
+    assert second.calls == 0
 
 
 def test_an_exhausted_judge_moves_on_with_no_follow_up() -> None:

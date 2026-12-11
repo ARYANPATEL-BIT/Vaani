@@ -1,16 +1,22 @@
 """One analysis request to the language model, as all three stages make it.
 
 `ModelCaller.ask` sends the messages, joins the streamed reply, and checks
-it against a pydantic shape (prompts.py, judge.py, notes.py). Anything that
-goes wrong gets ONE retry: an invalid reply is retried with the error
-attached, a failed request (a 429, a timeout, an error mid-stream) is sent
-again. A second failure raises StepFailed, and the caller decides what that
-costs: stage 1 fails the structure, one stage 2 call fails only its topic,
-stage 3 fails only the notes.
+it against a pydantic shape (prompts.py, judge.py, notes.py). An invalid
+reply (broken JSON, the wrong shape) gets exactly ONE retry with the error
+attached: a fresh answer can fix it. Nothing else is retried here. A failed
+request is never resent: the provider chain has already made its overload
+waits and failed over through every entry, and an error it raises at once
+(a bad request, a bad key, any other 4xx, the spend cap) would only fail
+again. So one report part costs at most two passes through the chain. A
+failure raises StepFailed, and the caller decides what that costs: stage 1
+fails the structure, one stage 2 call fails only its topic, stage 3 fails
+only the notes.
 
-OVERLOAD WAITS live in the provider chain since feat/provider-chain
-(providers/chain.py): a busy Gemini entry is tried again after 10 s, then
-30 s, before the chain moves to its next provider.
+OVERLOAD WAITS AND FAILOVER live in the provider chain since
+feat/provider-chain (providers/chain.py): a busy Gemini entry is tried again
+after 10 s, then 30 s, before the chain moves to its next provider. The
+server's analysis chains hold the reply until it is complete, so an error
+mid-stream fails over too, and no partial reply ever reaches this file.
 
 EVERY PROVIDER USED UP. When the whole chain is skipped or fails over, the
 server's chains say how long until the next budget reset
@@ -149,16 +155,13 @@ class ModelCaller:
         cancel: asyncio.Event,
         json_schema: dict | None = None,
     ):
-        """One request, parsed into `shape`; one retry if anything fails.
-        `json_schema`: ask the provider for JSON mode (module doc)."""
+        """One request, parsed into `shape`; one retry only if the reply is
+        invalid. `json_schema`: ask the provider for JSON mode (module doc)."""
         if self._llm is None:
             raise StepFailed("no language model: [llm].enabled is false")
-        try:
-            reply = await self._complete(messages, cancel, json_schema)
-        except StepFailed as exc:
-            log.warning("%s request failed, retrying once: %s", shape.__name__, exc)
-            # A second failure raises.
-            reply = await self._complete(messages, cancel, json_schema)
+        # A failed request raises here, never resent: the chain already
+        # waited and failed over, or the error is ours (module doc).
+        reply = await self._complete(messages, cancel, json_schema)
         try:
             return parse_reply(reply, shape)
         except InvalidReply as exc:

@@ -9,8 +9,15 @@ when OUR side is wrong.
 - Do NOT fail over on: AuthenticationError, ProviderFailedError,
   SpendCapExceededError. A bad key, a bad request or an exhausted budget is
   our problem; trying the next vendor would hide it (and spend money).
-- Only fail over BEFORE the first chunk. Once text has been yielded, the user
-  may already be hearing it, so a later failure is raised, not restarted.
+- Talk (mid_stream_failover=False) only fails over BEFORE the first chunk.
+  Once text has been yielded, the user may already be hearing it, so a later
+  failure is raised, not restarted.
+- Every other job (mid_stream_failover=True: judge, planner, scoring,
+  observe_analysis; set in chains.py) shows nothing while it streams. Its
+  chain HOLDS each entry's chunks and hands them over only once that entry
+  has finished. A mid-stream failure then discards what was held and is
+  handled exactly like one before the first chunk: overload waits, then the
+  next entry. The caller never sees partial output.
 
 Since feat/provider-chain each entry is one provider AND model, and the
 chain may have a Budget (budget.py). Before an entry is tried:
@@ -18,8 +25,9 @@ chain may have a Budget (budget.py). Before an entry is tried:
   Retry-After); nothing is sent, and the next entry is tried at once;
 - otherwise counted, then tried.
 An entry may have overload waits (analysis jobs only, [chains]
-overload_wait_providers): a busy error (429, 503) before the first chunk
-waits 10 s, then 30 s, retrying the SAME entry, before moving on.
+overload_wait_providers): a busy error (429, 503) before the first chunk (or,
+in a holding chain, at any point) waits 10 s, then 30 s, retrying the SAME
+entry, before moving on.
 
 The chain is itself an LLMProvider, so callers cannot tell it from a single
 provider: same `stream(messages, cancel)`, same error types, plus
@@ -97,12 +105,14 @@ class ProviderChain(LLMProvider):
         entries: Sequence[Entry],
         budget: Budget | None = None,  # None: no daily budget (tests, scripts)
         wait: Callable[[asyncio.Event, float], Awaitable[None]] = wait_or_cancel,
+        mid_stream_failover: bool = False,  # True for every job but talk (module doc)
     ) -> None:
         if not entries:
             raise ValueError("ProviderChain needs at least one entry")
         self.entries = list(entries)  # read by build_analysis_llm (scripts)
         self._budget = budget
         self._wait = wait  # a fake in tests, so nothing really sleeps
+        self.mid_stream_failover = mid_stream_failover
 
     async def aclose(self) -> None:
         for entry in self.entries:
@@ -134,6 +144,7 @@ class ProviderChain(LLMProvider):
                     budget.count(entry.provider, entry.model)
                 started_at = perf_counter()
                 yielded = False
+                held: list[TextChunk] = []  # a holding chain's chunks so far
                 try:
                     # aclosing: if our caller stops early, the provider's
                     # stream (and its HTTP connection) is closed immediately.
@@ -141,17 +152,18 @@ class ProviderChain(LLMProvider):
                         entry.llm.stream(messages, cancel, json_schema)
                     ) as chunks:
                         async for chunk in chunks:
-                            yielded = True
                             # Tagged with the provider that answered, for the
                             # turn's database row (turn_log.py).
-                            yield replace(chunk, provider=entry.provider)
-                    # Finished normally OR cancelled (a cancelled provider
-                    # ends quietly). Either way, we are done.
-                    return
+                            chunk = replace(chunk, provider=entry.provider)
+                            if self.mid_stream_failover:
+                                held.append(chunk)  # handed over once complete
+                                continue
+                            yielded = True
+                            yield chunk
                 except _FAIL_OVER_ON as exc:
                     elapsed_ms = (perf_counter() - started_at) * 1000
                     if yielded:
-                        # Mid-stream: part of the answer is already out.
+                        # Talk, mid-stream: part of the answer is already out.
                         log.warning(
                             "%s failed mid-stream after %.0f ms (%s); not failing over",
                             entry.label,
@@ -159,6 +171,18 @@ class ProviderChain(LLMProvider):
                             type(exc).__name__,
                         )
                         raise
+                    if held:
+                        # A holding chain, mid-stream: nothing was handed
+                        # over, so this is like a failure before the first
+                        # chunk. The partial reply is dropped, never used.
+                        log.warning(
+                            "%s failed mid-stream after %.0f ms (%s); "
+                            "%d partial chunks discarded",
+                            entry.label,
+                            elapsed_ms,
+                            type(exc).__name__,
+                            len(held),
+                        )
                     attempts.append(
                         Attempt(entry.label, type(exc).__name__, str(exc), elapsed_ms)
                     )
@@ -186,6 +210,15 @@ class ProviderChain(LLMProvider):
                     break
                 # Any other exception (auth, failed request, spend cap) is NOT
                 # caught above, so it propagates straight to the caller.
+                else:
+                    # Finished normally OR cancelled (a cancelled provider
+                    # ends quietly). Either way, we are done. A holding chain
+                    # hands over its complete reply now, and nothing at all
+                    # after a cancel: its caller throws a cut reply away.
+                    if not cancel.is_set():
+                        for chunk in held:
+                            yield chunk
+                    return
         retry_in_s = self._budget.seconds_to_reset() if self._budget else None
         raise ProvidersExhaustedError(attempts, retry_in_s)
 

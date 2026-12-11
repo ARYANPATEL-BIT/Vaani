@@ -310,6 +310,72 @@ def test_a_503_event_before_any_text_fails_over() -> None:
     assert backup.calls == 1
 
 
+# --- A holding chain (every job but talk): mid-stream fails over -------------------
+
+
+def test_holding_a_503_event_after_text_fails_over_and_drops_the_text() -> None:
+    """The real run's shape: Gemini sends text, then a 503 error event. A
+    holding chain has handed nothing over, so it fails over, and the caller
+    gets only the backup's answer."""
+    backup = StubProvider(["from the backup"])
+    chain = ProviderChain(
+        [
+            Entry("gemini", gemini_with_body(TEXT_EVENT, ERROR_503)),
+            Entry("groq", backup),
+        ],
+        mid_stream_failover=True,
+    )
+    assert collect(chain) == ["from the backup"]  # no "Namaste, "
+    assert backup.calls == 1
+
+
+def test_holding_a_mid_stream_failure_on_the_last_entry_is_exhausted(caplog) -> None:
+    first = StubProvider(["half "], ProviderUnavailableError("503"), error_after=1)
+    last = StubProvider(["also half "], ProviderUnavailableError("503"), error_after=1)
+    chain = ProviderChain(
+        [Entry("gemini", first), Entry("groq", last)], mid_stream_failover=True
+    )
+    got: list[str] = []
+
+    async def go() -> None:
+        async for chunk in chain.stream(ASK, asyncio.Event()):
+            got.append(chunk.text)
+
+    with caplog.at_level(logging.WARNING, logger="vaani.providers.chain"):
+        with pytest.raises(ProvidersExhaustedError) as info:
+            asyncio.run(go())
+    assert got == []  # nothing partial ever reached the caller
+    assert [a.error for a in info.value.attempts] == [
+        "ProviderUnavailableError",
+        "ProviderUnavailableError",
+    ]
+    assert "1 partial chunks discarded" in caplog.text
+    assert "not failing over" not in caplog.text  # that is talk's line
+
+
+def test_holding_a_complete_reply_keeps_every_chunk_in_order() -> None:
+    chain = ProviderChain(
+        [Entry("gemini", StubProvider(['{"a": ', "1}"]))], mid_stream_failover=True
+    )
+    assert collect(chain) == ['{"a": ', "1}"]
+
+
+def test_holding_a_cancel_mid_stream_hands_over_nothing_and_never_fails_over() -> None:
+    first = StubProvider(["half "], hang=True)  # some text, then quiet
+    second = StubProvider(["must not run"])
+    chain = ProviderChain(
+        [Entry("gemini", first), Entry("groq", second)], mid_stream_failover=True
+    )
+
+    async def go() -> list[str]:
+        cancel = asyncio.Event()
+        asyncio.get_running_loop().call_later(0.02, cancel.set)
+        return [c.text async for c in chain.stream(ASK, cancel)]
+
+    assert asyncio.run(go()) == []
+    assert second.calls == 0
+
+
 def test_the_chain_passes_json_schema_to_the_provider() -> None:
     seen = []
 

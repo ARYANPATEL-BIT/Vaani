@@ -25,14 +25,14 @@ third option. The judge's first model, `llama-3.1-8b-instant`, no longer exists 
 
 ## 3. How
 
-**A token stream, and why "before the first token" is the rule.** A model writes its answer a
-few characters at a time (tokens). The provider sends each piece as it is made, over one open
-HTTP response; that is "streaming". Our talk path speaks the first sentence while the model is
-still writing the rest. So the moment the first piece has been sent to the browser, the user may
-already be hearing it. If that provider then failed and we silently restarted on another one,
-the user would hear the opening twice, worded differently. So the rule (unchanged, now written
-down for every job): **switch providers only before the first token; after it, a failure ends
-the reply** (talk sends `LLM_FAILED`, as before).
+**A token stream, and why "before the first token" is the rule for talk.** A model writes its
+answer a few characters at a time (tokens). The provider sends each piece as it is made, over one
+open HTTP response; that is "streaming". Talk speaks the first sentence while the model is still
+writing the rest, so once a piece reaches the browser the user may be hearing it; restarting on
+another provider would say the opening twice. So for talk: **switch providers only before the
+first token; after it, a failure ends the reply** (`LLM_FAILED`). The other jobs show nothing
+while they stream, so their chains **hold the reply until it is complete**: a mid-stream failure
+drops the partial text and is handled like one before the first token (waits, next entry).
 
 **The chain** (`providers/chain.py`, `ProviderChain`). It is itself a provider: callers ask it for
 a stream and cannot tell it is several. It walks its entries. For each one:
@@ -44,8 +44,8 @@ a stream and cannot tell it is several. It walks its entries. For each one:
    writer. An upsert is "insert this row, or if it exists add 1 to it", in one SQL statement.
    The write is **fire-and-forget**: put on the writer thread's queue (`db.py`), never awaited,
    so the talk path never waits for the disk.
-3. **Stream** from the provider. If it fails before its first chunk with a "their side" error
-   (429, 413 "request too large", a timeout, a 5xx), the next entry is tried. A 429 with
+3. **Stream** from the provider. If it fails before its first chunk (any time, in a holding chain)
+   with a "their side" error (429, 413, a timeout, a 5xx), the next entry is tried. A 429 with
    Retry-After also records the wait. Our-side errors (bad key, bad request, unknown model, the
    per-process spend cap) are raised at once: another vendor would only hide them.
 4. In the three analysis jobs only, a busy Gemini (503 or 429) is retried in place after 10 s,
@@ -54,15 +54,15 @@ a stream and cannot tell it is several. It walks its entries. For each one:
 If every entry was skipped or failed, the chain raises `ProvidersExhaustedError`, carrying the
 seconds until the next budget reset.
 
-**What each job does then.** Talk (`reply.py`): says the busy line from `[reply_language.busy]`
-as a normal reply, not kept in the conversation's memory. Judge (`interviews/follow_up.py`): no
+**What each job does then.** Talk (`reply.py`): says the busy line from `[reply_language.busy]` as a
+normal reply, not kept in the conversation's memory. Judge (`interviews/follow_up.py`): no
 follow-up, like its 4 s timeout, which covers the whole chain. Planner (`interviews/jobs.py`):
 `plan_failed`, "Vaani is busy right now. Please try again later." Scoring and Observe analysis
-(`jobs.py`, `lectures/analyze.py`): `ModelCaller` turns it into `Exhausted`, and the job keeps its
-state (`scoring`, `processing`) and runs again later (`lectures/model.py`, `ExhaustedRetry`). If
-every entry was skipped for its budget, only midnight can help, so it waits for the next reset.
-If any entry failed (a 5xx, a timeout, a Retry-After), the outage may clear in minutes: it tries
-again after 10 minutes, at most 6 times, then waits for the reset (`[chains]` in config.toml).
+(`jobs.py`, `lectures/analyze.py`): `ModelCaller` turns it into `Exhausted`, never a second pass
+(the chain already failed over); the job keeps its state (`scoring`, `processing`) and runs again
+later (`ExhaustedRetry` in `model.py`). If every entry was skipped for its budget, only midnight can
+help, so it waits for the next reset. If any entry failed (a 5xx, a timeout, a Retry-After), the
+outage may clear in minutes: it retries every 10 minutes, at most 6 times, then waits for the reset.
 
 **Building the chains** (`providers/chains.py`), once at startup. First a guard (`refuse_keys`):
 a model value or chain entry that starts like an API key (`gsk_`, `sk-`, `AIza`...) stops the
@@ -101,7 +101,7 @@ chain. By hand: `python -m vaani.usage` (read-only; `docs/deploy/smoke-and-rollb
 | Chosen | The alternative | Why not the alternative |
 |---|---|---|
 | Count our own requests and skip at 90% | Rely on the vendor's 429 alone | Past the cap every call pays a failed round trip before the failover, on the talk path |
-| Fail over only before the first token | Restart on the next provider mid-answer | The user would hear the start of the answer twice |
+| Talk fails over only before the first token; other jobs hold the reply and fail over mid-stream | Hold talk's reply too | Talk would wait for the whole reply before speaking, and lose its fast first sentence |
 | One chain per job, in `[chains]` | One shared list for every job | Talk needs the fastest first token; analysis needs large token limits; one order cannot serve both |
 | Caps and chain strings in `config.toml` | A dict of defaults in code | Free-tier numbers change (Groq may cut limits on 14 Dec); a code change to edit a number breaks "config over constants" |
 | One OpenAI-compatible class for Cerebras and OpenRouter | One file per vendor | Two copies of the same request and stream code, to fix twice |
