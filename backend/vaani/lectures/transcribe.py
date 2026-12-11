@@ -270,20 +270,25 @@ class LectureWorker:
                 zip(kept, features, strict=True)
             )
         ]
+        # Observe's speech-to-text chain fell back to this machine's
+        # faster-whisper (asr/fallback.py): the lecture says so.
+        local = any(s.local for s in found)
         await self._store.finish_chunk(
             lecture_id,
             seq,
             duration_ms,
             rows,
             [[offset + a, offset + b] for a, b in heard],  # absolute, like rows
+            local,
         )
         log.info(
             "lecture %s chunk %d: %d segments (%d dropped, no speech under "
-            "them), decode %.0f ms, asr %.0f ms, vad %.0f ms, delivery %.0f ms",
+            "them)%s, decode %.0f ms, asr %.0f ms, vad %.0f ms, delivery %.0f ms",
             lecture_id,
             seq,
             len(rows),
             len(found) - len(kept),
+            ", transcribed locally" if local else "",
             (decoded - started) * 1000,
             (transcribed - decoded) * 1000,
             (checked - transcribed) * 1000,

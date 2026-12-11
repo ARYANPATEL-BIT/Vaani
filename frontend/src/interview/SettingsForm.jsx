@@ -1,16 +1,18 @@
 /**
  * SettingsForm -- the setup's second step: which lectures were picked (a
- * line), then the four settings, each in its own card:
+ * line), then the five settings, each in its own card:
  *   number of questions  5 to 15 (a number field; checkSettings in setup.js
  *                        says what is wrong beside it)
  *   difficulty           easy, medium, hard or mixed
  *   answer language      English, Hindi or Hinglish (the interviewer speaks
  *                        English; this changes recognition and scoring only)
  *   answer by            voice or text
- * The three choices are the /talk segmented buttons (tk-seg, aria-pressed).
+ *   follow-up questions  on (default) or off: may the interviewer ask one
+ *                        follow-up on a partial answer
+ * The four choices are the /talk segmented buttons (tk-seg, aria-pressed).
  */
 
-import { DIFFICULTIES, INPUTS, LANGUAGES, TEXT } from './interviewContent.js';
+import { DIFFICULTIES, FOLLOW_UPS, INPUTS, LANGUAGES, TEXT } from './interviewContent.js';
 
 const T = TEXT.settings;
 
@@ -24,7 +26,7 @@ function Choice({ id, label, options, value, onChange, error, note }) {
       <span className="tk-mono lc-label">{label}</span>
       <div className="tk-seg iv-seg">
         {options.map((o) => (
-          <button key={o.id} type="button" className="tk-mono tk-seg-btn" aria-pressed={value === o.id}
+          <button key={String(o.id)} type="button" className="tk-mono tk-seg-btn" aria-pressed={value === o.id}
             onClick={() => onChange(o.id)}>{o.label}</button>
         ))}
       </div>
@@ -65,6 +67,8 @@ export default function SettingsForm({
           onChange={set('answerLanguage')} error={errors.answerLanguage} note={T.languageNote} />
         <Choice id="iv-input" label={T.input} options={INPUTS} value={settings.input}
           onChange={set('input')} error={errors.input} />
+        <Choice id="iv-follow-ups" label={T.followUps} options={FOLLOW_UPS} value={settings.followUps}
+          onChange={set('followUps')} note={T.followUpsNote} />
       </div>
       {error && <p className="lc-alert" role="alert">{error}</p>}
       <div className="lc-buttons iv-bar">

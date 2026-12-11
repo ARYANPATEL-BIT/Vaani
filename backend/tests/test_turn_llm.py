@@ -25,7 +25,7 @@ from vaani.providers.base import (
     RateLimitedError,
     TextChunk,
 )
-from vaani.providers.chain import ProviderChain
+from vaani.providers.chain import Entry, ProviderChain
 from vaani.turn_state import IllegalTransition, check_transition
 
 
@@ -277,11 +277,13 @@ def test_guardrail_passes_ordinary_speech(text) -> None:
 # --- Failure ------------------------------------------------------------------
 
 
-def test_provider_exhaustion_sends_error_and_returns_to_idle() -> None:
+def test_provider_exhaustion_says_the_busy_line_and_returns_to_idle() -> None:
+    # feat/provider-chain: every talk provider failed before its first token,
+    # so the reply is [reply_language.busy], ended like any answer.
     chain = ProviderChain(
         [
-            ("a", StubProvider(error=RateLimitedError("a: HTTP 429"))),
-            ("b", StubProvider(error=ProviderUnavailableError("b: HTTP 503"))),
+            Entry("a", StubProvider(error=RateLimitedError("a: HTTP 429"))),
+            Entry("b", StubProvider(error=ProviderUnavailableError("b: HTTP 503"))),
         ]
     )
     with make_client(chain).websocket_connect("/ws/session") as ws:
@@ -290,9 +292,17 @@ def test_provider_exhaustion_sends_error_and_returns_to_idle() -> None:
         msgs = until_idle(ws)
         rest = drain(ws)
 
-    assert trace(msgs) == ["listening", "thinking", "transcript.final", "error", "idle"]
-    assert msgs[3]["code"] == "LLM_FAILED"
-    assert rest == []  # in particular, no agent.done
+    busy = Settings(_env_file=None).reply_language.busy["en"]
+    assert trace(msgs) == [
+        "listening",
+        "thinking",
+        "transcript.final",
+        "agent.text",
+        "agent.done",
+        "idle",
+    ]
+    assert msgs[3]["delta"] == msgs[4]["text"] == busy
+    assert rest == []  # in particular, no error message
 
 
 # --- Barge-in (real VAD on the speech fixture) ------------------------------

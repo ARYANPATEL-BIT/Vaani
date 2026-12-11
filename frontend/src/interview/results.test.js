@@ -103,5 +103,19 @@ assert('marksOf: nothing scored is an empty line', marksOf([{ result: null }]) =
 assert('an old version 1 report is "outdated", not drawn', buildResultsView({ ...MULTI_REPORT, version: 1 }, opts).outdated);
 assert('no report at all is "outdated"', buildResultsView(null, opts).outdated);
 
+// --- follow-ups ---
+{
+  const asked = v.questions.find((q) => q.text === 'What is inertia?');
+  assert('a question with a follow-up shows the follow-up and the answer to it',
+    asked.followUp === 'What does that mean for a heavy box?' && asked.followUpAnswer === 'It is harder to start moving.');
+  assert('a question with none (or a report from before follow-ups) shows none',
+    v.questions.filter((q) => q.followUp === null && q.followUpAnswer === null).length === v.questions.length - 1);
+  const unanswered = buildResultsView({ ...MULTI_REPORT, questions: MULTI_REPORT.questions.map((q) => (
+    q.text === 'What is inertia?' ? { ...q, follow_up_answer: null } : q)) }, opts);
+  const left = unanswered.questions.find((q) => q.text === 'What is inertia?');
+  assert('a follow-up left unanswered: the question is still shown, its answer null',
+    left.followUp === 'What does that mean for a heavy box?' && left.followUpAnswer === null);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

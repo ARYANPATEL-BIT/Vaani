@@ -162,3 +162,21 @@ def _log_first_cut(
         rule,
         [(round(at), len(text), text) for at, text in arrivals],
     )
+
+
+async def say_line(
+    line: str,
+    record: ReplyRecord,
+    cancel: asyncio.Event,
+    speaker: Speaker | None,
+    send: SendJson,
+) -> None:
+    """Make one fixed line this turn's whole reply: shown (agent.text) and
+    spoken. The busy line (reply.py) uses it. Raises TtsError like a
+    streamed chunk would; the caller then ends the turn with agent.done."""
+    record.parts[:] = [line]
+    if cancel.is_set():
+        return  # cut: the canceller owns what happens next
+    await send(agent_text(record.turn_id, line))
+    if speaker is not None:
+        await speaker.say(line)

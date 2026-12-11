@@ -106,10 +106,9 @@ existing `/auth/me` check in the header.
 
 ## 6. Known issues
 
-- **No follow-up questions.** The brief asked for "Leave something out and it asks a
-  follow-up". `backend/vaani/interviews/flow.py` says the interview has "no live
-  judge, no follow-up and no timer". The page says "Stuck? Ask for a hint." instead,
-  because hints are real (`[interview] hint_cap` in `backend/config.toml`).
+- **Follow-ups came later.** When this page shipped, the interview had no follow-ups, so
+  it said "Stuck? Ask for a hint." instead. The merge of feat/provider-chain brought them
+  in (`backend/vaani/interviews/follow_up.py`), and the copy now says both.
 - **"Hindi, English or both" depends on the ASR model.** Lecture chunks pick English
   or Hindi one chunk at a time. The committed CPU `small` model "CANNOT transcribe
   Hinglish" (`backend/config.toml`, `[asr.whisper]`); mixing inside one sentence

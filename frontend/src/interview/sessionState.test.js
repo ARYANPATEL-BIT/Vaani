@@ -7,12 +7,13 @@
  *
  * Covers: the phases (greeting, a spoken piece, a typed piece, a press that
  * cuts the interviewer, a button, the end, a dropped socket); the answer so
- * far; "Question 3 of 9" and "Finish"; which buttons work when; and the
+ * far; judging and the follow-up (what may be pressed, what is shown); an
+ * auto-split and a drop while recording; the space bar toggling; "Question 3 of 9" and "Finish"; which buttons work when; and the
  * space bar (voice only, never from a text field or editable text).
  */
 
 import {
-  buttonsFor, initialSession, isLast, questionLabel, reduce, spaceStartsTalk, spaceStopsTalk,
+  buttonsFor, initialSession, isLast, questionLabel, reduce, spaceToggles,
 } from './sessionState.js';
 import { SESSION_NOTES } from './interviewContent.js';
 
@@ -67,6 +68,17 @@ assert('a new session is connecting, with nothing pressable', voice.phase === 'c
   const cut = play(ready, [turn('thinking'), turn('speaking'), { type: 'press.start' }, turn('cancelling'), turn('listening')]);
   assert('a press cutting the interviewer stays recording through cancelling', cut.phase === 'recording');
 
+  // An auto-split (talkControl.js): the server ends one piece and opens the
+  // next while the student goes on talking. The page stays "recording".
+  const split = play(recording, [turn('thinking'), turn('cancelling'), turn('listening'), turn('idle')]);
+  assert('an auto-split\'s server turns (thinking, cancelling, listening, even idle) keep it recording',
+    split.phase === 'recording');
+
+  // The socket drops while recording: dropped, and nothing after changes it.
+  const dropped = play(recording, [{ type: 'closed' }, { type: 'press.end' }, turn('idle')]);
+  assert('a drop while recording: dropped, and the press ending after it changes nothing',
+    dropped.phase === 'dropped' && Object.values(buttonsFor(dropped)).every((v) => v === false || typeof v === 'string'));
+
   // A button: waiting until its turn speaks or ends.
   const waiting = reduce(added, { type: 'command.sent' });
   assert('a button sent: waiting, nothing else pressable', waiting.phase === 'waiting'
@@ -116,8 +128,12 @@ assert('a new session is connecting, with nothing pressable', voice.phase === 'c
   const ready = play(voice, GREETING);
   const b = buttonsFor(ready);
   assert('ready: next, skip, hint, replay, end; no redo with no answer', b.next && b.skip && b.hint && b.replay && b.end && !b.redo);
-  const rec = buttonsFor(reduce(ready, { type: 'press.start' }));
-  assert('next, skip, hint and replay are off while recording', !rec.next && !rec.skip && !rec.hint && !rec.replay && rec.end);
+  const rec = buttonsFor(reduce(play(ready, [server({ type: 'interview.answer', index: 0, text: 'some' })]), { type: 'press.start' }));
+  assert('while recording: redo, hint, skip and replay are off', !rec.redo && !rec.skip && !rec.hint && !rec.replay);
+  assert('while recording: next (finish) and end work (the recording is sent first), and talk (to send)',
+    rec.next && rec.end && rec.talk);
+  const lastRec = buttonsFor(reduce(play(voice, [...GREETING, QUESTION(2)]), { type: 'press.start' }));
+  assert('on the last question, "Finish" works while recording', lastRec.next && lastRec.nextLabel === 'Finish');
   const tr = buttonsFor(play(ready, [{ type: 'press.start' }, { type: 'press.end' }]));
   assert('and while transcribing', !tr.next && !tr.skip && !tr.talk);
   const speaking = buttonsFor(play(voice, GREETING.slice(0, 6)));
@@ -127,21 +143,63 @@ assert('a new session is connecting, with nothing pressable', voice.phase === 'c
     && isLast(last) && buttonsFor(last).nextLabel === 'Finish');
 }
 
+// --- follow-ups: judging, then one follow-up ---
+{
+  const answered = play(initialSession('text'), [...GREETING, server({ type: 'interview.answer', index: 0, text: 'about motion' })]);
+  const sent = reduce(answered, { type: 'command.sent' });
+  const judging = play(sent, [turn('thinking'), server({ type: 'interview.judging', index: 0 })]);
+  assert('interview.judging: "Thinking…"', judging.phase === 'judging');
+  const b = buttonsFor(judging);
+  assert('while judging only End works: no next, redo, skip, hint, replay or typing',
+    b.end && !b.next && !b.redo && !b.skip && !b.hint && !b.replay && !b.type && !b.talk);
+  const okay = play(judging, [server({ type: 'agent.text', delta: 'Okay. ' }), turn('speaking')]);
+  assert('"Okay." spoken while judging: still judging', okay.phase === 'judging');
+  const asked = play(okay, [server({ type: 'interview.follow_up', index: 0, text: 'And when nothing pushes it?' })]);
+  assert('the follow-up: shown, the first answer kept, the answer so far starts again',
+    asked.followUp === 'And when nothing pushes it?' && asked.firstAnswer === 'about motion' && asked.answer === '');
+  assert('the follow-up is spoken: speaking, not judging', asked.phase === 'speaking');
+  const ready = play(asked, [server({ type: 'agent.done' }), turn('idle')]);
+  assert('after the follow-up: next, skip and hint work again; redo needs a follow-up answer',
+    buttonsFor(ready).next && buttonsFor(ready).skip && buttonsFor(ready).hint && !buttonsFor(ready).redo);
+  const more = play(ready, [{ type: 'text.sent' }, turn('listening'), turn('thinking'),
+    server({ type: 'interview.answer', index: 0, text: 'it keeps going' }), turn('idle')]);
+  assert('interview.answer now fills the follow-up\'s answer, the first answer stays',
+    more.answer === 'it keeps going' && more.firstAnswer === 'about motion' && buttonsFor(more).redo);
+  const next = play(more, [{ type: 'command.sent' }, turn('thinking'), QUESTION(1),
+    server({ type: 'agent.text', delta: 'Question text 1' }), turn('speaking')]);
+  assert('the next question clears the follow-up and the first answer',
+    next.followUp === null && next.firstAnswer === '' && next.answer === '' && next.index === 1);
+
+  // Complete, or a judge failure: the next question straight after judging.
+  const movedOn = play(judging, [server({ type: 'agent.text', delta: 'Okay. ' }), turn('speaking'), QUESTION(1)]);
+  assert('judged complete: the next question is spoken, judging is over',
+    movedOn.phase === 'speaking' && movedOn.index === 1 && movedOn.followUp === null);
+  // End pressed while judging: the turn is cut, the end runs.
+  const ending = play(reduce(judging, { type: 'command.sent' }), [turn('cancelling'), turn('thinking')]);
+  assert('End while judging: waiting for the end, judging is over', ending.phase === 'waiting');
+  const cut = play(judging, [turn('cancelling')]);
+  assert('a judge cut any other way is no longer judging', cut.phase === 'speaking');
+  assert('a judging message for another question is ignored',
+    reduce(answered, server({ type: 'interview.judging', index: 5 })).phase === answered.phase);
+}
+
 // --- the space bar ---
 {
   const ready = play(voice, GREETING);
   const key = (tagName, extra = {}) => ({ key: ' ', code: 'Space', repeat: false, target: { tagName, isContentEditable: false }, ...extra });
-  assert('space on the page starts push-to-talk in a voice interview', spaceStartsTalk(key('BODY'), ready));
-  assert('never in a typed interview', !spaceStartsTalk(key('BODY'), play(initialSession('text'), GREETING)));
-  assert('never from a text input', !spaceStartsTalk(key('INPUT'), ready));
-  assert('never from a textarea', !spaceStartsTalk(key('TEXTAREA'), ready));
-  assert('never from editable text', !spaceStartsTalk(key('DIV', { target: { tagName: 'DIV', isContentEditable: true } }), ready));
-  assert('never from a focused button (space presses that button)', !spaceStartsTalk(key('BUTTON'), ready));
-  assert('a held key repeating does not start it again', !spaceStartsTalk(key('BODY', { repeat: true }), ready));
-  assert('another key does not start it', !spaceStartsTalk(key('BODY', { key: 'a', code: 'KeyA' }), ready));
-  assert('not while talking is off (waiting for a button)', !spaceStartsTalk(key('BODY'), reduce(ready, { type: 'command.sent' })));
-  assert('releasing space ends a recording, and only a recording',
-    spaceStopsTalk(key('BODY'), reduce(ready, { type: 'press.start' })) && !spaceStopsTalk(key('BODY'), ready));
+  const recording = reduce(ready, { type: 'press.start' });
+  assert('space on the page starts click-to-talk in a voice interview', spaceToggles(key('BODY'), ready));
+  assert('and space again sends it (toggles while recording)', spaceToggles(key('BODY'), recording));
+  assert('a held key repeating does not toggle it again', !spaceToggles(key('BODY', { repeat: true }), ready)
+    && !spaceToggles(key('BODY', { repeat: true }), recording));
+  assert('never in a typed interview', !spaceToggles(key('BODY'), play(initialSession('text'), GREETING)));
+  assert('never from a text input', !spaceToggles(key('INPUT'), ready) && !spaceToggles(key('INPUT'), recording));
+  assert('never from a textarea', !spaceToggles(key('TEXTAREA'), ready));
+  assert('never from editable text', !spaceToggles(key('DIV', { target: { tagName: 'DIV', isContentEditable: true } }), ready));
+  assert('never from a focused button (space clicks that button)', !spaceToggles(key('BUTTON'), ready));
+  assert('another key does not toggle it', !spaceToggles(key('BODY', { key: 'a', code: 'KeyA' }), ready));
+  assert('not while talking is off (waiting for a button)', !spaceToggles(key('BODY'), reduce(ready, { type: 'command.sent' })));
+  assert('not while judging', !spaceToggles(key('BODY'), play(ready, [{ type: 'command.sent' }, server({ type: 'interview.judging', index: 0 })])));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -16,7 +16,8 @@
  *   missing            the key points answered questions missed, by concept
  *   wrong              every wrong statement: the student's words, why, the
  *                      correct version, and where the lecture teaches it
- *   questions          one card each: verdict badge, the answer, its key
+ *   questions          one card each: verdict badge, the answer (and the
+ *                      follow-up question and its answer, if one was asked), its key
  *                      points marked, wrong statements, how to improve, and
  *                      the answer outline (collapsed on screen)
  *
@@ -128,6 +129,10 @@ function questionOf(q, link, multi) {
     sources: q.sources.map((s) => (multi ? `${s.title} · ${s.concept}` : `${s.topic} · ${s.concept}`)),
     statusLabel: STATUS_LABEL[q.status] ?? q.status,
     answer: q.answer || null,
+    // The one follow-up asked on this question, and the answer to it (null:
+    // none asked; a report built before follow-ups has neither key).
+    followUp: q.follow_up || null,
+    followUpAnswer: q.follow_up_answer || null,
     verdict: verdictOf(q.verdict),
     score: scoreOf(q),
     marks: marksOf(keyPoints),

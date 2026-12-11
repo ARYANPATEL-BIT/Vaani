@@ -111,7 +111,9 @@ async def reanalyse(settings: Settings, db_file: Path, lecture_id: str) -> tuple
     llm = Metered(build_analysis_llm(settings, cap))
     try:
         store = LectureStore(writer, db_file)
-        await Analyzer(store, settings.lecture, llm).run(lecture_id, asyncio.Event())
+        await Analyzer(store, settings.lecture, llm, chains=settings.chains).run(
+            lecture_id, asyncio.Event()
+        )
         row = await store.lecture(lecture_id)
     finally:
         await llm.aclose()

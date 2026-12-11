@@ -12,6 +12,11 @@ It never writes a number. Answers are speech transcripts or typed text in
 English, Hindi or Hinglish; a misspelled technical term counts when the
 meaning is right, and language is never penalised.
 
+FOLLOW-UPS. A question where the interviewer asked a follow-up (flow.py) is
+shown with the follow-up question and its answer, and the two answers are
+judged TOGETHER as one: a key point stated in either counts, and quotes are
+checked against both (`said`). Having a follow-up costs nothing.
+
 CODE CHECKS what comes back (each correction counted by reason, and shown
 in the report's scoring.corrections):
   * a key point's quote must be in the student's own words, after only
@@ -138,12 +143,25 @@ def lines_for(question: dict, lines: dict[str, dict[int, dict]]) -> dict[str, di
     return dict(sorted(out.items(), key=lambda kv: kv[1]["start_ms"]))
 
 
+# Only in a prompt where some question had a follow-up: without one, the
+# prompt is exactly what it was before follow-ups existed.
+FOLLOW_UPS = (
+    "FOLLOW-UPS: some questions show a follow-up question the interviewer "
+    "asked and the student's answer to it. Judge the answer and the answer "
+    "to the follow-up TOGETHER, as one answer: a key point stated in either "
+    "counts, quotes may come from either, and having a follow-up is never "
+    "a penalty.\n\n"
+)
+
+
 def messages(
     questions: list[dict],
     answers: dict[int, dict],
     language: str,
     shown: dict[int, dict[str, dict]],
 ) -> list[Message]:
+    asked = any(answers[q["index"]]["follow_up_text"] for q in questions)
+    follow_ups = FOLLOW_UPS if asked else ""
     system = (
         "You assess a mock technical interview. For each answered question "
         "below you get the question, its key points (what the lecture "
@@ -166,6 +184,7 @@ def messages(
         "QUOTES: copy them EXACTLY as they appear in the answer, in the "
         "answer's own script (Devanagari or Roman), without fixing spelling, "
         "translating or adding words.\n\n"
+        f"{follow_ups}"
         "The answers are speech transcripts or typed text. The student chose "
         f"to answer in {LANGUAGES[language]}, and may mix languages. Language, "
         "grammar and accent are never penalised. A technical term that is "
@@ -182,11 +201,18 @@ def messages(
         taught = "\n".join(
             f"  {label}: {line['text']}" for label, line in shown[q["index"]].items()
         )
-        blocks.append(
+        row = answers[q["index"]]
+        block = (
             f"Question {q['index']}: {q['text']}\nKey points:\n{points}\n"
             f"Lecture lines:\n{taught or '  (none stored)'}\n"
-            f"Answer:\n<<<\n{answers[q['index']]['answer_text']}\n>>>"
+            f"Answer:\n<<<\n{row['answer_text']}\n>>>"
         )
+        if row["follow_up_text"]:
+            block += (
+                f"\nFollow-up question: {row['follow_up_text']}\n"
+                f"Answer to the follow-up:\n<<<\n{row['follow_up_answer'] or ''}\n>>>"
+            )
+        blocks.append(block)
     return [Message("system", system), Message("user", "\n\n".join(blocks))]
 
 
@@ -242,7 +268,7 @@ def check(
         if entry is None:
             why[UNSCORED] += 1
             continue
-        words = _plain(answers[q["index"]]["answer_text"])
+        words = _plain(said(answers[q["index"]]))
         improve = [t.strip() for t in entry.improve if isinstance(t, str)]
         out[q["index"]] = {
             "points": _points(entry.points, len(q["key_points"]), words, why),
@@ -315,6 +341,12 @@ def _wrong(items: list, words: str, lines: dict[str, dict], why: Counter) -> lis
             }
         )
     return out
+
+
+def said(row: dict) -> str:
+    """Everything the student said on a question: the answer, then the
+    answer to its follow-up (if any)."""
+    return f"{row['answer_text']}\n{row['follow_up_answer'] or ''}"
 
 
 def _plain(text: str) -> str:

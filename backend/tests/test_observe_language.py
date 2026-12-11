@@ -134,7 +134,7 @@ def test_v6_lectures_get_english_and_old_segments_no_numbers(tmp_path) -> None:
     raw.commit()
     raw.close()
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
     assert conn.execute("SELECT report_language FROM lectures").fetchone()[0] == "en"
     row = conn.execute("SELECT wpm, loudness_sd_db, pitch_sd_st FROM lecture_segments")
     assert row.fetchone() == (None, None, None)

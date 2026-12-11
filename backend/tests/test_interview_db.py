@@ -47,7 +47,7 @@ def test_a_v9_file_migrates_to_v10_and_keeps_every_row(tmp_path) -> None:
     conn.close()
     before = dump(path)
     conn = open_db(str(path))
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 10
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     conn.close()
     assert {
@@ -56,7 +56,11 @@ def test_a_v9_file_migrates_to_v10_and_keeps_every_row(tmp_path) -> None:
         "interview_questions",
         "interview_answers",
     } <= names
-    assert dump(path) == before
+    after = dump(path)
+    # v11 then adds lectures.transcribed_locally, 0 for every old lecture.
+    assert [row[-1] for row in after["lectures"]] == [0] * len(before["lectures"])
+    after["lectures"] = [row[:-1] for row in after["lectures"]]
+    assert after == before
     assert before["lectures"] and before["sessions"]
 
 

@@ -41,11 +41,16 @@ export const LANGUAGES = [
   { id: 'hinglish', label: 'Hinglish' },
 ];
 export const INPUTS = [
-  { id: 'voice', label: 'Voice (push to talk)' },
+  { id: 'voice', label: 'Voice (click to talk)' },
   { id: 'text', label: 'Typing' },
 ];
+// Follow-up questions: on or off (the server's default is on).
+export const FOLLOW_UPS = [
+  { id: true, label: 'On' },
+  { id: false, label: 'Off' },
+];
 /** What the settings start at (the server's own defaults, plus 10 questions). */
-export const DEFAULT_SETTINGS = { questionCount: 10, difficulty: 'mixed', answerLanguage: 'en', input: 'voice' };
+export const DEFAULT_SETTINGS = { questionCount: 10, difficulty: 'mixed', answerLanguage: 'en', input: 'voice', followUps: true };
 
 export const TYPE_LABEL = {
   conceptual: 'Conceptual',
@@ -91,7 +96,7 @@ export const END_LABEL = {
 // A socket error during the interview, by its code: a plain note, never
 // the server's text (that goes to console.debug, useInterviewSession.js).
 export const SESSION_NOTES = {
-  ASR_FAILED: "Your answer couldn't be heard. Hold the button and say it again.",
+  ASR_FAILED: "Your answer couldn't be heard. Click to talk and say it again.",
   INPUT_REJECTED: "That part of your answer wasn't kept. Say it again in other words.",
   TTS_FAILED: "The question couldn't be read aloud. Read it on screen, or press Replay.",
   BAD_MESSAGE: "That was sent too soon. Wait a moment, then send it again.",
@@ -133,6 +138,8 @@ export const TEXT = {
     language: 'You will answer in',
     languageNote: 'The interviewer speaks English. Your language is never marked down.',
     input: 'Answer by',
+    followUps: 'Follow-up questions',
+    followUpsNote: 'When an answer is only partly there, the interviewer may ask one short follow-up. It never lowers your score.',
     create: 'Create interview',
     creating: 'Creating…',
   },
@@ -148,7 +155,7 @@ export const TEXT = {
     title: 'Questions ready',
     fewer: 'Fewer questions than you asked for',
     count: (n) => `${n} ${n === 1 ? 'question' : 'questions'} planned`,
-    howVoice: 'One question at a time, spoken aloud. Hold the talk button (or the space bar) while you answer; you can talk several times. Press Next when you are done.',
+    howVoice: 'One question at a time, spoken aloud. Click the talk button (or press the space bar) to start, and again to send; you can talk several times. Press Next when you are done.',
     howText: 'One question at a time, spoken aloud. Type your answer in one or more pieces, then press Next.',
     start: 'Start the interview',
     end: 'End and score',
@@ -163,21 +170,27 @@ export const TEXT = {
     connecting: 'Connecting…',
     speaking: 'The interviewer is speaking',
     ready: 'Your turn',
-    recording: 'Recording… release to stop',
-    transcribing: 'Adding your words…',
+    recording: 'Recording… click to send',
+    transcribing: 'Sending your words…',
     waiting: 'One moment…',
+    judging: 'Thinking…',
     ended: 'That was the interview. Scoring your answers…',
-    hold: 'Hold to talk',
-    holdKey: 'or hold the space bar',
-    release: 'Release to stop',
+    clickToTalk: 'Click to talk',
+    talkKey: 'or press the space bar',
+    recordingNow: 'Recording',
+    clickToSend: 'Click again (or press space) to send',
+    sending: 'Sending…',
     typeLabel: 'Your answer (you can send it in pieces)',
     add: 'Add to answer',
     soFar: 'Your answer so far',
+    followUp: 'Follow-up',
+    firstAnswer: 'Your first answer',
     nothingYet: 'Nothing yet.',
     hint: 'Hint',
     hintWarn: 'A hint lowers this question\'s score',
     hintGiven: 'Hint',
     replay: 'Replay the question',
+    replayFollowUp: 'Replay the follow-up',
     redo: 'Redo',
     skip: 'Skip',
     end: 'End interview',
@@ -207,6 +220,9 @@ export const TEXT = {
     perLecture: 'By lecture',
     questions: 'Questions and answers',
     yourAnswer: 'Your answer',
+    followUp: 'Follow-up',
+    yourFollowUpAnswer: 'Your answer to the follow-up',
+    followUpUnanswered: 'Not answered.',
     improve: 'How to improve',
     outline: 'Answer outline',
     keyPoints: 'Key points',

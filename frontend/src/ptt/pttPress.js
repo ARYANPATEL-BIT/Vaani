@@ -18,6 +18,14 @@
  * (for example, the audio thread is stalled), ptt.end is sent anyway with a
  * warning, so a press can never stay open until the server's 30 s cap.
  *
+ * SPLIT (the mock interview's long answers, interview/talkControl.js; talk
+ * mode never calls it): split() asks the worklet for its last frame like
+ * stop(), but the state STAYS holding. When the answer comes, ptt.end and
+ * ptt.start go out back to back, in the same message handler, so the very
+ * next frame already belongs to the new press: no frame is lost. A stop()
+ * during a split turns it into a plain stop: the split's own answer ends
+ * the press.
+ *
  * No React and no browser APIs here, so node can test it (pttPress.test.js).
  * The timer functions are passed in for the same reason.
  */
@@ -49,10 +57,19 @@ export function createPttPress({
 }) {
   let state = PRESS_STATES.IDLE;
   let timer = null;
+  let splitting = false; // a split's last-frame request is out
 
   function moveTo(next) {
     state = next;
     onChange(next);
+  }
+
+  // A split's end: this press closes and the next opens, no frame between.
+  function restart() {
+    timer = null;
+    splitting = false;
+    send({ type: 'ptt.end' });
+    send({ type: 'ptt.start' });
   }
 
   // The one place ptt.end is sent: from the worklet's answer or the fallback.
@@ -84,6 +101,18 @@ export function createPttPress({
     /** Stop pressed. Returns true if the press began to close. */
     stop() {
       if (state !== PRESS_STATES.HOLDING) return false;
+      if (splitting) {
+        // The split's last-frame request is already out: its answer ends
+        // the press. No second request, no restart.
+        splitting = false;
+        clearTimer(timer);
+        moveTo(PRESS_STATES.STOPPING);
+        timer = setTimer(() => {
+          warn(`[pttPress] no last-frame answer from the worklet after ${fallbackMs} ms; sending ptt.end anyway`);
+          end();
+        }, fallbackMs);
+        return true;
+      }
       moveTo(PRESS_STATES.STOPPING);
       requestLastFrame();
       timer = setTimer(() => {
@@ -93,8 +122,26 @@ export function createPttPress({
       return true;
     },
 
+    /** End this press and open the next with no gap (module doc, SPLIT).
+     *  Returns true if a split began. */
+    split() {
+      if (state !== PRESS_STATES.HOLDING || splitting) return false;
+      splitting = true;
+      requestLastFrame();
+      timer = setTimer(() => {
+        warn(`[pttPress] no last-frame answer from the worklet after ${fallbackMs} ms; splitting anyway`);
+        restart();
+      }, fallbackMs);
+      return true;
+    },
+
     /** The worklet's answer: its last frame has been handed over. */
     lastFrameSent() {
+      if (splitting) {
+        clearTimer(timer);
+        restart();
+        return;
+      }
       // Late, after the fallback already ended the press: nothing to do.
       if (state !== PRESS_STATES.STOPPING) return;
       clearTimer(timer);
@@ -105,6 +152,7 @@ export function createPttPress({
     reset() {
       if (timer !== null) clearTimer(timer);
       timer = null;
+      splitting = false;
       if (state !== PRESS_STATES.IDLE) moveTo(PRESS_STATES.IDLE);
     },
   };

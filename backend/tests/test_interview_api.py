@@ -160,6 +160,16 @@ def test_planned_questions_hide_their_answers_until_the_end(tmp_path) -> None:
     assert not (tmp_path / "debug").exists()
 
 
+@pytest.mark.parametrize("sent, stored", [({}, True), ({"follow_ups": False}, False)])
+def test_the_follow_up_setting_is_stored_on_by_default(tmp_path, sent, stored) -> None:
+    app, client, llm = setup(tmp_path)
+    response = client.post("/api/interviews", json={**BODY, **sent}, headers=H)
+    assert response.status_code == 202, response.text
+    interview_id = response.json()["id"]
+    body = wait_state(client, interview_id, H, ("planned",))
+    assert body["settings"]["follow_ups"] is stored
+
+
 def test_a_plan_with_nothing_grounded_fails_and_says_why(tmp_path) -> None:
     reply = plan_reply([pq(sources=[("L1", 0, "C3")])])  # C3 is not taught
     _, client, _ = setup(tmp_path, replies=[reply])

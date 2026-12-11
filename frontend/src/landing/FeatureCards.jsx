@@ -60,10 +60,10 @@ export function ObserveCard({ card }) {
   );
 }
 
-/** Interview: a question, a typed answer, the next question, then the
+/** Interview: a question, a typed answer, a follow-up question, then the
  *  score ring fills and one correction appears. */
 export function InterviewCard({ card }) {
-  const { question, answer, next, score, correction } = card;
+  const { question, answer, followUp, score, correction } = card;
   return (
     <>
       <Top card={card} />
@@ -80,8 +80,8 @@ export function InterviewCard({ card }) {
           {answer.text}
         </span>
       </p>
-      <p className="lp-fc-in lp-fc-msg" style={at(next.delayS)}>
-        <span className="lp-mono lp-fc-who">{card.asker}</span>{next.text}
+      <p className="lp-fc-in lp-fc-msg" style={at(followUp.delayS)}>
+        <span className="lp-mono lp-fc-who">{card.asker} · {followUp.label}</span>{followUp.text}
       </p>
       <div className="lp-fc-result">
         {/* pathLength="100" makes the circle's outline 100 units long

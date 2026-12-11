@@ -267,9 +267,12 @@ class LectureStore:
         duration_ms: int,
         segments: list[dict],
         speech: list[list[int]],
+        local: bool,
     ) -> None:
         """The chunk's segments, its speech runs (absolute [start_ms, end_ms]
-        pairs, lectures/speech.py) and its 'done' mark, in one transaction."""
+        pairs, lectures/speech.py) and its 'done' mark, in one transaction.
+        `local`: transcribed by this machine's faster-whisper (asr/
+        fallback.py), which sets the lecture's transcribed_locally flag."""
         key = {"lecture_id": lecture_id, "seq": seq}
         statements: list[Statement] = [
             (_INSERT_SEGMENT, {**key, **segment}) for segment in segments
@@ -282,6 +285,14 @@ class LectureStore:
                 {**key, "duration_ms": duration_ms, "speech": json.dumps(speech)},
             )
         )
+        if local:
+            statements.append(
+                (
+                    "UPDATE lectures SET transcribed_locally = 1 "
+                    "WHERE id = :lecture_id",
+                    {"lecture_id": lecture_id},
+                )
+            )
         await self._write("finish_chunk", statements)
 
     async def fail_chunk(self, lecture_id: str, seq: int, error: str) -> None:

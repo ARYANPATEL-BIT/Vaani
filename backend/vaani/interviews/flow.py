@@ -3,14 +3,15 @@ and what is recorded. interviewer.py runs each spoken turn; this decides
 its content.
 
 ONE QUESTION AT A TIME, AND ONLY THE STUDENT MOVES ON. Nothing advances on
-its own: there is no live judge, no follow-up and no timer.
+its own: there is no timer.
 
   start   question 1 is opened (saved, interview.question), then the
           greeting and the question are spoken
   piece   one push-to-talk press or one typed text: ADDED to the current
           answer, saved, and sent back whole as interview.answer. The
           interviewer says nothing
-  next    with an answer: the next question. With none: exactly as skip
+  next    with an answer: the next question (but see FOLLOW-UPS). With
+          none: exactly as skip
   skip    the question is skipped (0 points). A partial answer is cleared,
           so what is stored is what is scored. Then the next question
   redo    the answer is cleared (interview.answer with "")
@@ -20,6 +21,23 @@ its own: there is no live judge, no follow-up and no timer.
           checks removed it): lines.hint_none, and nothing is capped
   end     the interview ends: student_ended
 After the last question, next or skip ends it: completed.
+
+FOLLOW-UPS (the interview's settings: follow_ups; off = all of the above,
+unchanged, no model request). "next" on an answer, on a question with no
+follow-up yet, first asks the live judge (follow_up.py): interview.judging
+is sent, lines.judging_ack ("Okay.") is spoken WHILE the request runs, and
+then:
+  partial              the follow-up is saved (follow_up_text), sent as
+                       interview.follow_up and spoken. The question stays
+                       open and pieces now build the FOLLOW-UP's answer
+  anything else        complete, no_answer, any failure or timeout: the
+                       next question, as without follow-ups
+  the turn was cut     (end, or any button or press while judging): nothing
+                       changes; whatever cut it owns the question now
+While a follow-up is open: next always moves on (no second judge, so at
+most one follow-up per question); redo clears only the follow-up's answer;
+skip clears it too and moves on, KEEPING the original answer; repeat says
+the follow-up again; hint and end as always.
 
 State (the question index, each answer row) changes BEFORE the speech that
 announces it, and every change is written at once (store.save_answer), so
@@ -37,6 +55,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from vaani import protocol as p
+from vaani.interviews import follow_up
 from vaani.persona import looks_like_injection
 from vaani.protocol import ErrorCode
 
@@ -78,7 +97,9 @@ class InterviewFlow:
         """Question 1 is open BEFORE the greeting is spoken: a student who
         presses to talk over the greeting is already answering it."""
         await self._open_next()
-        if await r.say(self._lines.greeting.format(total=len(self._questions))):
+        typed = self._setup.input == "text"
+        greeting = self._lines.greeting_typed if typed else self._lines.greeting
+        if await r.say(greeting.format(total=len(self._questions))):
             await r.say(self._question()["text"])
 
     async def add_piece(self, text: str) -> None:
@@ -94,10 +115,12 @@ class InterviewFlow:
             )
             return
         row = self.rows[self.idx]
-        row["answer_text"] = _join(row["answer_text"], text)
+        # Once a follow-up was asked, pieces answer the follow-up.
+        key = "follow_up_answer" if row["follow_up_text"] else "answer_text"
+        row[key] = _join(row[key], text)
         row["status"] = "answered"
         await self._save()
-        await self._send(p.interview_answer(self.idx, row["answer_text"]))
+        await self._send(p.interview_answer(self.idx, row[key]))
 
     async def command(self, r: Reply, command: str) -> None:
         """A button, already checked by protocol.InterviewCommand: next,
@@ -108,27 +131,42 @@ class InterviewFlow:
     # --- the buttons (method names match protocol.InterviewCommand) ---------------
 
     async def _next(self, r: Reply) -> None:
-        if not self.rows[self.idx]["answer_text"]:
+        row = self.rows[self.idx]
+        if not row["answer_text"]:
             await self._skip(r)  # next with nothing said is a skip
             return
+        if self._setup.follow_ups and row["follow_up_text"] is None:
+            asked = await self._judge(r, row["answer_text"])
+            if r.cancel.is_set():
+                return  # cut while judging: the result is not used
+            if asked is not None:
+                await self._ask_follow_up(r, asked)
+                return
         await self._advance(r)
 
     async def _skip(self, r: Reply) -> None:
         row = self.rows[self.idx]
-        row["status"], row["answer_text"] = "skipped", None
+        if row["follow_up_text"]:
+            row["follow_up_answer"] = None  # the original answer still counts
+        else:
+            row["status"], row["answer_text"] = "skipped", None
         await self._save()
         await self._advance(r)
 
     async def _redo(self, r: Reply) -> None:
         row = self.rows[self.idx]
-        row["status"], row["answer_text"] = "asked", None
+        if row["follow_up_text"]:
+            row["follow_up_answer"] = None  # only the follow-up's answer
+        else:
+            row["status"], row["answer_text"] = "asked", None
         await self._save()
         await self._send(p.interview_answer(self.idx, ""))
 
     async def _repeat(self, r: Reply) -> None:
-        self.rows[self.idx]["repeats"] += 1
+        row = self.rows[self.idx]
+        row["repeats"] += 1
         await self._save()
-        await r.say(self._question()["text"])
+        await r.say(row["follow_up_text"] or self._question()["text"])
 
     async def _hint(self, r: Reply) -> None:
         hint = self._question()["hint"]
@@ -142,6 +180,37 @@ class InterviewFlow:
 
     async def _end(self, r: Reply) -> None:
         await self.close(r, "student_ended")
+
+    # --- the follow-up ----------------------------------------------------------------
+
+    async def _judge(self, r: Reply, answer: str) -> str | None:
+        """The live judge's follow-up, or None. "Okay." is spoken while the
+        request runs, so the student does not wait in silence."""
+        await self._send(p.interview_judging(self.idx))
+        # Its own task, so the request runs WHILE r.say speaks; it shares the
+        # turn's token, so a cut stops both.
+        task = asyncio.create_task(
+            follow_up.judge(
+                self._setup.llm, self._question(), answer, self._setup.cfg, r.cancel
+            )
+        )
+        try:
+            if not await r.say(self._lines.judging_ack):
+                return None  # cut: the finally below stops the request
+            return await task
+        finally:
+            # A no-op once it has finished. Otherwise (a cut, a speech error,
+            # this turn's own task cancelled) the request is stopped now and
+            # its HTTP stream closed (follow_up.py's aclosing).
+            task.cancel()
+
+    async def _ask_follow_up(self, r: Reply, text: str) -> None:
+        """Saved first, then sent, then spoken: the state changes before the
+        speech that announces it, as for a question."""
+        self.rows[self.idx]["follow_up_text"] = text
+        await self._save()
+        await self._send(p.interview_follow_up(self.idx, text))
+        await r.say(text)
 
     # --- moving on --------------------------------------------------------------------
 
@@ -157,7 +226,8 @@ class InterviewFlow:
         """Open the next question: its row saved, then interview.question."""
         self.idx += 1
         self.rows[self.idx] = {
-            "status": "asked", "answer_text": None, "hint_used": 0, "repeats": 0
+            "status": "asked", "answer_text": None, "follow_up_text": None,
+            "follow_up_answer": None, "hint_used": 0, "repeats": 0,
         }  # fmt: skip
         await self._save()
         total = len(self._questions)

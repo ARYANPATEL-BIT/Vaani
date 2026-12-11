@@ -75,7 +75,7 @@ NOTES_JSON = notes()  # a valid stage 3 reply
 def ask(replies: list[str]):
     """One ModelCaller.ask for stage 3's shape, on scripted replies."""
     llm = ScriptedAnalysisLLM(replies)
-    caller = ModelCaller(llm, Pacer(0), [])
+    caller = ModelCaller(llm, Pacer(0))
     message = [Message("user", "notes please")]
     answer = asyncio.run(caller.ask(message, Notes, asyncio.Event()))
     return answer, llm

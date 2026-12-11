@@ -215,6 +215,10 @@ def _entry(
         ],
         "status": status,
         "answer": row["answer_text"] if row else None,
+        # The one follow-up the interviewer asked (flow.py), and the answer
+        # to it; None when none was asked. Scored with the answer.
+        "follow_up": row["follow_up_text"] if row else None,
+        "follow_up_answer": row["follow_up_answer"] if row else None,
         "hint_used": hint_used,
         "repeats": row["repeats"] if row else 0,
         "verdict": verdict(status, raw, wrong, cfg),

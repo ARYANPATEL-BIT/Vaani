@@ -22,6 +22,12 @@ only if Groq says it heard English. Asking one after the other would add a
 whole round trip to every Hindi turn; at once, the turn waits only for the
 slower of the two. Both are counted against the cap before either is sent.
 
+Daily budget (feat/provider-chain): a live instance given the process's
+Budget counts every request it sends against "groq:<model>", the same
+counter Observe's speech-to-text chain checks (asr/fallback.py). Counting
+is a dict update and a queued write, never awaited. Live talk never SKIPS
+on the budget: only Observe stops at 90%, so talk keeps the last 10%.
+
 No thread pool, unlike whisper.py: the work happens on Groq's side, and
 waiting on a socket does not block the event loop. So cancelling is
 immediate: the request is aborted and transcribe() returns at once, which is
@@ -39,6 +45,7 @@ from pydantic import SecretStr
 
 from vaani.asr.base import AsrCapError, AsrError, Recognizer, Segment, Transcript
 from vaani.config import AsrSettings
+from vaani.providers.budget import Budget
 from vaani.providers.streaming import Cancelled, until_cancelled
 from vaani.spend import RequestCap, SpendCapExceededError
 
@@ -81,8 +88,10 @@ class GroqRecognizer(Recognizer):
         cap: RequestCap,
         client: httpx.AsyncClient | None = None,
         min_interval_s: float = 0.0,
+        budget: Budget | None = None,  # live instance only (module doc)
     ) -> None:
         self._cfg = cfg.groq
+        self._budget = budget
         self._language = cfg.language
         self._pick = cfg.groq.pick_language
         self._prompt = cfg.initial_prompt
@@ -119,6 +128,9 @@ class GroqRecognizer(Recognizer):
             self._cap.check_and_count(2 if pick else 1)
         except SpendCapExceededError as exc:
             raise AsrCapError(f"groq stt: {exc}") from exc
+        if self._budget is not None:
+            # Counted, never checked: talk uses Whisper past Observe's 90%.
+            self._budget.count("groq", self._cfg.model, 2 if pick else 1)
 
         wav = pcm_to_wav(pcm, self._sample_rate)
         work = self._pick_language(wav) if pick else self._post(wav, forced)

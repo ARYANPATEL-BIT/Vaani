@@ -78,6 +78,7 @@ export const MULTI_REPORT = {
     q(4, {
       text: 'What is inertia?', sources: [src(L1, "Newton's first law", 'Inertia')], status: 'answered',
       answer: 'Resisting change of motion; heavier things have less of it.', verdict: 'partly correct',
+      follow_up: 'What does that mean for a heavy box?', follow_up_answer: 'It is harder to start moving.',
       key_points: [kp('Resistance to a change in motion', 'covered', L1, [14], ['Resisting change of motion'])],
       wrong: [{ quote: 'heavier things have less of it', why: 'More mass means more inertia.', correct: 'A heavier object has more inertia.', cites: [] }],
       score: 1, score_pct: 100.0,
