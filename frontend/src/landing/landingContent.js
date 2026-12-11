@@ -14,6 +14,8 @@
 const img = (name) => new URL(`./assets/${name}`, import.meta.url).href;
 
 // The voice app. Every "Open the app" / "Start talking" link goes here.
+// Observe and the interview have their own routes (OBSERVE_PATH and
+// INTERVIEW_PATH in ../config.js, the same constants router.jsx uses).
 export const APP_PATH = '/talk';
 
 // The palette. LandingPage.jsx turns each entry into a CSS variable
@@ -44,6 +46,10 @@ export const PALETTE = {
   // are just paper and ink, so the reset changes nothing.
   bandPaper: '#EEE9DF',
   bandInk: '#141312',
+  // The cut band's words and wave sit ON the portrait, whose background is
+  // light paper in both modes, so they keep paper-mode colours in ink mode.
+  bandMuted: '#5E5950',
+  bandRedText: '#B8240A',
 };
 
 /** The header's Paper / Ink switch: its label names what a click does. */
@@ -72,8 +78,8 @@ export const NAV_LINKS = [
   { href: '#idea', label: 'Idea' },
   { href: '#cut', label: 'Cut in' },
   { href: '#voices', label: 'Voices' },
-  { href: '#chain', label: 'Signal chain' },
-  { href: '#latency', label: 'Latency' },
+  { href: '#observe', label: 'Observe' },
+  { href: '#interview', label: 'Interview' },
 ];
 
 export const CLOCK = { timeZone: 'Asia/Kolkata', label: 'IST', everyMs: 15000 };
@@ -101,8 +107,20 @@ export const HERO = {
   redChars: '.',          // characters drawn in red
   letterStepS: 0.045,     // each letter rises this long after the previous one
   description:
-    'Vaani stops mid-word the moment you start speaking, throws away what it was about to say, and answers what you actually said.',
+    'Talk to it, record your classes with it, and get interviewed on what you learned. In Hindi, English or both.',
   cta: 'Start talking',
+};
+
+// The small index under the hero: one link per part of the page. `sections`
+// is the eyebrow numbers each part covers, so the index and the section
+// eyebrows (IDEA, STORY, VOICES, OBSERVE, INTERVIEW) must agree.
+export const INDEX = {
+  label: 'On this page',
+  items: [
+    { href: '#idea', name: 'Talk', sections: '01 – 03' },
+    { href: '#observe', name: 'Observe', sections: '04' },
+    { href: '#interview', name: 'Interview', sections: '05' },
+  ],
 };
 
 // The scripted demo on the tape. All times in seconds. Times after the cut
@@ -132,7 +150,7 @@ export const DEMO = {
   labels: {
     idle: 'your turn',
     speak: 'Vaani is speaking',
-    cut: 'cut — playback flushed',
+    cut: 'cut — vaani stopped',
     you: 'listening to you',
     think: 'thinking',
     reply: 'answering what you said',
@@ -166,31 +184,38 @@ export const TAPE = {
   },
 };
 
-export const SPECS = [
-  { num: '3', unit: 'voices', label: 'Default, Tutor, Support' },
-  { num: '2', unit: 'languages', label: 'Hindi and English, mixed freely' },
-  { num: '20', unit: 'ms', label: 'Audio frame sent while you speak' },
-  { num: '1', unit: 'signal', label: 'Cancels everything on interrupt' },
-  { num: '<1,000', unit: 'ms', label: 'Target, mic stop to first sound' },
-];
-
+// She interrupts; the cut lands on Vaani's wave, never on her. The picture
+// stays whole and still: only the wave strip beside her hand moves.
 export const CUT_BAND = {
-  eyebrow: 'The moment',
+  eyebrow: 'You cut in',
   title: ['Say ', '“wait”', '.'], // the middle part is red
-  text: 'Vaani hears you in the middle of its own sentence, and stops right there.',
+  text: 'She says wait. Vaani stops mid-word.',
   alt: 'Illustration of a young woman in a red kurta, mid-word, raising her hand as if to say wait.',
   tag: 'Cut 00:04.80',
+  wave: {
+    label: 'Vaani',
+    bars: 48,
+    seed: 2.1,   // fixes the bar heights, so the wave looks the same every visit
+    cutAt: 0.75, // the cut falls after 75% of the bars; the rest go flat
+  },
+  // The strip's box in % of the picture's box: the empty paper left of her
+  // hand (portrait.webp is 1600 x 1067; her hand starts at about 42% across).
+  strip: { left: 3, top: 68, width: 34 },
 };
 
-export const TICKER = [
-  'Interrupt any time', '<hindi>', 'English', 'Hinglish', 'Runs on a CPU',
-  'Every call can be cancelled', 'Spend-capped', 'Three voices',
-];
+// One copy of the ticker holds the phrases `repeat` times, so one copy is
+// wider than a 2560 px screen and the loop never shows a gap at its end.
+// The loop takes secondsPerRepeat per repeat, which keeps the old speed.
+export const TICKER = {
+  phrases: ['Interrupt any time', '<hindi>', 'English', 'Hinglish', 'Three voices', 'Lecture notes', 'Mock interviews'],
+  repeat: 3,
+  secondsPerRepeat: 29,
+};
 
 export const IDEA = {
   eyebrow: '01 — The idea',
-  text: 'Most voice assistants wait for their turn. Vaani doesn’t need one. Start talking and it goes quiet mid-word, throws away what it was about to say, and listens to what you actually meant.',
-  redWords: ['goes', 'quiet', 'mid-word,'],
+  text: 'Talk to it the way you talk to a person. Change your mind halfway, cut in mid-sentence, and Vaani stops, listens, and answers what you just said.',
+  redWords: ['stops,', 'listens,'],
   // Word i lights up over [start + i/n * span, + width] % of the section's
   // pass through the screen ("cover" range of its view timeline).
   range: { start: 18, span: 38, width: 7 },
@@ -201,16 +226,16 @@ export const STORY = {
   eyebrow: '02 — Three things, in a fixed order',
   monitor: 'Monitor',
   steps: [
-    { name: 'It hears you start', text: 'Speech detection runs on the CPU. Nothing on this path makes a network call, so noticing you never waits on the internet.', tag: 'Speech detected', note: 'Your voice appears on the mic lane. The detector notices on the CPU, with no network call in the way.' },
-    { name: 'Playback is flushed', text: 'The audio already queued in your browser is thrown away first. That is the moment the voice goes quiet.', tag: 'Queue flushed', note: 'Everything Vaani had queued to play after the red line is dropped. You hear it stop here.' },
-    { name: 'The work is cancelled', text: 'One cancel signal stops the speech synthesis and closes the stream from the language model, so nothing keeps running in the background.', tag: 'Cancel sent', note: 'The half-written reply and its synthesis are stopped by one signal, and the model stream is closed.' },
+    { name: 'It hears you', text: 'The moment you start talking, Vaani notices. It does not wait for its own sentence to end.', tag: 'You spoke', note: 'Your voice shows up on your lane. Vaani notices right away.' },
+    { name: 'It goes quiet', text: 'Vaani stops talking right there, mid-word. The rest of what it was saying is never heard.', tag: 'Stopped', note: 'Everything after the red line is dropped. You hear it stop here.' },
+    { name: 'It drops the old reply', text: 'The answer it was getting ready is thrown away. Then it answers what you just said.', tag: 'Thrown away', note: 'The half-made reply is gone, so nothing old comes back later.' },
   ],
   // Monitor lanes: a solid block (a) and a dashed "dropped" block (b), in %
   // of the lane. `step` is the story step that lights the lane up.
   lanes: [
-    { name: 'Mic', step: 0, a: [50, 50], b: null, tag: 'You' },
-    { name: 'Playback', step: 1, a: [0, 50], b: [50, 46], tag: 'Flushed' },
-    { name: 'Model + voice', step: 2, a: [0, 52], b: [52, 44], tag: 'Cancelled' },
+    { name: 'You', step: 0, a: [50, 50], b: null, tag: 'Speaking' },
+    { name: 'Vaani', step: 1, a: [0, 50], b: [50, 46], tag: 'Stopped' },
+    { name: 'Next reply', step: 2, a: [0, 52], b: [52, 44], tag: 'Thrown away' },
   ],
   // The step whose box crosses the middle 10% of the screen is active.
   observerMargin: '-45% 0px -45% 0px',
@@ -230,39 +255,51 @@ export const VOICES = {
   ],
 };
 
-export const CHAIN = {
-  title: 'Signal chain',
-  text: 'Five steps between your voice and its reply. Interrupt anywhere, and one cancel signal runs back up the chain.',
-  steps: [
-    { kind: 'Capture', name: 'Your browser', text: 'Your voice leaves the browser in 20 millisecond frames over a WebSocket while you speak.' },
-    { kind: 'Detect', name: 'Silero VAD', text: 'A small model on the CPU decides when you started and stopped talking.' },
-    { kind: 'Transcribe', name: 'faster-whisper', text: 'Turns what you said into text. The default setup runs it on the CPU.' },
-    { kind: 'Think', name: 'Groq › Gemini', text: 'A hosted model writes the reply as a stream. If the first provider fails, the second takes over.' },
-    { kind: 'Speak', name: 'Piper', text: 'Turns the reply into a voice for your browser to play. Interrupt it, and this is what stops.' },
-  ],
+// The two feature sections after the voices (FeatureSection.jsx). Every
+// line on the cards is made-up sample text: no real class, no real student.
+// `delayS` is when each piece appears after the card scrolls into view.
+export const OBSERVE = {
+  id: 'observe',
+  eyebrow: '04 — Observe',
+  title: 'Record a class. Get the notes.',
+  text: 'Record a lecture in Hindi, English or both. Vaani checks what you covered, writes study notes for students, points out long pauses, and gives you a review of how the class went. Download both as PDFs.',
+  chips: ['What was covered', 'Study notes', 'Long pauses', 'Two PDFs'],
+  button: 'Open Observe',
+  card: {
+    label: 'Observe', tag: 'Class 7 · Photosynthesis',
+    tape: 'Tape', length: '42:10', // the recording strip's label and length
+    pauseAt: [44, 4], // the long pause on the strip: [left %, width %]
+    fillS: 1.4,       // the strip fills over this long
+    report: 'Report', pdfTag: 'PDF',
+    lines: [
+      { text: 'Light and chlorophyll · covered', delayS: 1.6 },
+      { text: 'Making glucose · covered', delayS: 1.9 },
+      { text: 'Long pause at 18:40 · 26 s', delayS: 2.2, flag: true },
+      { text: 'Review of the class · ready', delayS: 2.5 },
+    ],
+    pdfs: [{ name: 'Study notes', delayS: 3.0 }, { name: 'Educator review', delayS: 3.25 }],
+  },
 };
 
-export const LATENCY = {
-  eyebrow: '05 — The quality bar',
-  target: '1,000',  // the project's stated target (CLAUDE.md), not a measurement
-  targetSpoken: 'Under 1,000 milliseconds',
-  unit: 'ms',
-  caption: 'Target · median · from the moment you stop talking to the first sound you hear',
-  // The measured P50 in ms. null until a real run is recorded; the page then
-  // says "not yet measured". Put the number here, with its run file.
-  measuredP50Ms: null,
-  measuredSource: '', // e.g. 'docs/findings/<run file>.md'
-  notMeasured: 'Not yet measured end to end. This is the target, not a result.',
-  measured: 'Measured median', // shown as "Measured median: 870 ms (source)"
-  // Digit i rolls over [cover from+i*step %, cover to+i*step %] of the
-  // number's trip through the screen, so it lands while still well in view.
-  roll: { from: 10, to: 40, step: 4 },
-  rules: [
-    { n: 'A', name: 'Runs on a CPU', text: 'The default setup needs no graphics card. A GPU is an option, not a requirement.' },
-    { n: 'B', name: 'Everything can be cancelled', text: 'Every model call and long task carries a stop signal, and stopping closes the network stream cleanly.' },
-    { n: 'C', name: 'Vendors are settings', text: 'Model providers sit behind one adapter and are chosen in configuration.' },
-    { n: 'D', name: 'Spend is capped', text: 'The spending limit is checked before any paid call is sent, not after the bill arrives.' },
-  ],
+export const INTERVIEW = {
+  id: 'interview',
+  eyebrow: '05 — Interview',
+  title: 'Then get asked about it.',
+  // No follow-up questions: the interview asks one planned question at a
+  // time and never adds its own (backend/vaani/interviews/flow.py says so).
+  // The hint is real: asking for one caps that question's score.
+  text: 'Vaani builds a mock interview from what was actually taught. Answer by voice or by typing, one question at a time. Stuck? Ask for a hint. At the end you get a score, corrections for anything you got wrong, and the topics to revise.',
+  chips: ['Voice or typed', 'Hints', 'Corrections', 'What to revise'],
+  button: 'Start an interview',
+  card: {
+    label: 'Interview', tag: 'Mock interview', asker: 'Vaani', you: 'You',
+    question: { text: 'What does a plant take in to make its food?', delayS: 0.3 },
+    // Typed out letter by letter: keep it short, it is one line on a phone.
+    answer: { text: 'Sunlight, water and oxygen.', delayS: 1.0, typeS: 1.4 },
+    next: { text: 'Where in the leaf does this happen?', delayS: 2.8 },
+    score: { pct: 72, label: 'Score', delayS: 3.4, fillS: 1.0 },
+    correction: { label: 'Correction', text: 'It takes in carbon dioxide, not oxygen.', delayS: 4.4 },
+  },
 };
 
 // The radio is the closing link. Every overlay position is a percentage of

@@ -12,7 +12,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { PRELOADER } from './landingContent.js';
+import { INTERVIEW, OBSERVE, PRELOADER } from './landingContent.js';
+import { INTERVIEW_PATH, OBSERVE_PATH } from '../config.js';
 import { landingVars } from './landingVars.js';
 import useInkMode from '../talk/useInkMode.js';
 import useReducedMotion from './useReducedMotion.js';
@@ -24,8 +25,8 @@ import Ticker from './Ticker.jsx';
 import IdeaSection from './IdeaSection.jsx';
 import StorySection from './StorySection.jsx';
 import VoicesSection from './VoicesSection.jsx';
-import ChainSection from './ChainSection.jsx';
-import LatencySection from './LatencySection.jsx';
+import FeatureSection from './FeatureSection.jsx';
+import { InterviewCard, ObserveCard } from './FeatureCards.jsx';
 import ClosingSection from './ClosingSection.jsx';
 import Footer from './Footer.jsx';
 import './landing.css';
@@ -49,10 +50,6 @@ export default function LandingPage() {
   const [playPreloader] = useState(() => shouldPlayPreloader(reducedMotion));
   const [preloaderDone, setPreloaderDone] = useState(false);
   const hidePreloader = useCallback(() => setPreloaderDone(true), []);
-  // The tape's Pause button. Held here, not in LiveTape, because it also
-  // stops the signal chain's running dot (.lp-paused in sections.css).
-  const [paused, setPaused] = useState(false);
-  const togglePause = useCallback(() => setPaused((p) => !p), []);
   // Paper / Ink: the same switch and saved setting as /talk. Its --tk-*
   // style is not used: the landing has its own palettes (landingVars.js).
   const { ink, toggleInk } = useInkMode();
@@ -73,7 +70,7 @@ export default function LandingPage() {
   return (
     // .lp is its own scroll container: the app's global CSS sets
     // body { overflow: hidden }, so the page cannot scroll the body.
-    <div className={paused ? 'lp lp-paused' : 'lp'} style={{ ...landingVars(ink), '--lp-lead': `${leadS}s` }}>
+    <div className="lp" style={{ ...landingVars(ink), '--lp-lead': `${leadS}s` }}>
       {/* Paper grain over everything. Decorative, and pointer-events: none
           in CSS so it never blocks a click. */}
       <svg className="lp-grain" aria-hidden="true">
@@ -88,16 +85,15 @@ export default function LandingPage() {
           scrolls .lp to this element, and a scroll container never scrolls
           to reveal itself. */}
       <div id="top" inert={showPreloader}>
-        <Hero reducedMotion={reducedMotion} leadS={leadS} paused={paused} onTogglePause={togglePause}
-          ink={ink} onToggleInk={toggleInk} />
+        <Hero reducedMotion={reducedMotion} leadS={leadS} ink={ink} onToggleInk={toggleInk} />
         <main>
           <CutBand />
           <Ticker />
           <IdeaSection />
           <StorySection />
           <VoicesSection reducedMotion={reducedMotion} />
-          <ChainSection />
-          <LatencySection />
+          <FeatureSection content={OBSERVE} to={OBSERVE_PATH} Card={ObserveCard} />
+          <FeatureSection content={INTERVIEW} to={INTERVIEW_PATH} Card={InterviewCard} flip />
           <ClosingSection />
         </main>
         <Footer />

@@ -6,7 +6,7 @@
  * Scripted: it never touches the microphone or the network.
  */
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { DEMO } from './landingContent.js';
 import useTape from './useTape.js';
 
@@ -28,8 +28,10 @@ function captionRows(view) {
   return [{ key: 'v', kind: 'vaani', who: speakers.vaani, text: view.vaani || '…' }];
 }
 
-export default function LiveTape({ reducedMotion, leadS, paused, onTogglePause }) {
+export default function LiveTape({ reducedMotion, leadS }) {
   const canvasRef = useRef(null);
+  // The Pause button's state. Only the tape uses it, so it lives here.
+  const [paused, setPaused] = useState(false);
   const { view, userCut, cutIn } = useTape(canvasRef, { reducedMotion, paused, leadS });
 
   const { hints } = DEMO;
@@ -49,7 +51,7 @@ export default function LiveTape({ reducedMotion, leadS, paused, onTogglePause }
           {DEMO.badge}
           {/* WCAG 2.2.2: motion that runs on its own needs a way to stop it. */}
           {!reducedMotion && (
-            <button type="button" className="lp-mono lp-tape-pause" onClick={onTogglePause}>
+            <button type="button" className="lp-mono lp-tape-pause" onClick={() => setPaused((p) => !p)}>
               {paused ? DEMO.play : DEMO.pause}
             </button>
           )}
