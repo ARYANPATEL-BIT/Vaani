@@ -189,16 +189,16 @@
 .lp .lp-hero-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; margin-top: 28px; }
 .lp .lp-hero-desc { margin: 0; max-width: 470px; font-size: 19px; line-height: 1.45; }
 
-/* Spec strip: the number shows above its label (column-reverse) while the
-   source keeps the <dt> label first, as a definition list expects. */
-.lp .lp-specs {
-  margin: 0; padding: 40px 0 112px;
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 24px 0;
+/* Page index under the tape: Talk / Observe / Interview, in-page links. */
+.lp .lp-index {
+  padding: 40px 0 112px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 24px 0;
 }
-.lp .lp-spec { padding: 0 20px; border-left: 1px solid var(--lp-ink); display: flex; flex-direction: column-reverse; gap: 8px; }
-.lp .lp-spec dt { font-size: 10px; color: var(--lp-muted); }
-.lp .lp-spec dd { margin: 0; font-size: clamp(34px, 3.8vw, 54px); line-height: 0.9; }
-.lp .lp-spec-unit { font-size: 12px; font-weight: 400; margin-left: 6px; letter-spacing: 0.04em; }
+.lp .lp-index-link { padding: 4px 20px; border-left: 1px solid var(--lp-ink); display: flex; flex-direction: column; gap: 8px; }
+.lp .lp-index-num { font-size: 10px; color: var(--lp-muted); }
+.lp .lp-index-name { display: inline-flex; align-items: center; gap: 12px; font-size: clamp(34px, 3.8vw, 54px); line-height: 0.9; transition: color 0.25s ease; }
+.lp .lp-index-name .lp-arrow { width: 0.55em; height: 0.55em; }
+.lp .lp-index-link:hover .lp-index-name { color: var(--lp-red-text); }
 
 /* ── Motion for the pieces above (sections.css has the rest) ───────── */
 @keyframes lp-rise { from { transform: translateY(105%); } to { transform: none; } }

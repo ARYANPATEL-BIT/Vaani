@@ -1,12 +1,13 @@
 /**
  * Hero -- the header ("On air" clock, Sign in or the signed-in name, Open
  * the app, the Paper / Ink toggle), the headline "TALK OVER IT." whose letters rise one by one, the
- * description, the Start talking pill, the live tape and the spec strip.
+ * description, the Start talking pill, the live tape and the page index
+ * (Talk / Observe / Interview, each an in-page link to its section).
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { APP_PATH, CLOCK, HERO, SPECS } from './landingContent.js';
+import { APP_PATH, CLOCK, HERO, INDEX } from './landingContent.js';
 import { VaaniLogo } from '../components/brand/VaaniLogo.jsx';
 import { AUTH_CHECK_TIMEOUT_MS } from '../config.js';
 import { fetchMe, logout } from '../api/authApi.js';
@@ -26,7 +27,7 @@ const HEADLINE = HERO.headline.map((word) => ({
   letters: [...word].map((ch) => ({ ch, i: letterCount++, red: HERO.redChars.includes(ch) })),
 }));
 
-export default function Hero({ reducedMotion, leadS, paused, onTogglePause, ink, onToggleInk }) {
+export default function Hero({ reducedMotion, leadS, ink, onToggleInk }) {
   const clock = useIstClock();
   // Starts as "nothing extra", so the header draws at once, exactly as it
   // did before sign-in existed. The landing page is public and never waits
@@ -98,18 +99,16 @@ export default function Hero({ reducedMotion, leadS, paused, onTogglePause, ink,
           <Link to={APP_PATH} className="lp-mono lp-pill lp-pill-lg">{HERO.cta}<Arrow /></Link>
         </div>
 
-        <LiveTape reducedMotion={reducedMotion} leadS={leadS} paused={paused} onTogglePause={onTogglePause} />
+        <LiveTape reducedMotion={reducedMotion} leadS={leadS} />
 
-        <dl className="lp-specs">
-          {SPECS.map((s) => (
-            <div key={s.label} className="lp-spec">
-              <dt className="lp-mono">{s.label}</dt>
-              <dd className="lp-cd">
-                {s.num}<span className="lp-mono lp-spec-unit">{s.unit}</span>
-              </dd>
-            </div>
+        <nav className="lp-index" aria-label={INDEX.label}>
+          {INDEX.items.map((it) => (
+            <a key={it.href} href={it.href} className="lp-index-link">
+              <span className="lp-mono lp-index-num">{it.sections}</span>
+              <span className="lp-cd lp-index-name">{it.name}<Arrow /></span>
+            </a>
           ))}
-        </dl>
+        </nav>
       </section>
     </>
   );

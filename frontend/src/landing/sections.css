@@ -1,35 +1,45 @@
 /**
  * sections.css -- everything below the hero: the cut band, ticker, idea,
- * story, voices, signal chain, latency, closing and footer, then all their
- * motion. Same rules as landing.css: every selector starts with .lp, sizes
+ * story, voices, the Observe and Interview sections, closing and footer,
+ * then all their motion. Same rules as landing.css: every selector starts with .lp, sizes
  * in px, colours from the --lp-* variables.
  *
  * Grids use minmax(min(Npx, 100%), 1fr): a column never asks for more than
  * the screen has, so a 360 px phone gets no horizontal scroll.
  */
 
-/* ── Cut band: the split portrait ───────────────────────────────────── */
-/* overflow: clip, not hidden: hidden would make this section a scroll
-   container, and the halves' view() timelines would then track this box
-   instead of the page scroll. clip hides the slide-out without that. */
-.lp .lp-cutband { position: relative; border-top: 1px solid var(--lp-ink); overflow: clip; }
+/* ── Cut band: the portrait and Vaani's cut wave ─────────────────────── */
+.lp .lp-cutband { position: relative; border-top: 1px solid var(--lp-ink); }
 .lp .lp-cutband-text { max-width: 1360px; margin: 0 auto; padding: 44px 24px 28px; }
 .lp .lp-cutband-title { margin: 14px 0 0; font-size: clamp(54px, 9vw, 144px); line-height: 0.86; }
-.lp .lp-cutband-p { margin: 18px 0 0; max-width: 360px; font-size: 18px; line-height: 1.5; }
+.lp .lp-cutband-p { margin: 16px 0 0; max-width: 360px; font-size: 15px; line-height: 1.5; }
 /* From 900 px the text sits over the picture's empty left side; below
-   that it stays above the picture. */
+   that it stays above the picture. Over the picture it sits on light
+   paper in both modes, so it keeps the paper-mode colours (the band-*
+   variables equal the normal ones in paper mode: nothing changes there). */
 @media (min-width: 900px) {
-  .lp .lp-cutband-text { position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding-top: 96px; }
+  .lp .lp-cutband-text {
+    position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding-top: 96px;
+    --lp-ink: var(--lp-band-ink); --lp-muted: var(--lp-band-muted); --lp-red-text: var(--lp-band-red-text);
+    color: var(--lp-ink);
+  }
 }
-.lp .lp-split { position: relative; height: clamp(360px, 62vw, 900px); }
-/* Two copies of the picture in the same box. clip-path: inset(top right
-   bottom left) cuts away everything outside that inner rectangle, so the
-   top copy shows only its top half and the bottom copy only its bottom half. */
-.lp .lp-half { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 78% 50%; }
-.lp .lp-half-top { clip-path: inset(0 0 50% 0); }
-.lp .lp-half-bottom { clip-path: inset(50% 0 0 0); }
-.lp .lp-cutline { position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: var(--lp-red); transform-origin: 0 50%; }
-.lp .lp-cut-tag { position: absolute; left: 24px; top: calc(50% + 8px); padding: 4px 8px; background: var(--lp-red); color: var(--lp-ink); font-size: 11px; font-weight: 500; }
+/* One whole, still picture. 66.7vw is the picture's own shape (1067 / 1600),
+   so below 1350 px nothing is cropped; above that the 900 px cap trims a
+   little off its top and bottom (cover), never off her. */
+.lp .lp-moment { position: relative; height: clamp(240px, 66.7vw, 900px); }
+.lp .lp-moment-img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 78% 50%; }
+/* Vaani's wave, on the paper left of her hand (box from CUT_BAND.strip). */
+.lp .lp-moment-wave { position: absolute; display: flex; flex-direction: column; gap: 8px; }
+.lp .lp-moment-label { font-size: 10px; color: var(--lp-band-muted); }
+.lp .lp-moment-bars { position: relative; height: clamp(22px, 3.2vw, 46px); display: flex; align-items: center; gap: 2px; }
+.lp .lp-mbar { flex: 1; min-width: 1px; border-radius: 1px; background: var(--lp-band-muted); opacity: 0.75; }
+/* After the cut the wave is flat: Vaani has stopped. This is the end
+   state; the scroll animation below starts these bars at full height. */
+.lp .lp-mbar-after { transform: scaleY(0.06); }
+.lp .lp-moment-cut { position: absolute; top: -10px; bottom: -10px; width: 2px; margin-left: -1px; background: var(--lp-red); }
+/* The tag hangs under the line and reaches LEFT, away from her hand. */
+.lp .lp-cut-tag { position: absolute; right: 0; top: 100%; margin-top: 4px; padding: 3px 7px; background: var(--lp-red); color: var(--lp-band-ink); font-size: 10px; font-weight: 500; white-space: nowrap; }
 
 /* ── Ticker ─────────────────────────────────────────────────────────── */
 .lp .lp-ticker { background: var(--lp-red); color: var(--lp-ink); overflow: hidden; border-top: 1px solid var(--lp-ink); border-bottom: 1px solid var(--lp-ink); }
@@ -53,10 +63,10 @@
    or sticky stops working. */
 @media (min-width: 900px) {
   .lp .lp-story { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .lp .lp-monitor { position: sticky; top: 96px; }
+  .lp .lp-story .lp-monitor { position: sticky; top: 96px; }
   .lp .lp-step { min-height: 46vh; }
 }
-.lp .lp-monitor { border-radius: 20px; background: var(--lp-tape); padding: 22px; display: flex; flex-direction: column; gap: 18px; }
+.lp .lp-monitor, .lp .lp-fcard { border-radius: 20px; background: var(--lp-tape); padding: 22px; display: flex; flex-direction: column; gap: 18px; }
 .lp .lp-monitor-top { display: flex; justify-content: space-between; font-size: 10px; color: var(--lp-muted-ink); }
 .lp .lp-monitor-tag { color: var(--lp-red); }
 .lp .lp-lanes { position: relative; display: flex; flex-direction: column; gap: 14px; }
@@ -107,40 +117,67 @@
 .lp .lp-voice-foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .lp .lp-voice-foot > span { font-size: 11px; }
 
-/* ── 04 Signal chain ────────────────────────────────────────────────── */
-.lp .lp-chain-sec { border-top: 1px solid var(--lp-ink); }
-.lp .lp-chain { padding-top: 112px; padding-bottom: 120px; display: flex; flex-direction: column; gap: 40px; }
-.lp .lp-chain-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.lp .lp-chain-intro { margin: 0; max-width: 380px; font-size: 17px; line-height: 1.5; }
-.lp .lp-chain-line { position: relative; height: 2px; background: var(--lp-ink); }
-.lp .lp-run { position: absolute; top: -5px; left: 0; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--lp-red); }
-.lp .lp-cells { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); border: 1px dashed var(--lp-ink); border-radius: 16px; overflow: hidden; }
-.lp .lp-cell { padding: 22px; border-right: 1px dashed var(--lp-ink); border-bottom: 1px dashed var(--lp-ink); margin: 0 -1px -1px 0; display: flex; flex-direction: column; gap: 12px; }
-@media (min-width: 900px) { .lp .lp-cell { min-height: 230px; } }
-.lp .lp-cell-kind { font-size: 10px; }
-.lp .lp-cell-name { font-size: 38px; line-height: 0.92; }
-.lp .lp-cell-text { margin-top: auto; padding-top: 12px; font-size: 15px; line-height: 1.5; }
+/* ── 04 Observe and 05 Interview (FeatureSection.jsx) ───────────────── */
+.lp .lp-feature-sec { border-top: 1px solid var(--lp-ink); }
+.lp .lp-feature-flip { background: var(--lp-paper-deep); }
+.lp .lp-feature { padding-top: 112px; padding-bottom: 120px; }
+.lp .lp-feature-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--lp-ink); }
+/* balance: the lines come out about even ("THEN GET ASKED / ABOUT IT."),
+   never one short word left alone on the last line. */
+.lp .lp-feature-title { text-wrap: balance; }
+.lp .lp-feature-grid { display: grid; gap: 48px 64px; margin-top: 48px; align-items: center; }
+/* Two columns from 900 px; the flipped section puts its card first. */
+@media (min-width: 900px) {
+  .lp .lp-feature-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lp .lp-feature-flip .lp-fcard { order: -1; }
+}
+.lp .lp-feature-text { display: flex; flex-direction: column; align-items: flex-start; gap: 28px; }
+.lp .lp-feature-p { margin: 0; max-width: 520px; font-size: 19px; line-height: 1.55; }
+.lp .lp-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.lp .lp-chip { padding: 7px 12px; border: 1px solid var(--lp-ink); border-radius: 999px; font-size: 11px; }
 
-/* ── 05 Latency ─────────────────────────────────────────────────────── */
-.lp .lp-latency { padding-top: 120px; padding-bottom: 120px; display: flex; flex-direction: column; gap: 48px; }
-.lp .lp-latency-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 40px; }
-.lp .lp-latency-num { margin: 0; font-size: clamp(96px, 23vw, 352px); line-height: 0.82; display: flex; align-items: flex-start; }
-.lp .lp-latency-lt { color: var(--lp-red); }
-.lp .lp-dg-still { line-height: 1; }
-/* A digit window one digit tall; its column of ten digits sits at its end
-   (the real digit, the 10th) unless the roll animation moves it. */
-.lp .lp-dg { display: inline-block; height: 1em; overflow: clip; line-height: 1; } /* clip: see .lp-cutband */
-.lp .lp-dgs { display: flex; flex-direction: column; transform: translateY(-9em); }
-.lp .lp-dgs > span { height: 1em; text-align: center; }
-.lp .lp-latency-unit { display: flex; flex-direction: column; gap: 10px; padding-bottom: 2vw; }
-.lp .lp-latency-ms { font-size: 14px; color: var(--lp-red); }
-.lp .lp-latency-cap { font-size: 11px; line-height: 1.6; max-width: 300px; }
-.lp .lp-latency-note { margin: 0; padding: 14px 0; border-top: 1px solid var(--lp-tape-line); border-bottom: 1px solid var(--lp-tape-line); font-size: 11px; color: var(--lp-soft-ink); }
-.lp .lp-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 32px; }
-.lp .lp-rule { display: flex; flex-direction: column; gap: 10px; }
-.lp .lp-rule-n { font-size: 10px; color: var(--lp-red); }
-.lp .lp-rule-name { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.015em; }
-.lp .lp-rule-text { margin: 0; font-size: 15px; line-height: 1.55; }
+/* The cards. They share the monitor's box (above); these are their insides. */
+.lp .lp-fc-label { font-size: 10px; color: var(--lp-muted-ink); }
+.lp .lp-fc-tape { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+/* The strip's red fill; the long pause is a dark gap inside it, so the
+   fill uncovers the gap as it passes (clip-path in Motion, below). */
+.lp .lp-fc-fill { position: absolute; top: 8px; bottom: 8px; left: 0; right: 0; border-radius: 3px; background: var(--lp-red); }
+.lp .lp-fc-pause { position: absolute; top: 0; bottom: 0; background: var(--lp-tape); }
+.lp .lp-fc-report { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--lp-tape-line); }
+.lp .lp-fc-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lp .lp-fc-line { display: flex; align-items: center; gap: 12px; font-size: 15px; line-height: 1.4; color: var(--lp-soft-ink); }
+/* A tick box: a paper square with a rotated L (two borders) for the tick. */
+.lp .lp-fc-tick { flex: none; position: relative; width: 18px; height: 18px; border-radius: 4px; background: var(--lp-paper); }
+.lp .lp-fc-tick::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--lp-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+/* The long pause is flagged, not ticked: red, with an exclamation mark. */
+.lp .lp-fc-flag { background: var(--lp-red); }
+.lp .lp-fc-flag::after { content: '!'; inset: 0; width: auto; height: auto; border: 0; transform: none; display: grid; place-items: center; font-size: 13px; font-weight: 800; line-height: 1; color: var(--lp-ink); }
+.lp .lp-fc-pdfs { display: flex; gap: 14px; padding-top: 4px; }
+.lp .lp-fc-pdf { flex: 0 1 160px; min-height: 120px; padding: 12px; border-radius: 4px; background: var(--lp-paper); color: var(--lp-ink); display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35); rotate: -2deg; }
+.lp .lp-fc-pdf + .lp-fc-pdf { rotate: 2deg; }
+.lp .lp-fc-pdf-lines { height: 34px; opacity: 0.6; background: repeating-linear-gradient(to bottom, var(--lp-muted-ink) 0 2px, transparent 2px 8px); }
+.lp .lp-fc-pdf-name { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.lp .lp-fc-pdf-tag { align-self: flex-start; margin-top: auto; padding: 2px 6px; background: var(--lp-red); font-size: 10px; }
+.lp .lp-fc-msg { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 17px; line-height: 1.4; }
+.lp .lp-fc-msg-you { padding-left: 14px; border-left: 2px solid var(--lp-red); }
+.lp .lp-fc-who { font-size: 10px; color: var(--lp-muted-ink); }
+.lp .lp-fc-who-you { color: var(--lp-red); }
+/* The typed answer: one line of monospace, exactly --n characters wide
+   (1ch = one character of a monospace font), so the typing can reveal it
+   one character at a time. letter-spacing 0 keeps 1ch true. */
+.lp .lp-fc-type { display: block; max-width: 100%; width: calc(var(--n) * 1ch); overflow: hidden; white-space: nowrap; font-family: 'Vaani Mono', ui-monospace, monospace; font-size: 15px; letter-spacing: 0; }
+.lp .lp-fc-result { display: grid; grid-template-columns: 64px auto minmax(0, 1fr); align-items: center; gap: 12px 16px; padding-top: 16px; border-top: 1px solid var(--lp-tape-line); }
+/* rotate: the circle's outline starts at 3 o'clock; this moves it to 12. */
+.lp .lp-fc-ring { width: 64px; height: 64px; rotate: -90deg; }
+.lp .lp-fc-ring circle { fill: none; stroke-width: 6; }
+.lp .lp-fc-ring-bg { stroke: var(--lp-tape-track); }
+/* A dash 100 long (the whole outline), shifted back by what is NOT scored. */
+.lp .lp-fc-ring-fill { stroke: var(--lp-red); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--score)); }
+.lp .lp-fc-score { display: flex; flex-direction: column; gap: 4px; }
+.lp .lp-fc-pct { font-size: 40px; line-height: 0.9; }
+.lp .lp-fc-fix { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.4; color: var(--lp-soft-ink); }
+/* On a phone the correction takes its own row under the score. */
+@media (max-width: 560px) { .lp .lp-fc-fix { grid-column: 1 / -1; } }
 
 /* ── Closing and footer ─────────────────────────────────────────────── */
 /* overflow-x: clip: the radio's box is wider than a phone (its transparent
@@ -182,30 +219,33 @@
 /* ── Motion ─────────────────────────────────────────────────────────── */
 @keyframes lp-tick { to { transform: translateX(-50%); } }
 @keyframes lp-bar { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
-@keyframes lp-run { from { left: 0%; } to { left: 100%; } }
 @keyframes lp-spin { to { transform: rotate(360deg); } }
 /* The sticker moves: each starts and ends at rest, because they play once. */
 @keyframes lp-float { 40% { transform: translateY(-12px) rotate(-3deg); } 70% { transform: translateY(-4px) rotate(2deg); } }
 @keyframes lp-tilt { 30% { transform: rotate(-6deg); } 65% { transform: rotate(5deg); } }
 @keyframes lp-twist { 45% { transform: rotate(-16deg); } 75% { transform: rotate(4deg); } }
 @keyframes lp-pulse { from { box-shadow: 0 0 0 0 var(--lp-pulse); } to { box-shadow: 0 0 0 28px transparent; } }
-@keyframes lp-slide-l { to { transform: translateX(-7%); } }
-@keyframes lp-slide-r { to { transform: translateX(7%); } }
-@keyframes lp-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* The cut line drops in from above; the wave after it falls flat. */
+@keyframes lp-drop { from { transform: translateY(-64px); opacity: 0; } }
+@keyframes lp-flat { from { transform: scaleY(1); } }
 @keyframes lp-word { from { opacity: 0.16; } to { opacity: 1; } }
-@keyframes lp-roll { from { transform: translateY(0); } to { transform: translateY(-9em); } }
+/* The feature cards. Each names only its start ("from"): the end is the
+   element's normal style, which is also what reduced motion shows. */
+@keyframes lp-fc-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes lp-fc-fill { from { clip-path: inset(0 100% 0 0); } }
+@keyframes lp-fc-type { from { width: 0; } }
+@keyframes lp-fc-ring { from { stroke-dashoffset: 100; } }
+@keyframes lp-fc-pdf { from { opacity: 0; transform: translateY(28px); } }
 
 /* Clock-driven motion: none of it under reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
-  .lp .lp-tick { animation: lp-tick 38s linear infinite; }
+  .lp .lp-tick { animation: lp-tick var(--lp-tick-s) linear infinite; } /* --lp-tick-s: Ticker.jsx */
   .lp .lp-ticker:hover .lp-tick { animation-play-state: paused; } /* stop on hover */
   /* Voice card: the bars and the sticker play once per voice. Each is a new
      element when the voice changes (a React key), and a new element starts
      its animation from 0%, then stops. "backwards": the bars start small
      during their stagger delay instead of flashing full height first. */
   .lp .lp-vbar { animation: lp-bar 0.9s ease-out 1 backwards; }
-  .lp .lp-run { animation: lp-run 4.5s linear infinite; }
-  .lp.lp-paused .lp-run { animation-play-state: paused; } /* the tape's Pause button */
   /* The reel spins only while story step 01 is active (.lp-reel-on). */
   .lp .lp-reel { animation: lp-spin 2.4s linear infinite paused; }
   .lp .lp-reel-on { animation-play-state: running; }
@@ -221,6 +261,15 @@
   }
   .lp .lp-radio-cta:hover .lp-radio-grille, .lp .lp-radio-cta:focus-visible .lp-radio-grille { animation: lp-pulse 0.9s ease-out 1; }
   .lp .lp-radio-cta:active { transform: scale(0.985); }
+  /* Feature cards: every piece waits, paused, at its "from" frame (fill
+     "both" holds it there through its delay too) until FeatureSection.jsx
+     adds .lp-fcard-play, then they all run once on their own --d delays. */
+  .lp .lp-fc-in { animation: lp-fc-in 0.45s ease-out var(--d) both paused; }
+  .lp .lp-fc-fill { animation: lp-fc-fill var(--fill) linear both paused; }
+  .lp .lp-fc-type { animation: lp-fc-type var(--type) steps(var(--n)) var(--d) both paused; }
+  .lp .lp-fc-ring-fill { animation: lp-fc-ring var(--fill) ease-out var(--d) both paused; }
+  .lp .lp-fc-pdf { animation: lp-fc-pdf 0.6s cubic-bezier(0.2, 0.75, 0.2, 1) var(--d) both paused; }
+  .lp .lp-fcard-play :is(.lp-fc-in, .lp-fc-fill, .lp-fc-type, .lp-fc-ring-fill, .lp-fc-pdf) { animation-play-state: running; }
 }
 
 /* Scroll-driven motion: a CSS animation whose progress follows scrolling,
@@ -234,10 +283,11 @@
     .lp .lp-idea { view-timeline-name: --lp-idea; }
     /* Each word's own animation-range comes inline from IdeaSection.jsx. */
     .lp .lp-word { animation: lp-word linear both; animation-timeline: --lp-idea; }
-    .lp .lp-latency-num { view-timeline-name: --lp-digits; }
-    .lp .lp-dgs { animation: lp-roll cubic-bezier(0.3, 0.6, 0.2, 1) both; animation-timeline: --lp-digits; }
-    .lp .lp-cutline { animation: lp-line cubic-bezier(0.7, 0, 0.3, 1) both; animation-timeline: view(); animation-range: cover 22% cover 38%; }
-    .lp .lp-half-top { animation: lp-slide-l linear both; animation-timeline: view(); animation-range: cover 38% cover 72%; }
-    .lp .lp-half-bottom { animation: lp-slide-r linear both; animation-timeline: view(); animation-range: cover 38% cover 72%; }
+    /* One timeline for the whole picture, so the line and the bars move in
+       step. The ranges put the drop where the strip (68% down the picture)
+       is in the middle of the screen, on a phone and on a desktop. */
+    .lp .lp-moment { view-timeline-name: --lp-moment; }
+    .lp .lp-moment-cut { animation: lp-drop cubic-bezier(0.7, 0, 0.3, 1) both; animation-timeline: --lp-moment; animation-range: cover 45% cover 55%; }
+    .lp .lp-mbar-after { animation: lp-flat ease-in both; animation-timeline: --lp-moment; animation-range: cover 55% cover 60%; }
   }
 }

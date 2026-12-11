@@ -1,6 +1,6 @@
 /**
- * Arrow -- the small diagonal arrow on every "Start talking" link (nav,
- * hero, closing). Decorative: the link text already says where it goes.
+ * Arrow -- the small diagonal arrow on the pill links (nav, hero, the
+ * Observe and Interview buttons) and on the page index. Decorative: the link text already says where it goes.
  * Sized in em, so it scales with the text around it.
  */
 
