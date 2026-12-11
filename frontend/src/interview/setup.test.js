@@ -12,7 +12,7 @@
 import {
   createInterview, endInterview, getInterview, getReport, listInterviews, listPickable, reportMarkdownUrl, scoreAgain,
 } from './interviewApi.js';
-import { DEFAULT_SETTINGS } from './interviewContent.js';
+import { DEFAULT_SETTINGS, FOLLOW_UPS } from './interviewContent.js';
 import { PICKABLE } from './interviewFixtures.js';
 import {
   checkSettings, createPayload, keepSelectable, noneSelectable, pickerRows, toggleLecture,
@@ -69,9 +69,12 @@ assert('a pick no longer listed is dropped', keepSelectable(['a', 'zz'], rows).j
 // --- settings ---
 const good = { lectureIds: ['a'], ...DEFAULT_SETTINGS };
 assert('the defaults with one lecture are valid', Object.keys(checkSettings(good, LIMITS)).length === 0);
-assert('the default is 10 questions, mixed, English, voice',
+assert('the default is 10 questions, mixed, English, voice, follow-up questions on',
   DEFAULT_SETTINGS.questionCount === 10 && DEFAULT_SETTINGS.difficulty === 'mixed'
-  && DEFAULT_SETTINGS.answerLanguage === 'en' && DEFAULT_SETTINGS.input === 'voice');
+  && DEFAULT_SETTINGS.answerLanguage === 'en' && DEFAULT_SETTINGS.input === 'voice'
+  && DEFAULT_SETTINGS.followUps === true);
+assert('the follow-up toggle offers exactly on and off',
+  JSON.stringify(FOLLOW_UPS.map((o) => o.id)) === JSON.stringify([true, false]));
 const countError = (n) => checkSettings({ ...good, questionCount: n }, LIMITS).questionCount;
 assert('5 and 15 questions are allowed, also as the input\'s text', !countError(5) && !countError(15) && !countError('12'));
 assert('4, 16, 7.5, empty and words are refused with the range',
@@ -88,9 +91,11 @@ for (const l of ['en', 'hi', 'hinglish']) {
 }
 
 // --- the create body ---
-const body = createPayload({ lectureIds: ['a', 'd'], questionCount: '12', difficulty: 'hard', answerLanguage: 'hinglish', input: 'text' });
+const body = createPayload({ lectureIds: ['a', 'd'], questionCount: '12', difficulty: 'hard', answerLanguage: 'hinglish', input: 'text', followUps: false });
 assert('the body uses the contract\'s names, the count as a number',
-  JSON.stringify(body) === JSON.stringify({ lecture_ids: ['a', 'd'], question_count: 12, difficulty: 'hard', answer_language: 'hinglish', input: 'text' }));
+  JSON.stringify(body) === JSON.stringify({ lecture_ids: ['a', 'd'], question_count: 12, difficulty: 'hard', answer_language: 'hinglish', input: 'text', follow_ups: false }));
+assert('the follow-up toggle sends follow_ups as it is set',
+  createPayload({ ...good, followUps: true }).follow_ups === true);
 
 // --- the calls, with a fake fetch ---
 const seen = [];

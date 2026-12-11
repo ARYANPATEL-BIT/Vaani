@@ -52,6 +52,11 @@ All in `backend/vaani/interviews/`.
    - a cite must be one of the labels shown for that question. Any other is dropped; the
      statement stays;
    - a malformed statement is dropped; "how to improve" is cut to `improve_max_lines` (2).
+   **Follow-ups** (added 2026-12-10, doc 41): a question where the interviewer asked one
+   is shown with the follow-up question and its answer, and the prompt says to judge the
+   two answers TOGETHER, with no penalty. "The answer" in the checks above is then both
+   answers joined (`scoring.said`). With no follow-up anywhere, the prompt is unchanged.
+   The report adds `follow_up` and `follow_up_answer` per question (still version 2).
 5. **Numbers** (`scoring.question_score`, `report.py`): covered 1, partly 0.5, missed 0,
    over the key points; a hint caps it at `hint_cap` (0.5). Per lecture and per concept:
    the mean of the questions that draw on it.

@@ -123,3 +123,18 @@ async def stream_lines(
         # Connection refused, DNS failure, connection reset mid-stream: their
         # side (or the path to it) is broken, which is a failover case.
         raise ProviderUnavailableError(f"{vendor}: {type(exc).__name__}") from exc
+
+
+def retry_after_s(response: httpx.Response) -> float | None:
+    """The seconds a 429's Retry-After header asks for, or None.
+
+    Only the seconds form ("30") is read. The other form, an HTTP date, and
+    anything unreadable give None: the chain then just moves on, without
+    skipping that entry later.
+    """
+    value = response.headers.get("retry-after", "")
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return seconds if seconds > 0 else None

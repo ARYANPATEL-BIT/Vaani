@@ -31,7 +31,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from vaani import __version__
-from vaani.asr import Recognizer, build_lecture_recognizer, build_recognizer
+from vaani.asr import Recognizer, build_recognizer
+from vaani.asr.fallback import build_observe_stt
 from vaani.auth import check_settings
 from vaani.auth import router as auth_router
 from vaani.auth import verify_google as google_verifier
@@ -44,14 +45,15 @@ from vaani.interviews.api import router as interview_router
 from vaani.interviews.jobs import InterviewJobs
 from vaani.interviews.store import InterviewStore
 from vaani.language import LANGUAGES
-from vaani.lectures.analyze import Analyzer, build_analysis_llm
+from vaani.lectures.analyze import Analyzer
 from vaani.lectures.api import LectureError, error_response
 from vaani.lectures.api import router as lecture_router
 from vaani.lectures.model import Pacer
 from vaani.lectures.store import LectureStore
 from vaani.lectures.transcribe import LectureWorker
 from vaani.providers.base import LLMProvider
-from vaani.providers.chain import build_chain
+from vaani.providers.budget import open_budget
+from vaani.providers.chains import build_job_chains
 from vaani.spend import RequestCap
 from vaani.tts import Synthesizer, TtsError, build_synthesizers
 from vaani.vad import load_model
@@ -167,22 +169,28 @@ def create_app(
     # there is no model: a missing VAANI_GROQ_API_KEY fails here instead. A
     # misconfiguration raises: the server refuses to start rather than run
     # without transcripts.
+    # ONE Budget (the daily request counts, today's loaded from the
+    # database) for the process: live Groq Whisper and every chain below.
+    budget = open_budget(settings.budget, db, resolve(settings.db.path))
     if recognizer is not None:
         app.state.recognizer = recognizer
     elif settings.asr.enabled:
         app.state.recognizer = build_recognizer(
-            settings.asr, settings.audio.sample_rate, settings.groq_api_key
+            settings.asr, settings.audio.sample_rate, settings.groq_api_key, budget
         )
-    # The language model chain, built once and shared by every session: its
-    # HTTP clients keep connections (and their TLS handshakes) open between
-    # turns. One RequestCap for the process, so the spend limit is global.
-    # A provider without its API key raises here: the server refuses to start.
-    # Lecture analysis shares the cap: one spend limit for every model call.
+    # The provider chains, one per job ([chains], providers/chains.py), built
+    # once and shared by every session: their HTTP clients keep connections
+    # open between turns. ONE RequestCap (the per-process spend limit) and
+    # the one Budget for every chain. A provider without its key is dropped
+    # with a log line; a chain left empty raises here, naming the job: the
+    # server refuses to start. A test's `llm` stands in for talk and judge.
     cap = RequestCap(settings.llm.max_requests_per_process)
+    chains = {}
     if llm is not None:
-        app.state.llm = llm
+        app.state.llm = app.state.judge_llm = llm
     elif settings.llm.enabled:
-        app.state.llm = build_chain(settings, cap)
+        chains = build_job_chains(settings, cap, budget)
+        app.state.llm, app.state.judge_llm = chains["talk"], chains["judge"]
 
     # The voices, loaded (and warmed up) once at startup and shared, like
     # Whisper: persona key -> language -> synthesiser (day 15; per language
@@ -229,8 +237,10 @@ def create_app(
     app.include_router(auth_router)
     # Lecture mode: a lecture lives in the database, so it needs [db] too.
     if settings.lecture.enabled and db is not None:
-        if analysis_llm is None and settings.llm.enabled:
-            analysis_llm = build_analysis_llm(settings, cap)
+        # A test's one `analysis_llm` stands in for all three analysis jobs.
+        def job_llm(job: str) -> LLMProvider | None:
+            return analysis_llm if analysis_llm is not None else chains.get(job)
+
         store = LectureStore(db, resolve(settings.db.path))
         app.state.lecture_store = store
         # ONE pacer for every analysis-model request of the process: lecture
@@ -243,20 +253,22 @@ def create_app(
             settings.vad.model_path, settings.vad.model_sha256
         )
         lecture_recognizer = getattr(app.state, "recognizer", None)
+        # Observe's speech-to-text chain (asr/fallback.py): Groq, then this
+        # machine's faster-whisper. A test's recogniser is used as it is.
         if recognizer is None and lecture_recognizer is not None:
-            lecture_recognizer = build_lecture_recognizer(
-                settings.asr,
-                settings.lecture,
-                settings.audio.sample_rate,
-                settings.groq_api_key,
-                lecture_recognizer,
-            )
+            lecture_recognizer = build_observe_stt(settings, lecture_recognizer, budget)
         app.state.lecture_worker = LectureWorker(
             store,
             settings.lecture,
             _BACKEND_ROOT / settings.lecture.audio_dir,
             lecture_recognizer,
-            Analyzer(store, settings.lecture, analysis_llm, pacer),
+            Analyzer(
+                store,
+                settings.lecture,
+                job_llm("observe_analysis"),
+                pacer,
+                chains=settings.chains,
+            ),
             app.state.lecture_vad,
             settings.vad.threshold,
         )
@@ -269,9 +281,10 @@ def create_app(
             app.state.interview_jobs = InterviewJobs(
                 interview_store,
                 settings.interview,
-                analysis_llm,
+                job_llm("planner"),
+                job_llm("scoring"),
                 pacer,
-                settings.lecture.analysis_overload_waits_s,
+                settings.chains,
             )
             # Interview id -> its running Interviewer, so the end route can
             # stop a live session. In memory: correct only because the server

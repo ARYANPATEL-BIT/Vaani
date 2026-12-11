@@ -92,6 +92,9 @@ def _question(q: dict) -> list[str]:
     ]
     if q["answer"]:
         out += [f"Your answer: {q['answer']}", ""]
+    if q.get("follow_up"):  # .get: a report stored before follow-ups has none
+        reply = q["follow_up_answer"] or "(no answer)"
+        out += [f"Follow-up: {q['follow_up']}", "", f"Your answer: {reply}", ""]
     out += ["Model answer outline (as taught):", ""]
     for p in q["key_points"]:
         out.append(f"- {RESULT_MARK[p['result']]} {p['text']}")

@@ -11,14 +11,19 @@
 3. A 6-question interview (answer_language hinglish, typed): wait for the
    plan, then play it over the socket one question at a time. Each answer
    is typed in pieces (user.text, added to the answer), then "next"
-   (interview.command). Each question gets a ROLE (`roles`):
+   (interview.command). Follow-up questions are ON: each "next" on an
+   answer is judged first (one Groq request), and is timed from the press
+   to the follow-up or the next question. Each question gets a ROLE (`roles`):
      wrong     its first key point, then a CONFIDENT WRONG statement (heavier
                objects have less inertia and accelerate more for the same
                force); the report must catch it. The first question after
                question 1 whose key points speak of inertia, mass or
                acceleration, so its cited lines can correct it.
      partly    the FIRST key point, word for word, of a question with 2 or
-               more key points: true, but incomplete.
+               more key points: true, but incomplete. Meant to get a
+               follow-up, answered with the remaining key points, so the
+               two answers are scored together. A follow-up on any other
+               role is left unanswered (next).
      good      every key point, in two pieces
      skip      the skip button
      hint      the hint button, then a good answer
@@ -26,17 +31,21 @@
    wrong and partly first, then good, skip, hint, hinglish in order.
 4. Wait for scoring; print the report (ASCII), the checks (was the wrong
    statement caught, the corrections, the partly and Hinglish answers), and
-   the requests per caller. Also written, UTF-8, to
+   the requests per caller, the judge's failures and the wait after each
+   judged next (median and worst). Also written, UTF-8, to
    docs/findings/interview/run_<yyyymmdd-hhmmss>.txt.
 
-BUDGET: Gemini 1 plan + 1 scoring, at most --cap (4) in all: the cap is
-checked before every request, retries and overload waits included. Groq 0.
+BUDGET: Gemini 1 plan + 1 scoring, Groq one judge per answered question
+(5 of 6: the skip is not judged), so 7; at most --cap (14) in all, the cap
+checked before every request: planner and scoring retries, overload waits
+and a judge's failover to Gemini included.
 """
 
 import argparse
 import json
 import shutil
 import sqlite3
+import statistics
 import sys
 import tempfile
 import time
@@ -55,6 +64,8 @@ WRONG = (
     "same force a heavier object accelerates more."
 )
 LINES: list[str] = []
+WAITS: list[tuple[int, float, str]] = []  # (question, ms, outcome) per judged next
+FOLLOW_UPS: dict[int, str] = {}  # question index -> the follow-up asked
 
 
 def out(text: str = "") -> None:
@@ -80,6 +91,7 @@ def until_idle(ws) -> list[dict]:
         if isinstance(message, bytes):
             continue
         msgs.append(json.loads(message))
+        msgs[-1]["at"] = time.monotonic()  # arrival, for the waits; not shown
         if msgs[-1]["type"] == "turn.state" and msgs[-1]["state"] == "idle":
             return msgs
 
@@ -90,7 +102,8 @@ def show(msgs: list[dict]) -> None:
         out(f"  interviewer: {said}")
     for m in msgs:
         if m["type"].startswith("interview.") or m["type"] == "error":
-            out(f"    [{m['type']}] {json.dumps(m, ensure_ascii=True)}")
+            shown = {k: v for k, v in m.items() if k != "at"}
+            out(f"    [{m['type']}] {json.dumps(shown, ensure_ascii=True)}")
 
 
 def piece(ws, text: str) -> None:
@@ -101,10 +114,30 @@ def piece(ws, text: str) -> None:
     time.sleep(1.1)  # [gateway] min_text_interval_ms between typed messages
 
 
-def button(ws, command: str) -> None:
+def button(ws, command: str) -> list[dict]:
     out(f"  student presses: {command}")
     ws.send(json.dumps({"type": "interview.command", "command": command}))
-    show(until_idle(ws))
+    msgs = until_idle(ws)
+    show(msgs)
+    return msgs
+
+
+def judged_next(ws, index: int) -> str | None:
+    """next on an answer, timed from the press to what the judge led to:
+    the follow-up, or the next question (or the end). The follow-up's text,
+    or None."""
+    started = time.monotonic()
+    msgs = button(ws, "next")
+    if not any(m["type"] == "interview.judging" for m in msgs):
+        return None
+    after = ("interview.follow_up", "interview.question", "interview.ended")
+    done = next(m for m in msgs if m["type"] in after)
+    asked = done["type"] == "interview.follow_up"
+    outcome = "follow-up" if asked else "moved on"
+    ms = (done["at"] - started) * 1000
+    WAITS.append((index, ms, outcome))
+    out(f"  wait after next: {ms:.0f} ms ({outcome})")
+    return done["text"] if asked else None
 
 
 def roles(questions: list[dict]) -> list[str]:
@@ -146,7 +179,13 @@ def play(ws, questions: list[dict], plan: list[str]) -> None:
             piece(ws, " ".join(points))
         else:
             piece(ws, f"Mujhe lagta hai ki {points[0].lower()}, matlab yahi hota hai")
-        button(ws, "next")
+        asked = judged_next(ws, i)
+        if asked is None:
+            continue
+        FOLLOW_UPS[i] = asked
+        if role == "partly" and len(points) > 1:
+            piece(ws, " ".join(points[1:]))  # the rest, after the follow-up
+        button(ws, "next")  # a follow-up's next always moves on
 
 
 def print_report(report: dict, plan: list[str]) -> None:
@@ -163,6 +202,9 @@ def print_report(report: dict, plan: list[str]) -> None:
         out(f"    {q['text']}")
         if q["answer"]:
             out(f"    answer: {q['answer']}")
+        if q.get("follow_up"):
+            out(f"    follow-up: {q['follow_up']}")
+            out(f"    follow-up answer: {q['follow_up_answer']}")
         for p in q["key_points"]:
             cites = [c["segment_ids"] for c in p["cites"]]
             out(f"    [{p['result']}] {p['text']} (lines {cites})")
@@ -197,14 +239,25 @@ def print_report(report: dict, plan: list[str]) -> None:
             results = [p["result"] for p in q["key_points"]]
             n_wrong = len(q["wrong"])
             out(f"  {role}: Q{q['index'] + 1} verdict {q['verdict']}, score "
-                f"{q['score_pct']}, key points {results}, wrong {n_wrong}")  # fmt: skip
+                f"{q['score_pct']}, key points {results}, wrong {n_wrong}, "
+                f"follow-up {'yes' if q.get('follow_up') else 'no'}")  # fmt: skip
     out(f"  corrections: {report['scoring']['corrections'] or 'none'}")
+
+
+def judge_lines(log: Path) -> list[str]:
+    """The live judge's outcome lines from the server log: exactly one per
+    judge request (follow_up.py logs the verdict and time, or why it moved
+    on). The line replacing a follow-up is not an outcome."""
+    text = log.read_text(encoding="utf-8", errors="replace")
+    return [line.strip() for line in text.splitlines()
+            if ("judge: " in line or "judge failed" in line)
+            and "generic line" not in line]  # fmt: skip
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--cap", type=int, default=4, help="hard cap on model requests")
+    parser.add_argument("--cap", type=int, default=14, help="model request cap")
     args = parser.parse_args()
     work = Path(tempfile.mkdtemp(prefix="interview_run_"))
     now = f"{datetime.now():%Y-%m-%d %H:%M}"
@@ -227,7 +280,8 @@ def main() -> int:
     try:
         http = httpx.Client(base_url=f"http://127.0.0.1:{args.port}", timeout=30)
         body = {"lecture_ids": [lecture_id], "question_count": 6, "difficulty": "mixed",
-                "answer_language": "hinglish", "input": "text"}  # fmt: skip
+                "answer_language": "hinglish", "input": "text",
+                "follow_ups": True}  # fmt: skip
         created = http.post("/api/interviews", json=body)
         out(f"create: {created.status_code} {created.text}")
         iid = created.json()["id"]
@@ -268,9 +322,22 @@ def main() -> int:
         server.terminate()
         server.wait(timeout=30)
         out()
-        out(f"REQUESTS: planning {planning_calls}, scoring {scoring_calls}, server "
-            f"total {model_requests(log)} (cap {args.cap}); groq 0 (typed answers, "
-            "Groq caps 0; the interviewer calls no model)")  # fmt: skip
+        judged = judge_lines(log)
+        failed = [line for line in judged if "moving on" in line]
+        gemini = model_requests(log)
+        out(f"REQUESTS: planning {planning_calls}, scoring {scoring_calls}, judges "
+            f"{len(judged)} (Groq first; Gemini only on failover), gemini total "
+            f"{gemini}, all {gemini + len(judged)} (cap {args.cap}); speech-to-text 0 "
+            "(typed answers, Groq caps 0)")  # fmt: skip
+        out(f"JUDGE: {len(judged)} judged, {len(failed)} failed or timed out")
+        for line in judged:
+            out(f"  {line}")
+        if WAITS:
+            ms = [w for _, w, _ in WAITS]
+            out(f"WAIT after next (press -> follow-up or next question, typed, no "
+                f"speech): median {statistics.median(ms):.0f} ms, worst {max(ms):.0f} "
+                f"ms over {len(ms)}: " + ", ".join(
+                    f"Q{i + 1} {w:.0f} ms {o}" for i, w, o in WAITS))  # fmt: skip
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"run_{datetime.now():%Y%m%d-%H%M%S}.txt"
     path.write_text("\n".join(LINES) + "\n", encoding="utf-8", newline="\n")

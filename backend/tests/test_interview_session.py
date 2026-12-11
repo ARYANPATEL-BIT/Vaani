@@ -257,6 +257,20 @@ def test_a_typed_interview_question_by_question(tmp_path) -> None:
         assert rows(tmp_path, "SELECT COUNT(*) FROM sessions") == [(0,)]
 
 
+def test_a_typed_interview_is_greeted_without_any_button(tmp_path) -> None:
+    with make(tmp_path) as client:
+        add_interview(client)
+        client.app.state.db.submit(
+            "test", [("UPDATE interviews SET input = 'text' WHERE id = 'iv1'", {})]
+        ).result(timeout=5)
+        with client.websocket_connect("/ws/session") as ws:
+            opening = begin(ws)
+    greeting = LINES.greeting_typed.format(total=4)
+    assert said(opening) == greeting + " Question number 0? "
+    assert "button" not in LINES.greeting_typed.lower()
+    assert "click the talk button" in LINES.greeting.lower()  # voice: click to talk
+
+
 def test_redo_clears_and_repeat_says_the_question_again(tmp_path) -> None:
     with make(tmp_path) as client:
         add_interview(client)

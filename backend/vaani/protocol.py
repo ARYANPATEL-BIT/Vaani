@@ -5,7 +5,7 @@ here and NOWHERE else. Centralising the wire format means there is exactly one
 place to look when asking "what can the client send?" or "what can the server
 send back?", and one place to change when the protocol evolves.
 
-This is SHARED PROTOCOL v0.14. The same shapes are mirrored on the frontend.
+This is SHARED PROTOCOL v0.15. The same shapes are mirrored on the frontend.
 Version numbers come from docs/contracts.md, the source of truth; the
 history below repeats its version table, and only the PR that changes
 contracts.md bumps the version.
@@ -118,6 +118,13 @@ sends interview.command (next, redo, repeat, hint, skip, end); the server
 sends interview.question, interview.answer, interview.hint and
 interview.ended, beside the usual turn messages. Nothing advances on its
 own. A normal session is unchanged.
+
+v0.15 is FOLLOW-UP questions in the mock interview. With follow-ups on (the
+interview's settings.follow_ups, INTERVIEW API v0.3), "next" on an answer
+may first be judged: interview.judging while the judge runs, then at most
+one interview.follow_up per question; after it, interview.answer for that
+question carries the answer to the follow-up. An interview without
+follow-ups runs exactly as in v0.14.
 
 Pydantic models are used because they validate incoming JSON for us: if the
 client sends the wrong shape, constructing the model raises instead of letting
@@ -432,8 +439,22 @@ def interview_question(index: int, total: int, text: str) -> dict:
 
 
 def interview_answer(index: int, text: str) -> dict:
-    """The whole answer to question `index` so far ("" after redo)."""
+    """The whole answer to question `index` so far ("" after redo); after
+    interview.follow_up, the whole answer to the follow-up."""
     return {"type": "interview.answer", "index": index, "text": text}
+
+
+def interview_judging(index: int) -> dict:
+    """v0.15. The live judge is reading question `index`'s answer. It ends with
+    interview.follow_up, interview.question or interview.ended, or with the
+    turn being cut (turn.state cancelling)."""
+    return {"type": "interview.judging", "index": index}
+
+
+def interview_follow_up(index: int, text: str) -> dict:
+    """v0.15. The one follow-up question asked on question `index`. From now on,
+    interview.answer for `index` carries the answer to the follow-up."""
+    return {"type": "interview.follow_up", "index": index, "text": text}
 
 
 def interview_hint(index: int, text: str) -> dict:

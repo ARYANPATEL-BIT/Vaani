@@ -40,6 +40,8 @@ class InterviewIn(BaseModel):
     # English in v1.
     answer_language: Literal["en", "hi", "hinglish"] = "en"
     input: Literal["voice", "text"] = "voice"
+    # One follow-up question on a partial answer (interviews/follow_up.py).
+    follow_ups: bool = True
 
 
 router = APIRouter(prefix="/api/interviews", dependencies=[Depends(signed_in)])
@@ -118,6 +120,7 @@ async def create(body: InterviewIn, request: Request) -> dict:
         "question_count": body.question_count,
         "difficulty": body.difficulty,
         "answer_language": body.answer_language,
+        "follow_ups": body.follow_ups,
     }
     cat = planner.catalog(picked)
     goal = planner.targets(cat, settings, cfg)

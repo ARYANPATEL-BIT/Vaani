@@ -178,7 +178,7 @@ def interview_settings(**overrides) -> InterviewSettings:
 
 def caller(replies: list[str]) -> tuple[ModelCaller, ScriptedAnalysisLLM]:
     llm = ScriptedAnalysisLLM(replies)
-    return ModelCaller(llm, Pacer(0.0), []), llm
+    return ModelCaller(llm, Pacer(0.0)), llm
 
 
 def make_app(tmp_path: Path, llm=None, **interview):

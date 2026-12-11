@@ -100,11 +100,7 @@ async def main() -> int:
     llm = Recorder(
         build_analysis_llm(settings, RequestCap(settings.llm.max_requests_per_process))
     )
-    caller = ModelCaller(
-        llm,
-        Pacer(settings.lecture.analysis_min_interval_s),
-        settings.lecture.analysis_overload_waits_s,
-    )
+    caller = ModelCaller(llm, Pacer(settings.lecture.analysis_min_interval_s))
     try:
         picked = await planner.plan(caller, cat, goal, SETTINGS, cfg, asyncio.Event())
     finally:

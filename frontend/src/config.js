@@ -72,6 +72,25 @@ export const AUDIO_FRAME_SAMPLES = AUDIO_SAMPLE_RATE * (AUDIO_FRAME_MS / 1000);
  */
 export const PTT_END_FALLBACK_MS = 300;
 
+// --- Mock interview: click-to-talk (src/interview/talkControl.js) ---
+
+/**
+ * A recording longer than this is sent as one piece and goes on into a new
+ * one (the auto-split), so the server's per-press cap never cuts it.
+ * MUST STAY BELOW the backend's [endpoint] max_utterance_ms (30000 ms,
+ * backend/config.toml): past that cap the server ends the press itself and
+ * drops every later frame. Change one, check the other.
+ */
+export const INTERVIEW_SPLIT_AT_MS = 25_000;
+/** From this far into a piece, a quiet moment splits it early (cleaner). */
+export const INTERVIEW_QUIET_FROM_MS = 20_000;
+/** A quiet moment: the mic level stays below INTERVIEW_QUIET_LEVEL this long. */
+export const INTERVIEW_QUIET_MS = 300;
+/** Mic level (RMS, 0..1, useAudioCapture.readMicLevel) that counts as quiet. */
+export const INTERVIEW_QUIET_LEVEL = 0.01;
+/** How often the level is read while recording, and the timer updated. */
+export const INTERVIEW_TICK_MS = 100;
+
 // --- Lecture mode (docs/contracts.md section 5) ---
 
 /** Lecture mode's page. On screen the mode is called "Observe"; the code,

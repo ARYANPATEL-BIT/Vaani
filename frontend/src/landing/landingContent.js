@@ -285,18 +285,19 @@ export const INTERVIEW = {
   id: 'interview',
   eyebrow: '05 — Interview',
   title: 'Then get asked about it.',
-  // No follow-up questions: the interview asks one planned question at a
-  // time and never adds its own (backend/vaani/interviews/flow.py says so).
-  // The hint is real: asking for one caps that question's score.
-  text: 'Vaani builds a mock interview from what was actually taught. Answer by voice or by typing, one question at a time. Stuck? Ask for a hint. At the end you get a score, corrections for anything you got wrong, and the topics to revise.',
-  chips: ['Voice or typed', 'Hints', 'Corrections', 'What to revise'],
+  // Every claim is built: follow-ups (backend/vaani/interviews/follow_up.py,
+  // at most one per question, on by default) and hints (asking for one caps
+  // that question's score).
+  text: 'Vaani builds a mock interview from what was actually taught. Answer by voice or by typing, one question at a time. Leave something out and it asks a follow-up. Stuck? Ask for a hint. At the end you get a score, corrections for anything you got wrong, and the topics to revise.',
+  chips: ['Voice or typed', 'Follow-ups', 'Hints', 'Corrections', 'What to revise'],
   button: 'Start an interview',
   card: {
     label: 'Interview', tag: 'Mock interview', asker: 'Vaani', you: 'You',
     question: { text: 'What does a plant take in to make its food?', delayS: 0.3 },
     // Typed out letter by letter: keep it short, it is one line on a phone.
     answer: { text: 'Sunlight, water and oxygen.', delayS: 1.0, typeS: 1.4 },
-    next: { text: 'Where in the leaf does this happen?', delayS: 2.8 },
+    // The answer is only partly there, so Vaani asks one follow-up.
+    followUp: { label: 'Follow-up', text: 'And what does it take in from the air?', delayS: 2.8 },
     score: { pct: 72, label: 'Score', delayS: 3.4, fillS: 1.0 },
     correction: { label: 'Correction', text: 'It takes in carbon dioxide, not oxygen.', delayS: 4.4 },
   },

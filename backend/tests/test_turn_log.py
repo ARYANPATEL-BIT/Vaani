@@ -26,7 +26,7 @@ from tests.test_turn_llm import ScriptedLLM
 from tests.test_turn_tts import is_, trace, until
 from vaani.app import create_app
 from vaani.config import DbSettings, GatewaySettings, Settings
-from vaani.providers.chain import ProviderChain
+from vaani.providers.chain import Entry, ProviderChain
 from vaani.turn_log import TurnLog
 
 STAGES = (
@@ -72,7 +72,7 @@ def connect(
     app = create_app(
         settings,
         recognizer=Recognizer(*(texts or ("kya haal hai",))),
-        llm=ProviderChain([("groq", ModelLLM(chunks, **llm))]),
+        llm=ProviderChain([Entry("groq", ModelLLM(chunks, **llm))]),
         synthesizer=synth or FakeSynthesizer(),
     )
     # Left in reverse: the socket closes (the session's close is queued),

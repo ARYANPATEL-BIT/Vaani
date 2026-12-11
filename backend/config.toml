@@ -252,9 +252,11 @@ max_requests_per_process = 200
 pick_language = true
 
 [llm]
-# Language model providers, first choice first. If one is rate-limited, times
-# out or is unreachable BEFORE it has said anything, the next one is tried.
-# Every provider listed here must have its API key set, or startup fails.
+# SCRIPTS ONLY since feat/provider-chain (scripts/ask.py, measure_llm.py):
+# the server's talk chain is [chains].talk. Language model providers, first
+# choice first. If one is rate-limited, times out or is unreachable BEFORE it
+# has said anything, the next one is tried. Every provider listed here must
+# have its API key set, or the script stops.
 # Groq first (fix/groq-primary-complete): with [llm.groq]'s model its first
 # token came about 0.9 s sooner than Gemini's at p50, 788 vs 1702 ms
 # (docs/findings/llm-latency/measure_llm_20261008-101039.txt). Gemini stays
@@ -324,6 +326,102 @@ reasoning_effort = "low"
 # Don't send the model's reasoning text back at all: groq.py never speaks it,
 # so streaming it would only add bytes before the answer.
 include_reasoning = false
+
+[cerebras]
+# OpenAI-compatible (providers/openai_compat.py). The key comes only from
+# VAANI_CEREBRAS__API_KEY; without it every cerebras entry in [chains] is
+# dropped at startup with one info line.
+base_url = "https://api.cerebras.ai/v1"
+model = "gpt-oss-120b"
+timeout_s = 10.0
+
+[openrouter]
+# OpenAI-compatible (providers/openai_compat.py). The key comes only from
+# VAANI_OPENROUTER__API_KEY, the model only from VAANI_OPENROUTER__MODEL:
+# one ID, or several comma-separated. The first is asked for; the full list
+# goes as "models", OpenRouter's own fallback inside one request. Without a
+# key or a model every openrouter entry in [chains] is dropped at startup.
+base_url = "https://openrouter.ai/api/v1"
+timeout_s = 10.0
+
+[chains]
+# Which providers each job tries, first choice first (providers/chains.py).
+# "provider:model,provider:model"; a bare "provider" uses that provider's
+# configured model. Override one with VAANI_CHAINS__<JOB>, e.g.
+# VAANI_CHAINS__TALK. An unknown provider, or one without its key, is
+# dropped at startup with a log line. A chain left with no provider stops
+# the server starting.
+# The next entry is tried when one is skipped (daily budget, Retry-After) or
+# fails over (429, 413, timeout, 5xx) BEFORE its first token. After the first
+# token, talk never switches: the user is already hearing the answer.
+# No OpenRouter: its free model took 8.2 s to a first token and did not
+# stream (docs/findings/provider-chain/smoke_20261210.txt).
+talk = "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,cerebras:gpt-oss-120b"
+# The interview's live judge. [interview].judge_timeout_s (4 s) covers the
+# whole chain. llama-3.1-8b-instant is not here: Groq's GET /models no longer
+# lists it, and no other small instant model is listed (2026-12-10).
+judge = "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite"
+# Analysis jobs: Gemini first for its larger tokens-per-minute allowance
+# (learning doc 27); Groq's 8K TPM answers 413 or 429 on a big prompt, and
+# the chain then moves on at once.
+planner = "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-20b,openrouter"
+scoring = "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-20b,openrouter"
+observe_analysis = "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-20b,openrouter"
+# Observe speech-to-text (asr/fallback.py): Groq's hosted Whisper, then
+# faster-whisper on this machine ("local", [local_stt]). On a laptop that
+# should stay local only, set VAANI_CHAINS__OBSERVE_STT=local in backend/.env.
+observe_stt = "groq:whisper-large-v3,local"
+# In the three analysis jobs only, these providers get
+# [lecture].analysis_overload_waits_s (10 s, then 30 s) on a 503 or 429
+# before the chain moves on. Groq is not here: its 429 is a per-minute token
+# limit, so the next provider is the faster way out.
+overload_wait_providers = ["gemini"]
+# Planner excepted, an analysis job (scoring, observe_analysis) whose whole
+# chain is used up runs again later. Every entry skipped for its daily
+# budget: after the next reset. At least one entry FAILED (5xx, timeout,
+# overload, or inside a Retry-After): after failed_retry_s, at most
+# failed_retries times, then after the next reset.
+failed_retry_s = 600.0
+failed_retries = 6
+# Startup guard (providers/chains.py refuse_keys): a model value or chain
+# entry starting with one of these is an API key put in the wrong variable.
+# The server refuses to start, naming the variable, never the value: a model
+# ID is logged, stored in provider_usage and sent in the request body.
+secret_prefixes = ["gsk_", "sk-", "sk-or-", "csk-", "AIza"]
+
+[budget]
+# Daily request budgets (providers/budget.py), counted per provider and
+# model when a request is sent, kept in the database (provider_usage), and
+# shown by `python -m vaani.usage`. An entry is skipped once today's count
+# reaches skip_at of its cap, until its reset.
+skip_at = 0.9
+
+# Counts reset at midnight in the provider's zone here, UTC for the rest.
+# Gemini's requests-per-day reset at midnight Pacific time
+# (https://aistudio.google.com/docs/rate-limits).
+reset_zones = { gemini = "America/Los_Angeles" }
+
+[budget.caps]
+# Requests a day, "provider:model", or "provider" for one cap shared by all
+# of that provider's models. Not listed = no cap (cerebras, local).
+"groq:openai/gpt-oss-20b" = 1000
+"groq:whisper-large-v3" = 2000
+# OpenRouter's free-model allowance is per account, whatever the model.
+"openrouter" = 50
+# Gemini free tier for gemini-3.5-flash-lite, from
+# https://aistudio.google.com/rate-limit (2026-12-10): 500 a day, 15 a
+# minute, 250K tokens a minute. Only the daily figure is counted here; the
+# per-minute limits are left to Gemini's own 429 and its Retry-After.
+"gemini:gemini-3.5-flash-lite" = 500
+
+[local_stt]
+# Observe's last-resort transcription where the live recogniser is not
+# faster-whisper (the server, [asr].engine = "groq"): loaded on first use,
+# never at startup, then kept in memory (its RAM use is not measured yet).
+# CPU and int8 always: committed config never uses a GPU.
+model = "small"
+device = "cpu"
+compute_type = "int8"
 
 [tts]
 # Speech synthesis: turns each chunk of the reply into audio. Needs [llm]
@@ -513,11 +611,14 @@ window_minutes = 10
 # a question at the end of one window and its answer at the start of the next
 # are seen together. Costs about 20% more tokens with 10-minute windows.
 window_overlap_minutes = 2
+# SCRIPTS ONLY since feat/provider-chain (lecture_reanalyse.py,
+# interview_eval.py, plan_debug.py): the server's analysis jobs use [chains].
 # Which [llm] provider analyses lectures. Gemini: its free tier allows far
 # more tokens per minute than Groq's 8K for gpt-oss-20b (learning doc 27).
 analysis_provider = "gemini"
-# Per-step HTTP timeout for analysis calls; replaces that provider's own
-# timeout_s, which is sized for short conversation turns.
+# Per-step HTTP timeout for analysis calls; replaces each provider's own
+# timeout_s, which is sized for short conversation turns. Used by every
+# entry of the planner, scoring and observe_analysis chains.
 analysis_timeout_s = 60.0
 # Analysis requests start at least this far apart, across every lecture
 # being analysed. 6 s = at most 10 a minute, the low end of the third-party
@@ -526,7 +627,8 @@ analysis_timeout_s = 60.0
 analysis_min_interval_s = 6.0
 # Waits, in seconds, before trying an analysis request again when the
 # provider says it is busy (HTTP 503 "high demand", or 429): one extra try
-# per wait, on top of the analysis retries (lectures/model.py). Used by
+# of that same chain entry per wait, then the next entry ([chains]
+# overload_wait_providers says which providers wait). Used by
 # Observe's stages and the mock interview's planning and scoring; never by
 # talk. 2 of 4 stage 2 requests hit a 503 on 2026-12-09
 # (docs/findings/observe-json/reanalyse_4d6e0a89_20261209.txt). [] = none.
@@ -706,7 +808,8 @@ planner_max_tokens = 150000
 # backend/; backend/data/ is gitignored). For debugging; never printed.
 plan_debug_dir = "data/debug"
 # A hint that repeats this many words in a row from one of its question's
-# key points gives the answer away: code removes it.
+# key points gives the answer away: code removes it. The live judge's
+# follow-up question is held to the same rule (interviews/follow_up.py).
 hint_overlap_words = 4
 # Report: a concept scored at or above strong_at is strong; below
 # revise_below it is weak and goes in "focus next". A question's verdict:
@@ -723,16 +826,33 @@ improve_max_lines = 2
 # talk's [asr] timeout_s (5 s) allows, and a timed-out piece is lost, so an
 # interview's transcription timeout is longer. Not measured: a safe value.
 asr_timeout_s = 30.0
+# --- The live judge (vaani/interviews/follow_up.py) ---
+# When the student's settings have follow-up questions on, "next" on a
+# question with an answer makes ONE model request through [llm]'s chain
+# (Groq, then Gemini on failover): is the answer complete, partial or no
+# answer, and for a partial one, a follow-up question. Past this many
+# seconds (the whole chain, failover included) the interview moves on with
+# no follow-up, as it does for any other judge failure.
+judge_timeout_s = 4.0
+# A follow-up longer than this (or one that repeats hint_overlap_words words
+# in a row from a key point) is replaced by lines.follow_up_generic.
+follow_up_max_chars = 200
 
 [interview.lines]
 # Everything the interviewer says that is not a stored question or hint.
 # English: the interviewer speaks English in v1. {total}: the number of
 # questions.
-greeting = "Hi, I'm your interviewer today. I'll ask you {total} questions on your lectures, one at a time. Hold the talk button while you answer; you can talk several times. Press next when you are done with a question."
+# The greeting, by the interview's input: voice (click to talk) or typed.
+greeting = "Hi, I'm your interviewer today. I'll ask you {total} questions on your lectures, one at a time. Click the talk button to answer, and click it again to send; you can talk several times. Press next when you are done with a question."
+greeting_typed = "Hi, I'm your interviewer today. I'll ask you {total} questions on your lectures, one at a time. Type your answer; you can send it in several pieces, and move on when you are done with a question."
 hint_none = "There is no hint for this one. Think about how the lecture explained it, step by step."
 closing_completed = "That was the last question. Thank you, your report will be ready in a moment."
 closing_student = "Okay, we'll stop here. Thank you, your report will be ready in a moment."
 closing_asr_cap = "I'm sorry, the speech service has reached its limit for now, so we have to stop here. Your report will cover what you answered."
+# Said at once when "next" starts the live judge, so the wait is not silent.
+judging_ack = "Okay."
+# Said instead of a follow-up that would give the answer away.
+follow_up_generic = "Can you say a bit more about that?"
 
 [frontend]
 # Vite's production build of the browser app (npm run build), relative to
@@ -828,6 +948,13 @@ hinglish = "(Reply language for this message: Hinglish, the same Hindi-English m
 [reply_language.fallback]
 en = "Sorry, I couldn't answer that just now. Please ask again."
 hi = "माफ़ कीजिए, इसका जवाब अभी नहीं मिल सका। कृपया फिर से पूछिए।"
+
+# Said, and shown, when every provider in [chains].talk was skipped (daily
+# budget, Retry-After) or failed before saying anything (reply.py). The
+# forced language's line, or "en" in a session that is not forced.
+[reply_language.busy]
+en = "Vaani is busy right now. Please try again in a minute."
+hi = "वाणी अभी व्यस्त है। कृपया एक मिनट में फिर से कोशिश कीजिए।"
 
 [personas]
 # One system prompt per persona key. session.start's "persona" field must be
