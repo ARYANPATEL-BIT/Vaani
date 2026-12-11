@@ -10,15 +10,23 @@
  * Every call resolves to { status, body, error } and never throws:
  *   status  the HTTP status, or null when no answer came at all;
  *   body    the parsed JSON (or, for generate, { blob, generationId });
- *   error   a sentence for the user when the call did not succeed. The
- *           studio writes its refusals for the user already ("too noisy:
- *           move to a quiet room..."), so its own message is used as is.
+ *   error   a plain sentence for the user when the call did not succeed.
+ *           The studio writes its refusals for the user ("too noisy: move to
+ *           a quiet room..."), so they are shown, unless they carry raw
+ *           detail (plainError.js). A studio failure (5xx) never shows its
+ *           text. The raw answer goes to console.debug.
  *
  * fetchFn: tests pass a fake fetch (studioApi.test.js); the app passes none.
  */
 
-export const STUDIO_DOWN =
-  'The voice studio is not running. Start it (studio/, see the learning document 25) and reload.';
+import { logRaw, looksTechnical } from './plainError.js';
+
+export const STUDIO_DOWN = "The voice studio isn't available right now. Try again later.";
+export const STUDIO_TEMPORARY = "The voice studio couldn't do that right now. This is usually temporary: try again in a moment.";
+// Refusals whose studio text carries raw detail (the decoder's exception).
+const PLAIN_BY_CODE = {
+  STUDIO_BAD_AUDIO: "The recording couldn't be read. Record again, or upload a WAV, M4A, MP3 or WebM file.",
+};
 
 async function call(path, options, fetchFn = fetch) {
   let res;
@@ -27,6 +35,7 @@ async function call(path, options, fetchFn = fetch) {
   } catch (err) {
     // An abort is the user's own cancel, not a failure to report.
     if (err?.name === 'AbortError') return { status: null, body: null, error: null };
+    logRaw('studio request failed (no answer)', err);
     return { status: null, body: null, error: STUDIO_DOWN };
   }
   const body = await res.json().catch(() => null);
@@ -39,11 +48,13 @@ async function call(path, options, fetchFn = fetch) {
 
 /** The user-facing sentence for a failed answer. */
 export function describe(status, body) {
-  if (body?.message) return body.message;
+  logRaw(`studio request failed (${status})`, body);
   // No JSON at all: Vite's proxy answers 500/502/504 itself when nothing
   // listens on the studio's port.
-  if (status >= 500) return STUDIO_DOWN;
-  return `The studio answered ${status}.`;
+  if (status >= 500) return body ? STUDIO_TEMPORARY : STUDIO_DOWN;
+  if (PLAIN_BY_CODE[body?.code]) return PLAIN_BY_CODE[body.code];
+  const text = body?.message;
+  return typeof text === 'string' && text.trim() && !looksTechnical(text) ? text.trim() : STUDIO_TEMPORARY;
 }
 
 /** GET /studio/voice: enrolled or not, the consent text, the limits. */
@@ -85,6 +96,7 @@ export async function generate(script, { signal, fetchFn = fetch } = {}) {
     });
   } catch (err) {
     if (err?.name === 'AbortError') return { status: null, body: null, error: null };
+    logRaw('studio generate failed (no answer)', err);
     return { status: null, body: null, error: STUDIO_DOWN };
   }
   if (!res.ok) {

@@ -138,8 +138,6 @@
    "Details" toggle with the server's technical text. */
 .lc .lc-part-errors { display: flex; flex-direction: column; gap: 8px; }
 .lc .lc-part-error p { margin: 0; }
-.lc .lc-part-details summary { cursor: pointer; font-size: 12px; margin-top: 4px; width: fit-content; }
-.lc .lc-part-details p { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
 .lc .lc-downloads .lc-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .lc .lc-chip-ai { border-style: dashed; color: var(--tk-redText); border-color: var(--tk-red); }
 .lc .lc-chip-discovered { font-size: 11px; padding: 2px 7px; vertical-align: middle; border-style: dashed; }

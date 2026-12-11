@@ -8,28 +8,42 @@
  * Every call resolves to { status, body, error } and never throws:
  *   status  the HTTP status, or null when no answer came;
  *   body    the parsed JSON (null when there is none);
- *   error   a sentence for the user, or null on success.
- * The backend's refusals ({ type: "error", message }) are already written for
- * the user and are used as they are. fetchFn: tests pass a fake fetch.
+ *   error   a plain sentence for the user, or null on success.
+ * The backend's refusals ({ type: "error", code, message }) are written for
+ * the user and are shown, unless they carry raw detail (plainError.js); a
+ * server failure (5xx) never shows its text. The raw answer goes to
+ * console.debug. Lecture, history and interview calls all use this `call`.
+ * fetchFn: tests pass a fake fetch.
  */
 
-export const OFFLINE = 'The Observe service did not answer. Is the backend running?';
+import { logRaw, looksTechnical } from '../api/plainError.js';
+
+export const OFFLINE = "Vaani couldn't be reached. Check your connection, then try again.";
+export const TEMPORARY = "That didn't work right now. This is usually temporary: try again in a moment.";
+export const FORM_REJECTED = "Part of the form wasn't accepted. Check the fields, then try again.";
+// Refusals whose server text carries raw detail (an exception, a route).
+const PLAIN_BY_CODE = {
+  LECTURE_BAD_AUDIO: "This file couldn't be read as a recording. Try another audio file.",
+  INTERVIEW_SCORE_FAILED: "Your answers couldn't be scored. Press Score again to retry.",
+};
 
 export function describe(status, body) {
-  if (body?.message) return body.message;
+  logRaw(`request failed (${status ?? 'no answer'})`, body);
+  if (status === null) return OFFLINE;
+  if (status >= 500) return TEMPORARY;
+  if (PLAIN_BY_CODE[body?.code]) return PLAIN_BY_CODE[body.code];
   // FastAPI's own validation answer: { detail: [{ loc, msg }] }
-  if (status === 422 && Array.isArray(body?.detail)) {
-    return `The server rejected the form: ${body.detail.map((d) => d.msg).join('; ')}`;
-  }
-  if (status >= 500 || status === null) return OFFLINE;
-  return `The server answered ${status}.`;
+  if (status === 422 && Array.isArray(body?.detail)) return FORM_REJECTED;
+  const text = body?.message;
+  return typeof text === 'string' && text.trim() && !looksTechnical(text) ? text.trim() : TEMPORARY;
 }
 
 export async function call(path, options, fetchFn = fetch) {
   let res;
   try {
     res = await fetchFn(path, options);
-  } catch {
+  } catch (err) {
+    logRaw('request failed (no answer)', err);
     return { status: null, body: null, error: OFFLINE };
   }
   const body = await res.json().catch(() => null);

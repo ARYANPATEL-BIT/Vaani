@@ -1,12 +1,14 @@
 /**
  * FailedScreen -- a lecture whose processing failed: "Failed." struck
- * through, the deck stopped with a snapped tape, and the server's own error
- * text (GET /api/lectures/{id} `error`), word for word. A failed lecture
- * cannot be restarted, so the way on is back, delete (asked first, inside
- * the page) or a new lecture.
+ * through, the deck stopped with a snapped tape, and one plain sentence.
+ * The server's error text (GET /api/lectures/{id} `error`) is never shown:
+ * it goes to console.debug (plainError.js). A failed lecture cannot be
+ * restarted, so the way on is back, delete (asked first, inside the page)
+ * or a new lecture.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { logRaw } from '../api/plainError.js';
 import Deck from './Deck.jsx';
 import LectureHeader from './LectureHeader.jsx';
 import PlanAside from './PlanAside.jsx';
@@ -18,6 +20,7 @@ const T = TEXT.failed;
 export default function FailedScreen({ lecture, onBack, onNew }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState(null);
+  useEffect(() => logRaw(`lecture ${lecture.id} failed`, lecture.error), [lecture.id, lecture.error]);
 
   async function remove() {
     const res = await deleteLecture(lecture.id);
@@ -39,7 +42,7 @@ export default function FailedScreen({ lecture, onBack, onNew }) {
           </div>
           <section className="lc-said" role="alert">
             <span className="tk-mono lc-said-label">{T.said}</span>
-            <p>{lecture.error || T.none}</p>
+            <p>{T.message}</p>
           </section>
           <p className="tk-mono lc-meta">{T.explain}</p>
           {error && <p className="lc-alert" role="alert">{error}</p>}

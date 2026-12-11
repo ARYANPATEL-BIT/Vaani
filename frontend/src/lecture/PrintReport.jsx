@@ -5,17 +5,16 @@
  *   notes   "Study notes", for students
  *   review  "Educator review", for the teacher
  * printView.js says which sections each holds, and whether this lecture has
- * each one; a section it does not have prints as its title and "Not
- * available for this lecture." (Missing). An error never prints: the
- * server's error text is not drawn at all, and a page that failed to load
- * shows its message on screen only (lc-pr-screen-only, hidden on paper).
+ * each one; a section it does not have (failed, or an older report) is
+ * left out, with no message. An error never prints: the server's error
+ * text is not drawn at all, and a page that failed to load shows a plain
+ * message on screen only (lc-pr-screen-only, hidden on paper).
  *
  * The sections are drawn by the SAME components as the report page
  * (ReportTopics, ReportSummary, ReportNotes, ReportFeedback...) with no
  * onJump, so their rows are plain text, not buttons. `print` makes
  * ReportNotes show every interview question's answer outline (paper cannot
- * be pressed) and makes the AI sections say "not available" instead of
- * "the model request failed". Not inside OnAirShell: no rail, no transcript
+ * be pressed). Not inside OnAirShell: no rail, no transcript
  * column, no tape strip. Always on paper, whatever the app's theme: the
  * page sets the light palette (useInkMode's vars, PAPER, on a white
  * background) on its own root. lecturePrint.css holds the print rules.
@@ -36,21 +35,12 @@ import ReportNotes from './ReportNotes.jsx';
 import ReportSummary from './ReportSummary.jsx';
 import ReportTopics, { ReportDelivery, ReportPauses, SectionHead } from './ReportTopics.jsx';
 import { getLecture } from './lectureApi.js';
-import { NOT_AVAILABLE, PRINTS, printSections } from './printView.js';
+import { PRINTS, printSections } from './printView.js';
 import { buildReportView } from './reportView.js';
 import { formatHourMinute as hm, formatWhen } from './timeFormat.js';
 import './lecturePrint.css';
 
 const STYLE = { ...vars(PAPER), '--tk-bg': '#ffffff', '--tk-wash': '#f3f1ec' };
-
-function Missing({ title }) {
-  return (
-    <section aria-label={title} className="lc-section lc-pr-missing">
-      <SectionHead title={title} />
-      <p className="tk-mono lc-meta">{NOT_AVAILABLE}</p>
-    </section>
-  );
-}
 
 /** One section of a PDF, drawn from the report view. */
 function Section({ id, view }) {
@@ -66,7 +56,7 @@ function Section({ id, view }) {
     case 'study':
       return <ReportNotes study={view.study} print />;
     case 'questions':
-      return null; // drawn under each topic's notes (ReportNotes); Missing when none
+      return null; // drawn under each topic's notes (ReportNotes)
     case 'expectations':
       return <ReportExpectations e={view.expectations} full />;
     case 'timing':
@@ -86,7 +76,7 @@ function Section({ id, view }) {
     case 'delivery':
       return <ReportDelivery delivery={m.delivery} />;
     case 'summary':
-      return <ReportSummary summary={view.summary} print />;
+      return <ReportSummary summary={view.summary} />;
     case 'feedback':
       return <ReportFeedback feedback={view.feedback} />;
     case 'evidence':
@@ -146,9 +136,9 @@ export default function PrintReport({ id, kind }) {
           </p>
           {kind === 'review' && view.note && <p className="tk-mono lc-note">{view.note}.</p>}
         </header>
-        {printSections(view, kind).map((s) => (s.ok
-          ? <Section key={s.id} id={s.id} view={view} />
-          : <Missing key={s.id} title={s.title} />))}
+        {/* A section that failed (or an older report lacks) is left out:
+            paper never carries an error or a "not available" line. */}
+        {printSections(view, kind).filter((s) => s.ok).map((s) => <Section key={s.id} id={s.id} view={view} />)}
         <p className="tk-mono lc-pr-foot">AI-written parts: check them against the transcript.</p>
       </>
     );

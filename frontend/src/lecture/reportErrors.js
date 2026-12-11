@@ -6,13 +6,18 @@
  * The server keeps one entry per part that could not be generated, keyed by
  * what failed: "structure", "expectations", "assessment.<topic idx>",
  * "notes.<topic idx>" (study notes) or "notes" (stage 3, strengths and
- * improvements). Its text is technical ("the model's TopicJudgement reply
- * was invalid twice: ..."), so the page leads with a plain sentence naming
- * the part, and keeps the text behind a "Details" toggle. The print views
- * never show either (printView.js).
+ * improvements). Its text is technical ("language model request failed:
+ * ..."), so the page shows only a plain sentence naming the part
+ * (partFailed). The text is kept as `detail` for console.debug
+ * (SectionErrors.jsx), never shown. The print views leave a failed part
+ * out (PrintReport.jsx).
+ *
+ * There is no "Try again": the backend has no route that re-runs a ready
+ * lecture's analysis or one part of it (contracts.md section 5).
  */
 
-export const PART_FAILED = "this part couldn't be generated for this lecture.";
+/** The sentence for one failed part, e.g. 'Study notes for "Friction"'. */
+export const partFailed = (part) => `${part} couldn't be made right now. This is usually temporary.`;
 
 /** The part a key names, in words. `names`: topic idx -> topic name. */
 export function partName(key, names) {
@@ -23,7 +28,7 @@ export function partName(key, names) {
   if (kind === 'assessment' && topic) return `Assessment of "${topic}"`;
   if (kind === 'notes' && topic) return `Study notes for "${topic}"`;
   if (kind === 'notes') return 'Strengths and improvements';
-  return key; // a part this page does not know yet: its key, still readable
+  return 'Part of this report'; // a key this page does not know yet (the key is in the debug log)
 }
 
 /** [{ key, part, detail }], one per failed part, in the server's order.

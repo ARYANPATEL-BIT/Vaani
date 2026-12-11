@@ -44,7 +44,7 @@ assert('999 ms after the last one: too soon', r.reason === 'tooSoon');
 assert('... with the README words', r.note === 'One message a second. Try again in a moment.');
 assert('1000 ms after the last one: send', checkWriteIn({ ...ok, lastAcceptedAt: ok.now - USER_TEXT_MIN_INTERVAL_MS }) === null);
 
-assert('the notes are the four README / plan sentences', Object.keys(WRITE_IN_NOTES).length === 4);
+assert('the notes are the four README / plan sentences and the refusal', Object.keys(WRITE_IN_NOTES).length === 5);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

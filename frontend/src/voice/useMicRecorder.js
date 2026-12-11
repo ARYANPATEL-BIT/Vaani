@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { logRaw } from '../api/plainError.js';
 
 export const MIC_CONSTRAINTS = {
   audio: {
@@ -48,7 +49,8 @@ export function useMicRecorder(maxSeconds) {
     try {
       stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
     } catch (err) {
-      setError(`The microphone could not be opened (${err.name}).`);
+      logRaw('voice studio microphone failed', err);
+      setError("The microphone couldn't be opened. Allow microphone access in your browser, then try again.");
       setState('error');
       return;
     }

@@ -88,6 +88,16 @@ export const END_LABEL = {
   asr_cap: 'The speech limit was reached',
 };
 
+// A socket error during the interview, by its code: a plain note, never
+// the server's text (that goes to console.debug, useInterviewSession.js).
+export const SESSION_NOTES = {
+  ASR_FAILED: "Your answer couldn't be heard. Hold the button and say it again.",
+  INPUT_REJECTED: "That part of your answer wasn't kept. Say it again in other words.",
+  TTS_FAILED: "The question couldn't be read aloud. Read it on screen, or press Replay.",
+  BAD_MESSAGE: "That was sent too soon. Wait a moment, then send it again.",
+  other: "That didn't work. Try again, or end the interview: your answers so far are kept.",
+};
+
 export const TEXT = {
   pick: {
     title: 'Pick lectures',
@@ -127,7 +137,13 @@ export const TEXT = {
     creating: 'Creating…',
   },
   planning: { title: 'Planning', line: 'Vaani is writing questions from what your lectures taught.', poll: (s) => `Checking every ${s} s` },
-  planFailed: { title: 'Not planned', said: 'The server said', again: 'New interview' },
+  // The server's error text is never shown (console.debug only, StatusScreen.jsx).
+  planFailed: {
+    title: 'Not planned',
+    said: 'What happened',
+    message: "The questions couldn't be written right now. This is usually temporary: start a new interview.",
+    again: 'New interview',
+  },
   planned: {
     title: 'Questions ready',
     fewer: 'Fewer questions than you asked for',
@@ -171,7 +187,12 @@ export const TEXT = {
     seeResults: 'See your results',
   },
   scoring: { title: 'Scoring', line: 'Your answers are being scored against what the lecture taught.' },
-  scoreFailed: { title: 'Not scored', again: 'Score again' },
+  scoreFailed: {
+    title: 'Not scored',
+    message: "Your answers couldn't be scored right now. This is usually temporary: press Score again.",
+    again: 'Score again',
+  },
+  unknownState: "This interview can't be shown on this page. Reload it, or go back to your interviews.",
   results: {
     scored: 'scored.',
     noScore: 'No score.',

@@ -95,11 +95,11 @@ export const VIEWS = {
 
 /** The alert box, per reason from loginState.js. */
 export const ALERTS = {
-  notAllowed: { tag: '403 · not on the list', title: "This account isn't invited.", text: "Google signed you in, but this email is not on Vaani's guest list. Try another account, or ask the team to add this one." },
-  unverified: { tag: '403 · email not verified', title: "This email isn't verified.", text: "Google hasn't confirmed this address. Verify it with Google, or use another account." },
-  invalidToken: { tag: '401 · token rejected', title: "Google's answer didn't check out.", text: 'The sign-in expired or was cut short. Try again.' },
-  googleDown: { tag: '503 · Google unreachable', title: "Couldn't reach Google.", text: 'Nothing is wrong with your account. Check your connection and try again.', door: 'no line to Google' },
-  badOrigin: { tag: '403 · origin not allowed', title: "This address isn't allowed.", text: "The server doesn't accept sign-ins from this page's address." },
+  notAllowed: { tag: 'Not on the list', title: "This account isn't invited.", text: "Google signed you in, but this email is not on Vaani's guest list. Try another account, or ask the team to add this one." },
+  unverified: { tag: 'Email not verified', title: "This email isn't verified.", text: "Google hasn't confirmed this address. Verify it with Google, or use another account." },
+  invalidToken: { tag: 'Sign-in rejected', title: "Google's answer didn't check out.", text: 'The sign-in expired or was cut short. Try again.' },
+  googleDown: { tag: 'Google unreachable', title: "Couldn't reach Google.", text: 'Nothing is wrong with your account. Check your connection and try again.', door: 'no line to Google' },
+  badOrigin: { tag: 'Address not allowed', title: "This address isn't allowed.", text: "The server doesn't accept sign-ins from this page's address." },
   serverDown: { tag: 'No answer · Vaani server', title: "Couldn't reach Vaani.", text: "The Vaani server isn't answering. Try again." },
 };
 

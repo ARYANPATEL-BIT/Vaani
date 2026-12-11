@@ -134,9 +134,10 @@ export const TEXT = {
   },
   failed: {
     title: 'Failed',
-    said: 'What the server said',
-    none: 'The server gave no reason.',
-    explain: "The text above is the observation's own error, word for word. A failed observation cannot be restarted: delete it, or make a new observation and upload the file again.",
+    said: 'What happened',
+    // The server's own error text is never shown (console.debug only).
+    message: "This recording couldn't be turned into a report.",
+    explain: "A failed observation can't be restarted. Delete it, or make a new observation and send the recording again.",
     back: '← Back to Observe',
     del: 'Delete this observation',
     newOne: '＋ New observation',

@@ -231,16 +231,16 @@ assert('TTS_FAILED error code is defined', ERROR_CODES.TTS_FAILED === 'TTS_FAILE
 assert('INPUT_REJECTED error code is defined', ERROR_CODES.INPUT_REJECTED === 'INPUT_REJECTED');
 
 const llmErr = formatServerError('LLM_FAILED', 'the agent could not answer');
-assert('LLM_FAILED maps to clear explanation', llmErr.includes('model provider failed') || llmErr.includes('spend limits'));
+assert('LLM_FAILED maps to a plain sentence, no provider', llmErr.includes("couldn't answer") && !/provider|model/i.test(llmErr));
 
 const asrErr = formatServerError('ASR_FAILED', 'recognition failed');
-assert('ASR_FAILED maps to speech recognition explanation', asrErr.includes('Speech recognition failed'));
+assert('ASR_FAILED maps to a plain sentence', asrErr.includes("didn't catch that"));
 
 const ttsErr = formatServerError('TTS_FAILED', 'tts failed');
-assert('TTS_FAILED maps to speech synthesis explanation', ttsErr.includes('Speech synthesis failed'));
+assert('TTS_FAILED maps to a plain sentence', ttsErr.includes("couldn't be spoken"));
 
 const inputErr = formatServerError('INPUT_REJECTED', "that turn wasn't processed");
-assert('INPUT_REJECTED maps to guardrail explanation', inputErr.includes('guardrail') || inputErr.includes('processed'));
+assert('INPUT_REJECTED maps to a plain sentence, no "guardrail"', inputErr.includes("can't answer that") && !inputErr.includes('guardrail'));
 
 // 11. Unknown / Malformed Server Messages Do Not Crash
 console.log('\n11. Malformed and unexpected message handling:');

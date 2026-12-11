@@ -52,6 +52,13 @@ import {
 import { createTurnFilter } from '../turnState/turnFilter.js';
 import { createPttPress, PRESS_STATES } from '../ptt/pttPress.js';
 import { micSupportError, openMicGraph, closeMicGraph } from './micGraph.js';
+import { logRaw } from '../api/plainError.js';
+
+// The banner's plain sentences for failures on the page's side; the raw
+// cause (the socket event, the browser's exception) goes to logRaw.
+const CONNECT_FAILED = "Vaani couldn't be reached. Check your connection, then try again.";
+const CONNECTION_DROPPED = 'The conversation was cut off. Press Reconnect to continue.';
+const MIC_FAILED = "The microphone couldn't be started. Close other apps that use it, then try again.";
 
 export function useAudioCapture() {
   const navigate = useNavigate(); // a refused handshake while signed out -> /login
@@ -327,11 +334,10 @@ export function useAudioCapture() {
             // Write in box shows the server's message as a quiet note.
             textPendingRef.current = false;
           } else if (msg.type === 'error') {
-            // The code leads the banner text so the failing stage (ASR, LLM,
-            // TTS, guardrail) is visible at a glance, not only in the console.
-            const formatted = formatServerError(msg.code, msg.message);
-            setErrorMessage(msg.code ? `${msg.code}: ${formatted}` : formatted);
-            console.warn('[useAudioCapture] Server error:', msg.code, msg.message);
+            // The banner says it in plain words; the code and the server's
+            // text (the failing stage, a provider's error) go to the debug log.
+            setErrorMessage(formatServerError(msg.code, msg.message));
+            logRaw(`conversation error (${msg.code})`, msg.message);
           } else if (msg.type === 'turn.state') {
             // Remember the agent's turn while it is busy: a speak press
             // flushes exactly that turn locally (pttStart).
@@ -356,9 +362,9 @@ export function useAudioCapture() {
       };
 
       socket.onerror = (evt) => {
-        console.error('[useAudioCapture] WebSocket error:', evt);
+        logRaw('conversation socket error', evt);
         setWsStatus('error');
-        const failed = 'WebSocket connection failed. Ensure the Vaani backend server is running on port 8000.';
+        const failed = CONNECT_FAILED;
         if (opened) {
           setErrorMessage(failed);
           return;
@@ -384,7 +390,7 @@ export function useAudioCapture() {
 
         // If closed unexpectedly while active, report connection dropped
         if (wasSessionActive && !isIntentionalStopRef.current && !evt.wasClean) {
-          setErrorMessage('Connection dropped: The voice session connection to the backend server was closed unexpectedly.');
+          setErrorMessage(CONNECTION_DROPPED);
         }
       };
 
@@ -439,7 +445,7 @@ export function useAudioCapture() {
 
       setIsCapturing(true);
     } catch (err) {
-      console.error('[useAudioCapture] Failed to start audio capture:', err);
+      logRaw('audio capture failed to start', err);
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
         stopCapture({ preserveMicDenied: true });
         setMicStatus('denied');
@@ -447,7 +453,7 @@ export function useAudioCapture() {
       } else {
         stopCapture();
         setMicStatus('error');
-        setErrorMessage(err.message || 'Failed to initialize audio capture pipeline.');
+        setErrorMessage(MIC_FAILED);
       }
     }
   }, [isCapturing, stopCapture, navigate]);

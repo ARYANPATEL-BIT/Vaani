@@ -31,6 +31,7 @@
  */
 
 import { useState, useRef, useCallback } from 'react';
+import { logRaw } from '../api/plainError.js';
 import {
   makeReference,
   detectDelay,
@@ -141,7 +142,8 @@ export function useLoopbackMeasurement() {
             'Microphone permission denied. Allow microphone access in your browser and try again.'
           );
         } else {
-          setErrorMessage(`Microphone unavailable: ${permErr.message}`);
+          logRaw('loopback microphone failed', permErr);
+          setErrorMessage("The microphone couldn't be opened. Close other apps that use it, then try again.");
         }
         setStatus('error');
         return;
@@ -292,8 +294,8 @@ export function useLoopbackMeasurement() {
       setStatus('done');
 
     } catch (err) {
-      console.error('[useLoopbackMeasurement]', err);
-      setErrorMessage(err.message || 'Measurement failed. See console for details.');
+      logRaw('loopback measurement failed', err);
+      setErrorMessage("The measurement didn't finish. Check the speaker and microphone, then run it again.");
       setStatus('error');
     } finally {
       teardown();

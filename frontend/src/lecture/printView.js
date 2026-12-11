@@ -12,12 +12,9 @@
  *           (improvements) and the evidence check
  *
  * A section the lecture does not have (its stage failed, or the report is
- * older than the section) prints as its title and NOT_AVAILABLE. The
- * server's error text never prints: it is for the report page's "Details"
- * (reportErrors.js), not for paper.
+ * older than the section) is left out of the PDF: no title, no message.
+ * Paper never carries an error; the report page names failed parts.
  */
-
-export const NOT_AVAILABLE = 'Not available for this lecture.';
 
 export const PRINTS = {
   notes: {
@@ -32,7 +29,7 @@ export const PRINTS = {
   },
 };
 
-/** Section titles, for a section printed as "not available". */
+/** Section titles (the "Topics", "Timing" and "Evidence check" headings). */
 export const SECTION_TITLE = {
   topics: 'Topics',
   study: 'Study notes',
@@ -83,7 +80,8 @@ export function available(view, section) {
   }
 }
 
-/** [{ id, title, ok }] for one PDF, in print order. */
+/** [{ id, title, ok }] for one PDF, in print order. PrintReport.jsx draws
+ *  only the ok ones. */
 export function printSections(view, kind) {
   return PRINTS[kind].sections.map((id) => ({ id, title: SECTION_TITLE[id], ok: available(view, id) }));
 }

@@ -29,6 +29,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkWriteIn, WRITE_IN_NOTES } from './writeIn.js';
+import { plainOr } from '../api/plainError.js';
 
 const NO_NOTES = { typed: null };
 
@@ -94,7 +95,7 @@ export default function useWriteIn({ sendUserText, wsStatus, turnState, openSess
     }
     if (msg.type === 'error' && msg.code === 'BAD_MESSAGE') {
       lastAtRef.current = flight.prevAt;
-      setNote(flight.source, msg.message || null);
+      setNote(flight.source, plainOr(msg.message, WRITE_IN_NOTES.refused, 'typed message refused'));
       land();
       return true;
     }

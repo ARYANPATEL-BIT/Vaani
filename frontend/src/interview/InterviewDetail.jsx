@@ -129,7 +129,8 @@ export default function InterviewDetail({ id, onNew }) {
         line={TEXT.planning.line} meta={TEXT.planning.poll(pollS)} error={error} />;
     case 'plan_failed':
       return (
-        <StatusScreen screen="plan_failed" lamp={LAMP.failed} title={TEXT.planFailed.title} said={interview.error} error={error}>
+        <StatusScreen screen="plan_failed" lamp={LAMP.failed} title={TEXT.planFailed.title}
+          said={TEXT.planFailed.message} raw={interview.error} error={error}>
           <button type="button" className="tk-mono tk-big lc-btn" onClick={onNew}>{TEXT.planFailed.again}</button>
         </StatusScreen>
       );
@@ -148,13 +149,15 @@ export default function InterviewDetail({ id, onNew }) {
         line={TEXT.scoring.line} meta={TEXT.planning.poll(pollS)} error={error} />;
     case 'score_failed':
       return (
-        <StatusScreen screen="score_failed" lamp={LAMP.failed} title={TEXT.scoreFailed.title} said={interview.error} error={error}>
+        <StatusScreen screen="score_failed" lamp={LAMP.failed} title={TEXT.scoreFailed.title}
+          said={TEXT.scoreFailed.message} raw={interview.error} error={error}>
           <button type="button" className="tk-mono tk-big lc-btn" disabled={retrying} onClick={retry}>{TEXT.scoreFailed.again}</button>
         </StatusScreen>
       );
     case 'scored':
       return <ResultsScreen interview={interview} report={report} error={error} />;
     default:
-      return <StatusScreen screen="planning" lamp={LAMP.failed} title={state} said={`This page does not know the state "${state}".`} />;
+      return <StatusScreen screen="planning" lamp={LAMP.failed} title={TEXT.planFailed.title}
+        said={TEXT.unknownState} raw={`unknown interview state: ${state}`} />;
   }
 }

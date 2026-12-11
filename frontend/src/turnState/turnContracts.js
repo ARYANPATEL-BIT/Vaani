@@ -8,6 +8,8 @@
  * - docs/contracts.md §2.3 (Error codes), §2.4 (Transcripts), §2.5 (Agent turn)
  */
 
+import { looksTechnical } from '../api/plainError.js';
+
 export const TURN_STATES = {
   IDLE: 'idle',
   LISTENING: 'listening',
@@ -34,35 +36,41 @@ export const ERROR_CODES = {
 };
 
 /**
- * Human-readable error explanations mapped directly from docs/contracts.md §2.3.
+ * What the user reads for each server error code (docs/contracts.md §2.3):
+ * what did not work and what to do, in plain words. The codes and the
+ * server's own text never reach the screen; useAudioCapture.js logs them to
+ * console.debug. The last five are faults in the page's own messages, not
+ * in anything the user did, so they all say the same thing.
  */
+const SESSION_PROBLEM = 'Something went wrong with this conversation. Reconnect, then try again.';
 export const ERROR_DETAILS = {
-  [ERROR_CODES.ASR_FAILED]: 'Speech recognition failed to transcribe your audio for this turn.',
-  [ERROR_CODES.LLM_FAILED]: 'The agent could not answer: the model provider failed, returned an empty reply, or exceeded spend limits.',
-  [ERROR_CODES.INPUT_REJECTED]: "That turn wasn't processed by the input guardrail.",
-  [ERROR_CODES.TTS_FAILED]: 'Speech synthesis failed to voice the response.',
-  [ERROR_CODES.SESSION_NOT_STARTED]: 'Audio frame or message arrived before session start was confirmed.',
-  [ERROR_CODES.UNSUPPORTED_FORMAT]: 'Audio configuration mismatch with backend requirement (16 kHz mono 20 ms).',
-  [ERROR_CODES.BAD_FRAME_SIZE]: 'Binary audio frame size mismatch (expected 640 bytes).',
-  [ERROR_CODES.BAD_MESSAGE]: 'Malformed request or unknown persona requested.',
-  [ERROR_CODES.UNKNOWN_MESSAGE_TYPE]: 'Unhandled message type sent to backend gateway.',
+  [ERROR_CODES.ASR_FAILED]: "Vaani didn't catch that. Say it again.",
+  [ERROR_CODES.LLM_FAILED]: "Vaani couldn't answer just now. This is usually temporary: ask again in a moment.",
+  [ERROR_CODES.INPUT_REJECTED]: "Vaani can't answer that one. Try asking another way.",
+  [ERROR_CODES.TTS_FAILED]: "Vaani's reply couldn't be spoken just now. Ask again in a moment.",
+  [ERROR_CODES.SESSION_NOT_STARTED]: SESSION_PROBLEM,
+  [ERROR_CODES.UNSUPPORTED_FORMAT]: SESSION_PROBLEM,
+  [ERROR_CODES.BAD_FRAME_SIZE]: SESSION_PROBLEM,
+  [ERROR_CODES.BAD_MESSAGE]: SESSION_PROBLEM,
+  [ERROR_CODES.UNKNOWN_MESSAGE_TYPE]: SESSION_PROBLEM,
 };
+export const UNKNOWN_FAILURE = "Vaani couldn't do that just now. Try again in a moment.";
 
 /**
- * Format a server error code and backend message into an informative user-facing explanation.
+ * The plain sentence for a server error. A code we do not know yet falls
+ * back to the server's message only if it reads as a plain sentence
+ * (plainError.js), else to UNKNOWN_FAILURE.
  *
  * @param {string} code - Stable error code from protocol.
  * @param {string} [serverMessage] - Optional message sent by backend.
  * @returns {string} User-facing explanation string.
  */
 export function formatServerError(code, serverMessage) {
-  if (code && ERROR_DETAILS[code]) {
-    return ERROR_DETAILS[code];
-  }
-  if (typeof serverMessage === 'string' && serverMessage.trim()) {
+  if (code && ERROR_DETAILS[code]) return ERROR_DETAILS[code];
+  if (typeof serverMessage === 'string' && serverMessage.trim() && !looksTechnical(serverMessage)) {
     return serverMessage.trim();
   }
-  return 'An unexpected service failure occurred. Please retry.';
+  return UNKNOWN_FAILURE;
 }
 
 /**
