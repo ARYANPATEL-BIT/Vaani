@@ -14,6 +14,7 @@
 import {
   buttonsFor, initialSession, isLast, questionLabel, reduce, spaceStartsTalk, spaceStopsTalk,
 } from './sessionState.js';
+import { SESSION_NOTES } from './interviewContent.js';
 
 let passed = 0;
 let failed = 0;
@@ -88,11 +89,11 @@ assert('a new session is connecting, with nothing pressable', voice.phase === 'c
     && !buttonsFor(ended).next && !buttonsFor(ended).end);
   assert('a socket closed before the end: dropped', reduce(added, { type: 'closed' }).phase === 'dropped');
   const errored = play(released, [server({ type: 'error', code: 'ASR_FAILED', message: 'could not hear that' }), turn('idle')]);
-  assert('an error is a note, never fatal; then ready', errored.note === 'could not hear that' && errored.phase === 'ready');
+  assert('an error is a plain note, never fatal; then ready', errored.note === SESSION_NOTES.ASR_FAILED && errored.phase === 'ready');
   const tooSoon = play(reduce(added, { type: 'text.sent' }),
     [server({ type: 'error', code: 'BAD_MESSAGE', message: 'user.text sent too soon: wait 1000 ms between messages' })]);
-  assert('a refused piece (BAD_MESSAGE, no turn follows): ready again, the reason shown',
-    tooSoon.phase === 'ready' && tooSoon.note.includes('too soon'));
+  assert('a refused piece (BAD_MESSAGE, no turn follows): ready again, a plain reason',
+    tooSoon.phase === 'ready' && tooSoon.note === SESSION_NOTES.BAD_MESSAGE);
   const refusedButton = play(reduce(added, { type: 'command.sent' }), [server({ type: 'error', code: 'BAD_MESSAGE', message: 'busy' })]);
   assert('a refused button: ready again', refusedButton.phase === 'ready');
   assert('another error keeps the phase (its turn still ends with idle)',

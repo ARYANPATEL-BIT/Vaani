@@ -6,12 +6,13 @@
  *   node frontend/src/lecture/printView.test.js
  *
  * Covers: each error key named in words with the server text kept as the
- * detail; which PDF ?print= opens (the old ?print=1 included); the sections
- * of each PDF; and "not available" for a failed stage and an older report.
+ * detail (for console.debug); which PDF ?print= opens (the old ?print=1
+ * included); the sections of each PDF; and a failed stage or an older
+ * report's missing parts marked not ok (PrintReport.jsx leaves them out).
  */
 
-import { NOT_AVAILABLE, PRINTS, available, printKind, printSections } from './printView.js';
-import { PART_FAILED, errorParts, partName } from './reportErrors.js';
+import { PRINTS, available, printKind, printSections } from './printView.js';
+import { errorParts, partFailed, partName } from './reportErrors.js';
 import { buildReportView } from './reportView.js';
 
 let passed = 0;
@@ -66,10 +67,11 @@ const REPORT = {
   }, REPORT.measured.topics);
   assert('each failed part is named in words, in the server order',
     parts.map((p) => p.part).join('|') === 'Assessment of "Friction"|Study notes for "First law"|Strengths and improvements|Topic structure|Expectations');
-  assert('the server text is kept whole as the detail', parts[0].detail.endsWith('trailing characters at line 2 column 1'));
-  assert('the sentence is the agreed one, with no "re-run" advice', PART_FAILED === "this part couldn't be generated for this lecture.");
+  assert('the server text is kept whole as the detail (for the debug log)', parts[0].detail.endsWith('trailing characters at line 2 column 1'));
+  assert('the sentence is the agreed one, with no "re-run" advice',
+    partFailed('Study notes for "First law"') === 'Study notes for "First law" couldn\'t be made right now. This is usually temporary.');
   assert('a topic index stage 1 never named still reads as a topic', partName('assessment.4', new Map()) === 'Assessment of "topic 5"');
-  assert('an unknown key is shown as it is', partName('something.new', new Map()) === 'something.new');
+  assert('an unknown key reads as part of the report, never the raw key', partName('something.new', new Map()) === 'Part of this report');
   assert('no errors: nothing to show', errorParts(undefined, null).length === 0 && errorParts({}, []).length === 0);
 }
 
@@ -89,7 +91,7 @@ assert('educator review: the eight educator sections, in order, all there',
 assert('no section is in both PDFs',
   PRINTS.notes.sections.every((s) => !PRINTS.review.sections.includes(s)));
 
-// --- a failed stage: not available, never an error ---
+// --- a failed stage: left out of the PDF, never an error ---
 {
   const failedStage1 = {
     ...REPORT,
@@ -107,7 +109,6 @@ assert('no section is in both PDFs',
   const noBar = { ...REPORT, expectations: { text: null, source: 'ai_inferred', ai_generated: true } };
   assert('the expectations request failed: not available, not the fallback sentence',
     !available(view(noBar), 'expectations') && view(noBar).expectations.missing === true);
-  assert('the words printed for a missing section', NOT_AVAILABLE === 'Not available for this lecture.');
 }
 
 // --- an older report still prints ---

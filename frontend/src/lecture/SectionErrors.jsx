@@ -1,26 +1,29 @@
 /**
  * SectionErrors -- the report page's failed parts (reportErrors.js): one
- * line each, "<part>: this part couldn't be generated for this lecture.",
- * and the server's technical text behind a small "Details" toggle.
+ * plain line each, e.g. 'Study notes for "Friction" couldn't be made right
+ * now. This is usually temporary.'
  *
- * <details> is the browser's own disclosure widget: closed by default, its
- * <summary> is a real button for the keyboard and screen readers, and no
- * state is needed here. The print views never draw this (printView.js).
+ * The server's technical text is never drawn. It goes to console.debug
+ * (plainError.js), once per report: `parts` is built inside the report
+ * page's useMemo, so it is a new array only when the report changes.
+ * The print views never draw this (PrintReport.jsx leaves failed parts out).
  */
 
-import { PART_FAILED } from './reportErrors.js';
+import { useEffect } from 'react';
+import { logRaw } from '../api/plainError.js';
+import { partFailed } from './reportErrors.js';
 
 export default function SectionErrors({ parts }) {
+  useEffect(() => {
+    parts.forEach((p) => logRaw(`report part failed (${p.key})`, p.detail));
+  }, [parts]);
+
   if (parts.length === 0) return null;
   return (
     <div className="lc-part-errors" role="alert">
       {parts.map((p) => (
         <div key={p.key} className="lc-alert lc-part-error">
-          <p>{p.part}: {PART_FAILED}</p>
-          <details className="lc-part-details">
-            <summary className="tk-mono">Details</summary>
-            <p className="tk-mono lc-meta">{p.detail}</p>
-          </details>
+          <p>{partFailed(p.part)}</p>
         </div>
       ))}
     </div>

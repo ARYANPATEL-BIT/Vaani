@@ -1,8 +1,9 @@
 /**
  * StatusScreen -- the in-between screens of one interview: planning,
- * plan failed, scoring and score failed. A big title, one line, and when the
- * server said why something failed (`said`, its `error` field), that text
- * word for word in the same red-edged box as Observe's FailedScreen.
+ * plan failed, scoring and score failed. A big title, one line, and for a
+ * failure a plain sentence (`said`) in the same red-edged box as Observe's
+ * FailedScreen. The server's own text (`raw`, its `error` field) is never
+ * drawn: it goes to console.debug (plainError.js).
  * `children`: the way on (New interview, Score again).
  * The title sits in a polite live region (a <div role="status"> around the
  * <h1>), so a screen reader hears "Scoring" turn into the next screen's
@@ -11,11 +12,14 @@
  * heading for a screen reader to find.
  */
 
+import { useEffect } from 'react';
+import { logRaw } from '../api/plainError.js';
 import LectureHeader from '../lecture/LectureHeader.jsx';
 import { HEADER, STEPS, TEXT } from './interviewContent.js';
 import { stepFor } from './interviewState.js';
 
-export default function StatusScreen({ screen, lamp, title, line, meta, said, error, children }) {
+export default function StatusScreen({ screen, lamp, title, line, meta, said, raw, error, children }) {
+  useEffect(() => logRaw(`interview ${screen}`, raw), [screen, raw]);
   return (
     <>
       <LectureHeader text={HEADER} steps={STEPS} step={stepFor(screen)} lamp={lamp} />

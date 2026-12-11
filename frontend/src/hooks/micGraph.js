@@ -17,12 +17,11 @@ import { AUDIO_SAMPLE_RATE } from '../config.js';
 
 /** Why this browser cannot capture the mic, or null if it can. */
 export function micSupportError() {
-  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-    return 'Browser does not support microphone audio capture (getUserMedia).';
-  }
-  if (!(window.AudioContext || window.webkitAudioContext)) {
-    return 'Browser does not support Web Audio API (AudioContext).';
-  }
+  // One plain sentence for both missing pieces (getUserMedia, AudioContext):
+  // the user can only change browser, whichever one is missing.
+  const unsupported = "This browser can't record from the microphone. Try a recent Chrome, Edge or Firefox.";
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return unsupported;
+  if (!(window.AudioContext || window.webkitAudioContext)) return unsupported;
   return null;
 }
 

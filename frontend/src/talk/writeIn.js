@@ -26,6 +26,9 @@ export const WRITE_IN_NOTES = {
   tooLong: `Over ${USER_TEXT_MAX_CHARS} characters. Make it shorter to send.`,
   speaking: 'You are speaking. Send it after your turn.',
   tooSoon: 'One message a second. Try again in a moment.',
+  // The server refused it (BAD_MESSAGE) with text that is not a plain
+  // sentence: this instead (useWriteIn.js logs the server's text).
+  refused: "That message wasn't sent. Change it, then send it again.",
 };
 
 /**

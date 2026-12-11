@@ -15,8 +15,8 @@
  * new tab, which calls the browser's print dialog ("Save as PDF"): "study
  * notes" for students and "educator review" for the teacher (printView.js
  * says what each holds).
- * A part the analysis could not generate is named at the top, with the
- * server's technical text behind "Details" (SectionErrors.jsx).
+ * A part the analysis could not generate is named at the top in a plain
+ * sentence; its technical text goes to console.debug only (SectionErrors.jsx).
  *
  * reportView.js and tapeStrip.js turn the report and the transcript into
  * what is drawn; nothing here computes a number. Every item that points to

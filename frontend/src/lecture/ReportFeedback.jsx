@@ -74,7 +74,8 @@ export default function ReportFeedback({ feedback, onJump }) {
       )}
       {f.strengths?.length > 0 && <Part title="Strengths"><List items={f.strengths} /></Part>}
       {f.improvements?.length > 0 && <Part title="Top improvements"><List items={f.improvements} /></Part>}
-      {f.strengths === null && <p className="tk-mono lc-meta">Strengths and top improvements are missing: the notes step failed.</p>}
+      {/* strengths === null: that step failed. Named once at the top of the
+          page (SectionErrors.jsx); here, and on paper, it is just absent. */}
     </section>
   );
 }

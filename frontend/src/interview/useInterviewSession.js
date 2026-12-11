@@ -17,6 +17,7 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { logRaw } from '../api/plainError.js';
 import { useAudioCapture } from '../hooks/useAudioCapture.js';
 import { usePlaybackQueue } from '../hooks/usePlaybackQueue.js';
 import { PRESS_STATES } from '../ptt/pttPress.js';
@@ -33,6 +34,7 @@ export default function useInterviewSession({ interviewId, input, onEnded }) {
 
   const onServerMessage = useCallback((msg) => {
     if (msg.type === 'audio.start' && msg.sample_rate) setPlaybackSampleRate(msg.sample_rate);
+    if (msg.type === 'error') logRaw(`interview socket error (${msg.code})`, msg.message);
     dispatch({ type: 'server', msg });
   }, [setPlaybackSampleRate]);
 

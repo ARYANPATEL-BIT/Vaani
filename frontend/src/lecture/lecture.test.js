@@ -13,7 +13,7 @@ import { formatClock, formatHourMinute, formatMinutes, formatTimestamp, formatWh
 import { emptyForm, errorSummary, planDateNote, toPayload, topicNameWarning, validateLecture } from './lectureForm.js';
 import { isWakeLockSupported, keepAwake } from './wakeLock.js';
 import { createChunkQueue } from './chunkQueue.js';
-import { OFFLINE, createLecture, postChunk, uploadRecording } from './lectureApi.js';
+import { FORM_REJECTED, OFFLINE, createLecture, postChunk, uploadRecording } from './lectureApi.js';
 
 let passed = 0;
 let failed = 0;
@@ -185,7 +185,7 @@ function fakeFetch(status, body) {
 {
   const f = fakeFetch(422, { detail: [{ msg: 'field required' }] });
   const res = await createLecture({}, { fetchFn: f });
-  assert('FastAPI 422 detail is shown', res.error.includes('field required'));
+  assert("FastAPI 422 detail is not shown: the plain sentence", res.error === FORM_REJECTED);
   const down = await createLecture({}, { fetchFn: async () => { throw new TypeError('net'); } });
   assert('no answer is OFFLINE', down.error === OFFLINE && down.status === null);
   const page = await createLecture({}, { fetchFn: fakeFetch(200, undefined) });

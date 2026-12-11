@@ -25,6 +25,8 @@
  * interviewer, so it stays transcribing.
  */
 
+import { SESSION_NOTES } from './interviewContent.js';
+
 export const PHASES = ['connecting', 'speaking', 'ready', 'recording', 'transcribing', 'waiting', 'ended', 'dropped'];
 
 /** A new session. `input`: 'voice' (push to talk) or 'text' (typed). */
@@ -59,8 +61,9 @@ function onServer(state, msg) {
     case 'agent.text':
       return { ...state, said: state.said + (msg.delta ?? '') };
     case 'error': {
-      // ASR_FAILED, INPUT_REJECTED, BAD_MESSAGE...: shown, never fatal.
-      const note = msg.message || msg.code || 'Something went wrong.';
+      // ASR_FAILED, INPUT_REJECTED, BAD_MESSAGE...: a plain note, never
+      // fatal. The server's text is not shown (useInterviewSession logs it).
+      const note = SESSION_NOTES[msg.code] ?? SESSION_NOTES.other;
       // BAD_MESSAGE is a REFUSAL of what was just sent (a typed piece sent
       // too soon after the last, a second button while one waits): no turn
       // follows it, so the page would wait for ever. Nothing happened;

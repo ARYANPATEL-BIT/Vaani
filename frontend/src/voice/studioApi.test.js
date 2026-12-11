@@ -14,7 +14,7 @@
  */
 
 import {
-  STUDIO_DOWN, deleteVoice, enrol, fetchVoice, generate, newChallenge,
+  STUDIO_DOWN, STUDIO_TEMPORARY, deleteVoice, enrol, fetchVoice, generate, newChallenge,
 } from '../api/studioApi.js';
 import { MIC_CONSTRAINTS } from './useMicRecorder.js';
 
@@ -118,7 +118,7 @@ console.log('studioApi: generate');
   assert('blob and id handed back', res.body.blob === wav && res.body.generationId === 'abc123');
 
   const busy = await generate('Hi.', { fetchFn: fakeFetch(503, { code: 'STUDIO_GPU_BUSY', message: 'GPU full.' }) });
-  assert('GPU busy message shown', busy.error === 'GPU full.');
+  assert('GPU busy: the plain temporary sentence, not the studio text', busy.error === STUDIO_TEMPORARY);
 
   const aborted = await generate('Hi.', { fetchFn: throwing('AbortError') });
   assert('a cancel is not an error', aborted.error === null && aborted.status === null);
